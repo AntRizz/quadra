@@ -66,3 +66,13 @@ describe('prestiti tra persone', () => {
     expect(people.nameInDescription('Zoë Ferré', 'bonifico da zoe ferre')).toBe(true);
   });
 });
+
+describe('ricariche da carta propria', () => {
+  it('"Ricarica di Google Pay con *1234" è un giroconto anche senza nome impostato', () => {
+    const db = Db.create(SQL);
+    const a = repo.createAccount(db, { name: 'Revolut', kind: 'prepagata' });
+    importCsv(db, a, 'Data;Descrizione;Importo\n01/11/2026;Ricarica di Google Pay con *1234;50,00\n02/11/2026;Rimborso amico;10,00\n');
+    const rows = db.all<{ description: string; is_transfer: number }>('SELECT description, is_transfer FROM transactions ORDER BY date');
+    expect(rows.map((r) => r.is_transfer)).toEqual([1, 0]);
+  });
+});

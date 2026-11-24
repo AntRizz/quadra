@@ -308,9 +308,12 @@ export function isSelfTransfer(description: string, owner: string): boolean {
   return parts.every((p) => words.has(p));
 }
 
+/** Ricariche da una propria carta (Revolut: "Ricarica di Google Pay con *1234"): soldi propri che entrano, non un'entrata. */
+const OWN_TOPUP = /^ricarica (di|da) (google pay|apple pay|carta)\b/i;
+
 function selfTransferCheck(db: Db): (d: string) => boolean {
   const owner = db.getMeta('owner_name') ?? '';
-  return owner ? (d) => isSelfTransfer(d, owner) : () => false;
+  return (d) => OWN_TOPUP.test(d.trim()) || (!!owner && isSelfTransfer(d, owner));
 }
 
 /** Collega il dizionario di partenza alle categorie del database, scegliendo quella col segno giusto. */
