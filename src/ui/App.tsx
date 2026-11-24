@@ -3,6 +3,7 @@ import { AppProvider, useQuery } from './common';
 import { listAccounts } from '../domain/repo';
 import { todayIso } from '../domain/dates';
 import { LockScreen } from './LockScreen';
+import { ThemeButton } from './theme';
 import { Dashboard } from './Dashboard';
 import { Transactions, TxEditor } from './Transactions';
 import { ImportPage } from './Import';
@@ -125,6 +126,7 @@ export function App() {
           <MemoryCardIcon />
         </button>
         <button className="icon-btn" onClick={askLock} aria-label="Blocca">🔒</button>
+        <ThemeButton />
       </header>
       <main className="content">
         {tab === 'cruscotto' && <Dashboard go={go} />}

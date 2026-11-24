@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ThemeButton } from './theme';
 import { createVault, restoreBackup, unlockVault, wipeDevice, type SaveCb, type Session } from './session';
 import { NotAVaultError, WrongPinError } from '../crypto/vault';
 
@@ -45,6 +46,7 @@ export function LockScreen({ hasData, onOpen, onSave }: { hasData: boolean; onOp
 
   return (
     <main className="lock">
+      <ThemeButton className="lock-theme" />
       <div className="lock-card">
         <div className="lock-logo" aria-hidden="true" />
         <h1>Quadra</h1>
