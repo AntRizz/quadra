@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { AccountSelect, Empty, Field, Money, useApp, useQuery } from './common';
 import * as repo from '../domain/repo';
-import { applyMapping, detectMapping, headerLabels, headerSignature, zeroAmountCheck, type ColumnMapping, type Grid } from '../import/mapping';
+import { applyMapping, detectMapping, fixZeroAmountColumn, headerLabels, headerSignature, zeroAmountCheck, type ColumnMapping, type Grid } from '../import/mapping';
 import { readFileToGrid } from '../import/readers';
 import { formatDate } from '../domain/dates';
 import type { Tab } from './App';
@@ -33,7 +33,7 @@ export function ImportPage({ go }: { go: (t: Tab) => void }) {
       // La mappatura salvata vale solo per lo stesso tipo di file; se manca l'impronta, prevale il riconoscimento automatico.
       const sameFile = saved?.headerSig ? headerSignature(g, saved.headerRow) === saved.headerSig : !detected;
       const m = savedOk && sameFile ? saved : detected;
-      setMapping(m ?? blankMapping(g));
+      setMapping(m ? fixZeroAmountColumn(g, m) : blankMapping(g));
       if (!m) setError('Non ho riconosciuto le colonne da solo: indicale qui sotto.');
     } catch (e) {
       setGrid(null);

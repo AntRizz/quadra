@@ -184,6 +184,34 @@ export function zeroAmountCheck(grid: Grid, m: ColumnMapping, rows: ParsedRow[])
   return { zeros: zeros.length, sample };
 }
 
+const NOT_AMOUNT = ['saldo', 'balance', 'saldo contabile', 'saldo disponibile'];
+
+/**
+ * Se la colonna importo scelta dà quasi solo zeri (es. "Costo" o "Commissione"), cerca da sola
+ * un'altra colonna con importi veri e la usa; la colonna a zero diventa la commissione.
+ * Vale per qualsiasi banca: decide guardando i numeri, non il nome della banca.
+ */
+export function fixZeroAmountColumn(grid: Grid, m: ColumnMapping): ColumnMapping {
+  if (m.amount == null) return m;
+  const body = grid.slice(m.headerRow + 1).filter((r) => r && r.some((c) => cellText(c) !== ''));
+  if (!body.length) return m;
+  const nonZero = (col: number) => body.filter((r) => { const v = parseAmount(r[col]); return v != null && v !== 0; }).length;
+  if (nonZero(m.amount) / body.length > 0.2) return m;
+  const headers = (grid[m.headerRow] ?? []).map((c) => lightNormalize(cellText(c)));
+  const used = new Set([m.date, ...m.description, m.currency, m.status].filter((x): x is number => x != null));
+  let best: { col: number; score: number } | null = null;
+  headers.forEach((h, col) => {
+    if (col === m.amount || used.has(col) || NOT_AMOUNT.some((n) => h === n || h.startsWith(n + ' '))) return;
+    if (body.some((r) => parseDate(r[col] ?? null, m.dateOrder) && parseAmount(r[col]) == null)) return; // è una data
+    const named = SYN.amount.some((s) => h === s || h.startsWith(s + ' ')) ? 1 : 0;
+    const score = nonZero(col) / body.length + named;
+    if (score > 0.5 && (!best || score > best.score)) best = { col, score };
+  });
+  if (!best) return m;
+  const pick: { col: number } = best;
+  return { ...m, amount: pick.col, fee: m.fee ?? m.amount };
+}
+
 export function headerLabels(grid: Grid, headerRow: number): string[] {
   return (grid[headerRow] ?? []).map((c, i) => cellText(c) || `Colonna ${i + 1}`);
 }

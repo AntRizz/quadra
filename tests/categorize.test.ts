@@ -117,3 +117,16 @@ describe('categorie automatiche', () => {
     expect(d.months.at(-1)!.expense_cents).toBe(5000);
   });
 });
+
+describe('colonna importo sbagliata', () => {
+  it('se la colonna scelta è tutta a zero passa da sola a quella con gli importi', async () => {
+    const { fixZeroAmountColumn } = await import('../src/import/mapping');
+    const g = parseCsvText('Tipo,Data,Descrizione,Importo,Costo,Valuta,Saldo\nCarta,2026-11-07,Esselunga,-24.99,0.00,EUR,75.01\nCarta,2026-11-08,Bar,-2.00,0.00,EUR,73.01\n');
+    const wrong = { ...detectMapping(g)!, amount: 4, fee: null };
+    const fixed = fixZeroAmountColumn(g, wrong);
+    expect(fixed.amount).toBe(3);
+    expect(applyMapping(g, fixed).rows.map((r) => r.amount_cents)).toEqual([-2499, -200]);
+    // una mappatura giusta resta com'è
+    expect(fixZeroAmountColumn(g, detectMapping(g)!)).toEqual(detectMapping(g));
+  });
+});
