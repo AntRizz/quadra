@@ -476,10 +476,11 @@ export function undoImport(db: Db, batchId: number) {
 
 /** Aggiornamenti una tantum dei dati esistenti (es. applicare il dizionario a movimenti già importati). */
 const DATA_VERSION = '2';
-export function upgradeData(db: Db): void {
-  if (db.getMeta('data_version') === DATA_VERSION) return;
+export function upgradeData(db: Db): boolean {
+  if (db.getMeta('data_version') === DATA_VERSION) return false;
   categorizeUncategorized(db);
   db.setMeta('data_version', DATA_VERSION);
+  return true;
 }
 
 // ---------- Categorizzazione a gruppi ----------

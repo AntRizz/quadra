@@ -23,6 +23,9 @@ export class Session {
   private saving: Promise<void> = Promise.resolve();
   private unsubscribe: (() => void) | null = null;
   saveError: string | null = null;
+  /** Ci sono modifiche non ancora incluse in un file di backup. */
+  dirty = false;
+  private dirtyListeners = new Set<(d: boolean) => void>();
 
   constructor(
     public db: Db,
@@ -30,7 +33,29 @@ export class Session {
     public persisted: boolean,
     private onSaveState: SaveCb,
   ) {
-    this.unsubscribe = db.onChange(() => this.scheduleSave());
+    const changed = db.getMeta('changed_at');
+    const backup = db.getMeta('last_backup_at');
+    this.dirty = !!changed && (!backup || changed > backup);
+    this.unsubscribe = db.onChange(() => {
+      this.setDirty(true);
+      this.scheduleSave();
+    });
+  }
+
+  onDirty(fn: (d: boolean) => void): () => void {
+    this.dirtyListeners.add(fn);
+    return () => this.dirtyListeners.delete(fn);
+  }
+
+  private setDirty(d: boolean) {
+    if (this.dirty === d) return;
+    this.dirty = d;
+    this.dirtyListeners.forEach((f) => f(d));
+  }
+
+  private writeMeta(key: string, value: string) {
+    // senza notifica: non deve contare come modifica dell'utente
+    this.db.run('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [key, value], false);
   }
 
   private scheduleSave() {
@@ -44,6 +69,7 @@ export class Session {
       clearTimeout(this.timer);
       this.timer = null;
     }
+    if (this.dirty) this.writeMeta('changed_at', new Date().toISOString());
     this.saving = this.saving.then(async () => {
       try {
         await saveVault(await encrypt(this.vk, this.db.export()));
@@ -59,7 +85,8 @@ export class Session {
 
   /** File di backup: è lo stesso archivio cifrato, apribile solo con il PIN attuale. */
   async backupBlob(): Promise<Uint8Array> {
-    this.db.setMeta('last_backup_at', new Date().toISOString());
+    this.setDirty(false);
+    this.writeMeta('last_backup_at', new Date().toISOString());
     await this.flush();
     return encrypt(this.vk, this.db.export());
   }
@@ -89,6 +116,7 @@ export async function hasVault(): Promise<boolean> {
 export async function createVault(pin: string, onSave: SaveCb): Promise<Session> {
   const SQL = await sql();
   const db = Db.create(SQL);
+  upgradeData(db);
   const vk = await deriveKey(pin);
   const s = new Session(db, vk, await requestPersistence(), onSave);
   await s.flush();
@@ -110,8 +138,9 @@ export async function resumeSession(onSave: SaveCb): Promise<Session | null> {
     const plain = await decrypt(vk, blob);
     const SQL = await sql();
     const db = Db.create(SQL, plain);
+    const upgraded = upgradeData(db);
     const s = new Session(db, vk, await requestPersistence(), onSave);
-    upgradeData(db);
+    if (upgraded) void s.flush();
     void s.remember();
     return s;
   } catch {
@@ -126,8 +155,9 @@ export async function unlockVault(pin: string, onSave: SaveCb): Promise<Session>
   const { plain, vk } = await decryptWithPin(pin, blob);
   const SQL = await sql();
   const db = Db.create(SQL, plain);
+  const upgraded = upgradeData(db);
   const s = new Session(db, vk, await requestPersistence(), onSave);
-  upgradeData(db);
+  if (upgraded) void s.flush();
   return s;
 }
 
@@ -136,8 +166,8 @@ export async function restoreBackup(file: Uint8Array, pin: string, onSave: SaveC
   const { plain, vk } = await decryptWithPin(pin, file);
   const SQL = await sql();
   const db = Db.create(SQL, plain); // verifica che sia un database valido prima di sovrascrivere
-  const s = new Session(db, vk, await requestPersistence(), onSave);
   upgradeData(db);
+  const s = new Session(db, vk, await requestPersistence(), onSave);
   await s.flush();
   return s;
 }

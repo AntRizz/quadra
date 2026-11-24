@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppProvider, useQuery } from './common';
 import { listAccounts } from '../domain/repo';
+import { todayIso } from '../domain/dates';
 import { LockScreen } from './LockScreen';
 import { Dashboard } from './Dashboard';
 import { Transactions, TxEditor } from './Transactions';
 import { ImportPage } from './Import';
 import { Accounts } from './Accounts';
 import { More } from './More';
-import { AUTO_LOCK_MS, hasVault, resumeSession, type SaveState, type Session } from './session';
+import { AUTO_LOCK_MS, downloadBytes, hasVault, resumeSession, type SaveState, type Session } from './session';
 
 export type Tab = 'cruscotto' | 'movimenti' | 'importa' | 'conti' | 'altro';
 
@@ -84,6 +85,27 @@ export function App() {
     };
   }, [session, lock]);
 
+  const [dirty, setDirty] = useState(false);
+  const [exiting, setExiting] = useState(false);
+  useEffect(() => {
+    if (!session) return;
+    setDirty(session.dirty);
+    return session.onDirty(setDirty);
+  }, [session]);
+
+  const askLock = useCallback(() => {
+    if (sessionRef.current?.dirty) setExiting(true);
+    else lock();
+  }, [lock]);
+
+  const doBackup = useCallback(async () => {
+    const s = sessionRef.current;
+    if (!s) return;
+    const bytes = await s.backupBlob();
+    downloadBytes(bytes, `quadra-backup-${todayIso()}.finbak`, 'application/octet-stream');
+    toast('Salvato. Backup scaricato: copialo sul PC o su Google Drive.');
+  }, [toast]);
+
   const go = useCallback((t: Tab, opts?: { uncategorized?: boolean }) => {
     setUncat(!!opts?.uncategorized);
     if (t === 'movimenti') setTxKey((k) => k + 1);
@@ -98,10 +120,11 @@ export function App() {
     <AppProvider session={session} lock={lock} toast={toast}>
       <header className="topbar">
         <span className="brand">Quadra</span>
-        <span className={`save ${saveState === 'errore' ? 'err' : ''}`} aria-live="polite">
-          {saveState === 'salvato' ? '● salvato' : saveState === 'in salvataggio' ? '○ salvataggio…' : '⚠ errore di salvataggio'}
-        </span>
-        <button className="icon-btn" onClick={lock} aria-label="Blocca">🔒</button>
+        <StatusLamp state={exiting || saveState === 'errore' ? 'rosso' : dirty || saveState === 'in salvataggio' ? 'arancio' : 'verde'} error={saveState === 'errore'} />
+        <button className="icon-btn" onClick={() => void doBackup()} aria-label="Salva e fai il backup" title="Salva e fai il backup">
+          <MemoryCardIcon />
+        </button>
+        <button className="icon-btn" onClick={askLock} aria-label="Blocca">🔒</button>
       </header>
       <main className="content">
         {tab === 'cruscotto' && <Dashboard go={go} />}
@@ -115,6 +138,18 @@ export function App() {
       )}
       {quickAdd && <TxEditor tx={null} defaultAccount={null} onClose={() => setQuickAdd(false)} />}
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
+      {exiting && (
+        <div className="modal-backdrop" role="presentation">
+          <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="exit-title">
+            <h2 id="exit-title">Uscire davvero?</h2>
+            <p>Ci sono modifiche non ancora nel backup. Sul telefono sono salvate, ma se perdi il telefono o cancelli i dati del browser le perdi.</p>
+            <div className="modal-actions">
+              <button className="btn" onClick={() => setExiting(false)}>No</button>
+              <button className="btn primary" onClick={() => { setExiting(false); lock(); }}>Sì, esci</button>
+            </div>
+          </div>
+        </div>
+      )}
       <nav className="tabbar">
         {TABS.map((t) => (
           <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => go(t.id)} aria-current={tab === t.id ? 'page' : undefined}>
@@ -131,5 +166,26 @@ function QuickAddButton({ onAdd, onNoAccounts }: { onAdd: () => void; onNoAccoun
   const hasAccounts = useQuery((db) => listAccounts(db).length > 0);
   return (
     <button className="fab" onClick={hasAccounts ? onAdd : onNoAccounts} aria-label="Aggiungi un movimento a mano">+</button>
+  );
+}
+
+type Lamp = 'verde' | 'arancio' | 'rosso';
+const LAMP_TEXT: Record<Lamp, string> = {
+  verde: 'Salvato, backup aggiornato',
+  arancio: 'Modifiche non ancora nel backup',
+  rosso: 'Attenzione: modifiche non nel backup',
+};
+
+function StatusLamp({ state, error }: { state: Lamp; error: boolean }) {
+  const text = error ? 'Errore di salvataggio sul telefono' : LAMP_TEXT[state];
+  return <span className={`lamp ${state}`} role="status" aria-label={text} title={text} />;
+}
+
+function MemoryCardIcon() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+      <path d="M8 2.5h8.5a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2V9.5l2.5-3z" />
+      <path d="M10 3v3.5M12.5 3v3.5M15 3v3.5" strokeLinecap="round" />
+    </svg>
   );
 }

@@ -230,3 +230,15 @@ summary { cursor: pointer; color: var(--accent); margin-bottom: 0.5rem; }
 .group-row { display: flex; gap: 10px; align-items: center; }
 .group-row .tx-main { flex: 1; min-width: 0; }
 .group-row select { max-width: 46%; }
+
+.lamp { display: inline-block; width: 14px; height: 14px; border-radius: 50%; margin-left: auto; margin-right: 4px; transition: background .2s, box-shadow .2s; }
+.lamp.verde { background: #3f9d4a; box-shadow: 0 0 8px #3f9d4a99; }
+.lamp.arancio { background: #e08a1e; box-shadow: 0 0 8px #e08a1e99; }
+.lamp.rosso { background: #d0362b; box-shadow: 0 0 10px #d0362bcc; animation: lamp-blink 1s infinite; }
+@keyframes lamp-blink { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .lamp.rosso { animation: none; } }
+.icon-btn svg { vertical-align: middle; color: var(--text); }
+.modal-backdrop { position: fixed; inset: 0; background: #0008; display: grid; place-items: center; z-index: 50; padding: 16px; }
+.modal { background: var(--surface); color: var(--text); border-radius: 14px; padding: 20px; max-width: 360px; width: 100%; box-shadow: 0 10px 40px #0005; }
+.modal h2 { margin-top: 0; }
+.modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
