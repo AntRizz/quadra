@@ -16,6 +16,8 @@ export interface ColumnMapping {
   fee: number | null;
   currency: number | null;
   status: number | null;
+  /** Colonna saldo (facoltativa): serve solo a controllare e allineare il saldo del conto. */
+  balance?: number | null;
   dateOrder: 'dmy' | 'mdy';
   invertSign: boolean;
   /** Intestazioni del file su cui è stata salvata: se il file nuovo è diverso, la mappatura si rifà. */
@@ -37,9 +39,13 @@ const SYN = {
   fee: ['fee', 'commissione', 'commissioni', 'tariffa', 'costo', 'spese'],
   currency: ['divisa', 'currency'],
   status: ['state', 'stato', 'status'],
+  balance: ['saldo', 'balance', 'saldo contabile', 'saldo disponibile'],
 };
 
-const SKIP_STATUS = ['pending', 'reverted', 'declined', 'failed', 'in sospeso', 'annullato', 'annullata', 'rifiutato', 'rifiutata', 'negato', 'negata', 'stornato'];
+// Righe da non importare: basta che lo stato contenga una di queste radici
+// (es. Revolut "OPERAZIONE ANNULLATA", "REVERTED", "In attesa").
+const SKIP_STATUS = ['pending', 'revert', 'declin', 'fail', 'cancel', 'sospes', 'attesa', 'annullat', 'rifiutat', 'negat', 'stornat', 'respint'];
+const skipStatus = (st: string) => SKIP_STATUS.some((k) => st.includes(k));
 
 function cellText(c: Cell): string {
   if (c == null) return '';
@@ -93,6 +99,7 @@ export function detectMapping(grid: Grid): ColumnMapping | null {
   const party = take(SYN.party);
   const currency = take(SYN.currency);
   const status = take(SYN.status);
+  const balance = take(SYN.balance);
   if (date == null) return null;
   if (amount == null && debit == null && credit == null) return null;
   const description = [party, desc].filter((x): x is number => x != null);
@@ -106,6 +113,7 @@ export function detectMapping(grid: Grid): ColumnMapping | null {
     fee,
     currency,
     status,
+    balance,
     dateOrder: 'dmy',
     invertSign: false,
   };
@@ -118,6 +126,7 @@ export interface ParsedRow {
   currency: string | null;
   import_hash: string;
   sourceRow: number;
+  balance_cents?: number | null;
 }
 
 export interface ParseResult {
@@ -135,7 +144,7 @@ export function applyMapping(grid: Grid, m: ColumnMapping): ParseResult {
     if (!row || row.every((c) => cellText(c) === '')) continue;
     if (m.status != null) {
       const st = lightNormalize(cellText(row[m.status]));
-      if (SKIP_STATUS.includes(st)) {
+      if (skipStatus(st)) {
         skipped.push({ row: r + 1, reason: `stato "${cellText(row[m.status])}"` });
         continue;
       }
@@ -170,7 +179,8 @@ export function applyMapping(grid: Grid, m: ColumnMapping): ParseResult {
     const base = `${date}|${amount}|${lightNormalize(description)}`;
     const n = (seen.get(base) ?? 0) + 1;
     seen.set(base, n);
-    rows.push({ date, amount_cents: amount, description, currency, import_hash: `${base}|${n}`, sourceRow: r + 1 });
+    const balance_cents = m.balance != null ? parseAmount(row[m.balance]) : null;
+    rows.push({ date, amount_cents: amount, description, currency, import_hash: `${base}|${n}`, sourceRow: r + 1, balance_cents });
   }
   return { rows, skipped };
 }
@@ -184,7 +194,7 @@ export function zeroAmountCheck(grid: Grid, m: ColumnMapping, rows: ParsedRow[])
   return { zeros: zeros.length, sample };
 }
 
-const NOT_AMOUNT = ['saldo', 'balance', 'saldo contabile', 'saldo disponibile'];
+const NOT_AMOUNT = SYN.balance;
 
 /**
  * Se la colonna importo scelta dà quasi solo zeri (es. "Costo" o "Commissione"), cerca da sola
@@ -210,6 +220,22 @@ export function fixZeroAmountColumn(grid: Grid, m: ColumnMapping): ColumnMapping
   if (!best) return m;
   const pick: { col: number } = best;
   return { ...m, amount: pick.col, fee: m.fee ?? m.amount };
+}
+
+/**
+ * Saldo finale secondo il file. Non ci si fida dell'ordine delle righe né della data (Revolut ordina
+ * per data di completamento): l'ultimo movimento è quello il cui saldo non è il "saldo prima"
+ * (saldo − importo) di nessun altro movimento. La data è la più recente del file.
+ */
+export function fileEndBalance(rows: ParsedRow[]): { date: string; balance_cents: number } | null {
+  const withBal = rows.filter((r) => r.balance_cents != null);
+  if (!withBal.length) return null;
+  const maxDate = rows.reduce((d, r) => (r.date > d ? r.date : d), rows[0].date);
+  const before = new Set(withBal.map((r) => r.balance_cents! - r.amount_cents));
+  const ends = withBal.filter((r) => !before.has(r.balance_cents!));
+  const pick = (list: ParsedRow[]) => list.reduce((a, r) => (r.date >= a.date ? r : a));
+  const last = ends.length ? pick(ends) : pick(withBal);
+  return { date: maxDate, balance_cents: last.balance_cents! };
 }
 
 export function headerLabels(grid: Grid, headerRow: number): string[] {

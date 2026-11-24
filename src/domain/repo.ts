@@ -370,9 +370,27 @@ export interface ImportSummary {
   categorized: number;
   transfers: number;
   batchId: number;
+  /** Se il file ha la colonna saldo: saldo del file, saldo calcolato dall'app e correzione applicata. */
+  balance?: { date: string; file_cents: number; app_cents: number; adjusted_cents: number } | null;
 }
 
-export function importRows(db: Db, accountId: number, rows: ParsedRow[], fileName: string): ImportSummary {
+/** Saldo del conto calcolato dall'app a una certa data (compresa). */
+export function balanceAt(db: Db, accountId: number, date: string): number {
+  const r = db.get<{ b: number }>(
+    `SELECT a.opening_balance_cents + COALESCE((SELECT SUM(amount_cents) FROM transactions WHERE account_id = a.id AND date <= ?), 0) AS b
+       FROM accounts a WHERE a.id = ?`,
+    [date, accountId],
+  );
+  return Number(r?.b ?? 0);
+}
+
+export function importRows(
+  db: Db,
+  accountId: number,
+  rows: ParsedRow[],
+  fileName: string,
+  endBalance?: { date: string; balance_cents: number } | null,
+): ImportSummary {
   const rules = db.all<Rule>('SELECT * FROM rules');
   const history = loadHistory(db);
   const dict = dictionaryResolver(db);
@@ -400,7 +418,16 @@ export function importRows(db: Db, accountId: number, rows: ParsedRow[], fileNam
     }
     const transfers = detectTransfers(db, newIds);
     db.run('UPDATE import_batches SET rows_new = ?, rows_duplicate = ? WHERE id = ?', [newIds.length, rows.length - newIds.length, batchId], false);
-    return { total: rows.length, inserted: newIds.length, duplicates: rows.length - newIds.length, categorized, transfers, batchId };
+    // Se il file riporta il saldo, il saldo del conto deve coincidere: la differenza è il saldo
+    // di partenza (movimenti precedenti al file), quindi si corregge il saldo iniziale del conto.
+    let balance: ImportSummary['balance'] = null;
+    if (endBalance) {
+      const app = balanceAt(db, accountId, endBalance.date);
+      const diff = endBalance.balance_cents - app;
+      if (diff !== 0) db.run('UPDATE accounts SET opening_balance_cents = opening_balance_cents + ? WHERE id = ?', [diff, accountId], false);
+      balance = { date: endBalance.date, file_cents: endBalance.balance_cents, app_cents: app, adjusted_cents: diff };
+    }
+    return { total: rows.length, inserted: newIds.length, duplicates: rows.length - newIds.length, categorized, transfers, batchId, balance };
   });
 }
 
@@ -453,4 +480,46 @@ export function upgradeData(db: Db): void {
   if (db.getMeta('data_version') === DATA_VERSION) return;
   categorizeUncategorized(db);
   db.setMeta('data_version', DATA_VERSION);
+}
+
+// ---------- Categorizzazione a gruppi ----------
+
+export interface UncatGroup {
+  key: string;
+  sample: string;
+  sign: number;
+  count: number;
+  total_cents: number;
+  ids: number[];
+}
+
+/** Movimenti senza categoria raggruppati per esercente e segno, i gruppi più numerosi prima. */
+export function uncategorizedGroups(db: Db, accountId?: number): UncatGroup[] {
+  const rows = db.all<{ id: number; description: string; amount_cents: number }>(
+    `SELECT id, description, amount_cents FROM transactions
+      WHERE category_id IS NULL AND is_transfer = 0 ${accountId ? 'AND account_id = ?' : ''} ORDER BY date DESC`,
+    accountId ? [accountId] : [],
+  );
+  const map = new Map<string, UncatGroup>();
+  for (const r of rows) {
+    const sign = r.amount_cents < 0 ? -1 : 1;
+    const key = `${merchantKey(r.description) || r.description.toLowerCase()}|${sign}`;
+    const g = map.get(key);
+    if (g) {
+      g.count++;
+      g.total_cents += r.amount_cents;
+      g.ids.push(r.id);
+    } else map.set(key, { key, sample: r.description, sign, count: 1, total_cents: r.amount_cents, ids: [r.id] });
+  }
+  return [...map.values()].sort((a, b) => b.count - a.count || Math.abs(b.total_cents) - Math.abs(a.total_cents));
+}
+
+/** Assegna una categoria (scelta dell'utente) a tutto il gruppo, oppure lo segna come giroconto. */
+export function categorizeGroup(db: Db, ids: number[], target: number | 'giroconto') {
+  db.transaction(() => {
+    for (const id of ids) {
+      if (target === 'giroconto') db.run('UPDATE transactions SET is_transfer = 1, category_id = NULL, category_source = NULL WHERE id = ?', [id], false);
+      else db.run("UPDATE transactions SET category_id = ?, category_source = 'manuale' WHERE id = ?", [target, id], false);
+    }
+  });
 }

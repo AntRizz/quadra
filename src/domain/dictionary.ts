@@ -47,9 +47,9 @@ export const DICTIONARY: DictEntry[] = [
   // ---- auto e trasporti
   { category: 'Auto e trasporti › Assicurazione RC auto', keywords: ['rc auto', 'prima assicurazioni', 'genertel', 'linear assicurazioni', 'verti', 'conte it', 'zurich connect', 'allianz direct', 'quixa', 'direct line'] },
   { category: 'Auto e trasporti › Revisione e tagliandi', keywords: ['revisione', 'tagliando', 'officina', 'autofficina', 'gommista', 'carrozzeria', 'meccanico'] },
-  { category: 'Auto e trasporti › Pedaggi e parcheggi', keywords: ['autostrade', 'telepass', 'parcheggio', 'easypark', 'pedaggio', 'unipolmove'] },
+  { category: 'Auto e trasporti › Pedaggi e parcheggi', keywords: ['autostrade', 'autostrada', 'asti cuneo', 'sagat', 'peage', 'telepass', 'parcheggio', 'easypark', 'pedaggio', 'unipolmove'] },
   { category: 'Auto e trasporti › Carburante', keywords: ['eni', 'enilive', 'agip', 'q8', 'tamoil', 'esso', 'shell', 'totalenergies', 'erg', 'carburant', 'benzina', 'distributore', 'stazione di servizio'] },
-  { category: 'Auto e trasporti › Mezzi pubblici e treni', keywords: ['trenitalia', 'italo', 'ntv', 'frecciarossa', 'atac', 'gtt', 'flixbus', 'itabus', 'free now', 'freenow', 'uber', 'mycicero', 'trenord', 'metro', 'tper', 'busitalia'] },
+  { category: 'Auto e trasporti › Mezzi pubblici e treni', keywords: ['trenitalia', 'italo', 'trasporti pubblici', 'autobus', 'lignes d azur', 'tep', 'sncf', 'ratp', 'ntv', 'frecciarossa', 'atac', 'gtt', 'flixbus', 'itabus', 'free now', 'freenow', 'uber', 'mycicero', 'trenord', 'metro', 'tper', 'busitalia'] },
 
   // ---- salute
   { category: 'Salute › Farmacia', keywords: ['farmacia', 'parafarmacia', 'farmacie'] },
@@ -64,10 +64,10 @@ export const DICTIONARY: DictEntry[] = [
   { category: 'Famiglia e figli › Abbigliamento', keywords: ['zara', 'h m', 'ovs', 'primark', 'calzedonia', 'intimissimi', 'tezenis', 'benetton', 'decathlon', 'foot locker', 'pull bear', 'bershka', 'uniqlo', 'coin', 'piazza italia', 'terranova', 'pittarello', 'scarpe'] },
 
   // ---- tempo libero
-  { category: 'Tempo libero › Abbonamenti digitali', keywords: ['netflix', 'spotify', 'disney', 'prime video', 'amazon prime', 'dazn', 'sky italia', 'now tv', 'apple com bill', 'itunes', 'icloud', 'google play', 'youtube', 'chatgpt', 'openai', 'playstation', 'xbox', 'audible', 'paramount', 'timvision', 'infinity'] },
+  { category: 'Tempo libero › Abbonamenti digitali', keywords: ['netflix', 'spotify', 'google one', 'icloud', 'claude', 'openai', 'chatgpt', 'canone piano', 'disney', 'prime video', 'amazon prime', 'dazn', 'sky italia', 'now tv', 'apple com bill', 'itunes', 'icloud', 'google play', 'youtube', 'chatgpt', 'openai', 'playstation', 'xbox', 'audible', 'paramount', 'timvision', 'infinity'] },
   { category: 'Tempo libero › Shopping online', keywords: ['amazon', 'amzn', 'zalando', 'ebay', 'aliexpress', 'shein', 'temu', 'vinted', 'wish'] },
   { category: 'Tempo libero › Vacanze', keywords: ['booking com', 'airbnb', 'ryanair', 'easyjet', 'wizz', 'ita airways', 'volotea', 'hotel', 'expedia', 'trivago', 'edreams', 'lastminute', 'albergo', 'b b', 'agriturismo', 'traghett', 'moby', 'tirrenia', 'grimaldi'] },
-  { category: 'Tempo libero › Hobby', keywords: ['feltrinelli', 'mondadori', 'libreria', 'steam', 'cinema', 'teatro', 'ticketone', 'mediaworld', 'unieuro', 'euronics', 'trony', 'expert', 'game stop', 'gamestop'] },
+  { category: 'Tempo libero › Hobby', keywords: ['playtomic', 'feltrinelli', 'mondadori', 'libreria', 'steam', 'cinema', 'teatro', 'ticketone', 'mediaworld', 'unieuro', 'euronics', 'trony', 'expert', 'game stop', 'gamestop'] },
 
   // ---- debiti
   { category: 'Debiti e finanziamenti › Cessione del quinto', keywords: ['cessione del quinto', 'cessione quinto'] },

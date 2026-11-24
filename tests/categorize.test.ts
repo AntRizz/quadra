@@ -130,3 +130,41 @@ describe('colonna importo sbagliata', () => {
     expect(fixZeroAmountColumn(g, detectMapping(g)!)).toEqual(detectMapping(g));
   });
 });
+
+describe('stato e saldo del file', () => {
+  it('esclude le operazioni annullate e ricava il saldo finale anche se il file è ordinato per completamento', async () => {
+    const { fileEndBalance } = await import('../src/import/mapping');
+    const csv = 'Tipo,Prodotto,Data di inizio,Data di completamento,Descrizione,Importo,Costo,Valuta,State,Saldo\n' +
+      'Ricarica,Attuale,2026-11-01 10:00:00,2026-11-01 10:00:01,Ricarica,100.00,0.00,EUR,COMPLETATO,100.00\n' +
+      'Pagamento con carta,Attuale,2026-11-02 10:00:00,,Subito,-20.94,0.00,EUR,OPERAZIONE ANNULLATA,\n' +
+      'Commissione,Attuale,2026-11-03 10:00:00,2026-11-03 10:00:00,Canone piano Premium,0.00,9.99,EUR,COMPLETATO,90.01\n' +
+      'Pagamento,Attuale,2026-11-05 10:00:00,2026-11-05 10:00:00,Bar,-10.00,0.00,EUR,COMPLETATO,80.01\n' +
+      'Pagamento con carta,Attuale,2026-11-04 10:00:00,2026-11-06 10:00:00,Cena,-30.00,0.00,EUR,COMPLETATO,50.01\n';
+    const g = parseCsvText(csv);
+    const { rows, skipped } = applyMapping(g, detectMapping(g)!);
+    expect(skipped).toHaveLength(1);
+    expect(rows.reduce((s, r) => s + r.amount_cents, 0)).toBe(5001);
+    const end = fileEndBalance(rows)!;
+    expect(end).toEqual({ date: '2026-11-05', balance_cents: 5001 });
+    const db = Db.create(SQL);
+    const a = repo.createAccount(db, { name: 'Revolut', kind: 'prepagata' });
+    const s = repo.importRows(db, a, rows, 'r.csv', end);
+    expect(s.balance!.adjusted_cents).toBe(0);
+    // file parziale: il saldo iniziale viene ricavato dal file
+    const db2 = Db.create(SQL);
+    const b = repo.createAccount(db2, { name: 'Revolut', kind: 'prepagata' });
+    const s2 = repo.importRows(db2, b, rows.slice(1), 'r.csv', end);
+    expect(s2.balance!.adjusted_cents).toBe(10000);
+    expect(repo.listAccounts(db2)[0].balance_cents).toBe(5001);
+  });
+  it('categorizza a gruppi', () => {
+    const db = Db.create(SQL);
+    const a = repo.createAccount(db, { name: 'Revolut', kind: 'prepagata' });
+    const g = parseCsvText('Data;Descrizione;Importo\n01/11/2026;To Mario Bianchi;-50,00\n02/11/2026;To Mario Bianchi;-20,00\n03/11/2026;Negozio Esempio;-5,00\n');
+    repo.importRows(db, a, applyMapping(g, detectMapping(g)!).rows, 'r.csv');
+    const groups = repo.uncategorizedGroups(db);
+    expect(groups[0]).toMatchObject({ count: 2, total_cents: -7000 });
+    repo.categorizeGroup(db, groups[0].ids, 'giroconto');
+    expect(repo.uncategorizedGroups(db)).toHaveLength(1);
+  });
+});

@@ -226,3 +226,7 @@ summary { cursor: pointer; color: var(--accent); margin-bottom: 0.5rem; }
   box-shadow: 0 4px 14px rgb(0 0 0 / 0.18);
 }
 .toast { bottom: calc(var(--tabbar-h) + 84px + env(safe-area-inset-bottom)); }
+
+.group-row { display: flex; gap: 10px; align-items: center; }
+.group-row .tx-main { flex: 1; min-width: 0; }
+.group-row select { max-width: 46%; }

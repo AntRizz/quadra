@@ -7,7 +7,7 @@ import { Transactions, TxEditor } from './Transactions';
 import { ImportPage } from './Import';
 import { Accounts } from './Accounts';
 import { More } from './More';
-import { hasVault, type SaveState, type Session } from './session';
+import { AUTO_LOCK_MS, hasVault, resumeSession, type SaveState, type Session } from './session';
 
 export type Tab = 'cruscotto' | 'movimenti' | 'importa' | 'conti' | 'altro';
 
@@ -19,7 +19,6 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'altro', label: 'Altro', icon: '⋯' },
 ];
 
-const AUTO_LOCK_MS = 5 * 60 * 1000;
 
 export function App() {
   const [hasData, setHasData] = useState<boolean | null>(null);
@@ -33,7 +32,13 @@ export function App() {
   const hiddenAt = useRef<number | null>(null);
 
   useEffect(() => {
-    hasVault().then(setHasData).catch(() => setHasData(false));
+    (async () => {
+      const has = await hasVault().catch(() => false);
+      // ricaricare la pagina entro pochi minuti non richiede il PIN
+      const resumed = has ? await resumeSession(setSaveState) : null;
+      if (resumed) setSession(resumed);
+      setHasData(has);
+    })();
   }, []);
 
   const sessionRef = useRef<Session | null>(null);
@@ -59,16 +64,23 @@ export function App() {
       if (document.visibilityState === 'hidden') {
         hiddenAt.current = Date.now();
         void session.flush();
+        void session.remember();
       } else if (hiddenAt.current && Date.now() - hiddenAt.current > AUTO_LOCK_MS) {
         lock();
       }
     };
-    const onUnload = () => void session.flush();
+    const onUnload = () => {
+      void session.flush();
+      void session.remember();
+    };
+    void session.remember();
+    const keepAlive = window.setInterval(() => document.visibilityState === 'visible' && void session.remember(), 60_000);
     document.addEventListener('visibilitychange', onVis);
     window.addEventListener('pagehide', onUnload);
     return () => {
       document.removeEventListener('visibilitychange', onVis);
       window.removeEventListener('pagehide', onUnload);
+      window.clearInterval(keepAlive);
     };
   }, [session, lock]);
 

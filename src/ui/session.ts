@@ -2,8 +2,11 @@ import initSqlJs, { type SqlJsStatic } from 'sql.js';
 import wasmUrl from 'sql.js/dist/sql-wasm-browser.wasm?url';
 import { Db } from '../db/database';
 import { upgradeData } from '../domain/repo';
-import { decryptWithPin, deriveKey, encrypt, type VaultKey } from '../crypto/vault';
-import { deleteVault, loadVault, requestPersistence, saveVault } from '../storage/idb';
+import { decrypt, decryptWithPin, deriveKey, encrypt, type VaultKey } from '../crypto/vault';
+import { clearSession, deleteVault, loadSession, loadVault, requestPersistence, saveSession, saveVault } from '../storage/idb';
+
+/** Dopo quanto tempo senza usare l'app serve di nuovo il PIN. */
+export const AUTO_LOCK_MS = 5 * 60 * 1000;
 
 let sqlPromise: Promise<SqlJsStatic> | null = null;
 function sql(): Promise<SqlJsStatic> {
@@ -66,7 +69,13 @@ export class Session {
     await this.flush();
   }
 
+  /** Rinnova la sessione breve (ricaricare la pagina entro AUTO_LOCK_MS non chiede il PIN). */
+  remember(): Promise<unknown> {
+    return saveSession({ key: this.vk.key, salt: this.vk.salt, iterations: this.vk.iterations, expires: Date.now() + AUTO_LOCK_MS }).catch(() => undefined);
+  }
+
   async close() {
+    await clearSession().catch(() => undefined);
     await this.flush();
     this.unsubscribe?.();
     this.db.close();
@@ -84,6 +93,31 @@ export async function createVault(pin: string, onSave: SaveCb): Promise<Session>
   const s = new Session(db, vk, await requestPersistence(), onSave);
   await s.flush();
   return s;
+}
+
+/** Riapre senza PIN se la sessione breve è ancora valida; altrimenti null. */
+export async function resumeSession(onSave: SaveCb): Promise<Session | null> {
+  try {
+    const st = await loadSession();
+    if (!st) return null;
+    if (st.expires < Date.now()) {
+      await clearSession();
+      return null;
+    }
+    const blob = await loadVault();
+    if (!blob) return null;
+    const vk: VaultKey = { key: st.key, salt: st.salt, iterations: st.iterations };
+    const plain = await decrypt(vk, blob);
+    const SQL = await sql();
+    const db = Db.create(SQL, plain);
+    const s = new Session(db, vk, await requestPersistence(), onSave);
+    upgradeData(db);
+    void s.remember();
+    return s;
+  } catch {
+    await clearSession().catch(() => undefined);
+    return null;
+  }
 }
 
 export async function unlockVault(pin: string, onSave: SaveCb): Promise<Session> {

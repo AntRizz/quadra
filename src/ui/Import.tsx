@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { AccountSelect, Empty, Field, Money, useApp, useQuery } from './common';
 import * as repo from '../domain/repo';
-import { applyMapping, detectMapping, fixZeroAmountColumn, headerLabels, headerSignature, zeroAmountCheck, type ColumnMapping, type Grid } from '../import/mapping';
+import { applyMapping, detectMapping, fileEndBalance, fixZeroAmountColumn, headerLabels, headerSignature, zeroAmountCheck, type ColumnMapping, type Grid } from '../import/mapping';
 import { readFileToGrid } from '../import/readers';
 import { formatDate } from '../domain/dates';
 import type { Tab } from './App';
@@ -46,7 +46,7 @@ export function ImportPage({ go }: { go: (t: Tab) => void }) {
 
   function doImport() {
     if (!accountId || !parsed || !mapping) return;
-    const s = repo.importRows(db, accountId, parsed.rows, fileName);
+    const s = repo.importRows(db, accountId, parsed.rows, fileName, fileEndBalance(parsed.rows));
     repo.saveImportProfile(db, accountId, { ...mapping, headerSig: grid ? headerSignature(grid, mapping.headerRow) : undefined });
     setSummary(s);
     setGrid(null);
@@ -87,8 +87,19 @@ export function ImportPage({ go }: { go: (t: Tab) => void }) {
           <MappingEditor grid={grid} mapping={mapping} onChange={setMapping} />
           <h3>Anteprima</h3>
           <p className="small">
-            {parsed.rows.length} movimenti letti{parsed.skipped.length ? `, ${parsed.skipped.length} righe ignorate (intestazioni, totali, operazioni non completate)` : ''}.
+            {parsed.rows.length} movimenti letti{parsed.skipped.length ? `, ${parsed.skipped.length} righe non importate` : ''}.
           </p>
+          {parsed.skipped.length > 0 && (
+            <details className="small">
+              <summary>Perché alcune righe non vengono importate</summary>
+              <p className="muted">Operazioni annullate, rifiutate o in sospeso (riconosciute dalla colonna stato) non hanno mosso denaro, quindi non contano nel saldo. Le altre sono righe senza data o importo leggibili.</p>
+              <ul className="plain">
+                {parsed.skipped.slice(0, 20).map((k) => (
+                  <li key={k.row}>Riga {k.row}: {k.reason}{grid[k.row - 1] ? ` · ${headerLabels(grid, k.row - 1).filter((_, i) => mapping.description.includes(i) || i === mapping.amount).join(' · ')}` : ''}</li>
+                ))}
+              </ul>
+            </details>
+          )}
           <ul className="list preview">
             {parsed.rows.slice(0, 8).map((r) => (
               <li key={r.sourceRow} className="row">
@@ -122,6 +133,12 @@ export function ImportPage({ go }: { go: (t: Tab) => void }) {
             <li>{summary.duplicates} già presenti, saltati</li>
             <li>{summary.categorized} categorizzati automaticamente</li>
             <li>{summary.transfers} giroconti riconosciuti</li>
+            {summary.balance && (
+              <li>
+                Saldo al {formatDate(summary.balance.date)} secondo il file: <Money cents={summary.balance.file_cents} />
+                {summary.balance.adjusted_cents === 0 ? ', coincide con quello calcolato.' : <> (calcolato <Money cents={summary.balance.app_cents} />): saldo iniziale del conto corretto di <Money cents={summary.balance.adjusted_cents} signed />.</>}
+              </li>
+            )}
           </ul>
           <button className="btn" onClick={() => go('movimenti')}>Vai ai movimenti</button>
         </div>

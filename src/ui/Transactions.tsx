@@ -49,6 +49,8 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
         </select>
       </div>
 
+      {cat === 'nessuna' && <GroupCategorizer accountId={accountId} />}
+
       {!rows.length && <Empty>{hasAccounts ? 'Nessun movimento con questi filtri.' : 'Aggiungi un conto e importa i movimenti.'}</Empty>}
 
       {groups.map((g) => (
@@ -198,5 +200,48 @@ export function TxEditor({ tx, defaultAccount, onClose }: { tx: repo.TxRow | nul
         <button className="btn primary" onClick={save}>Salva</button>
       </div>
     </Sheet>
+  );
+}
+
+/** Categorizza in un colpo tutti i movimenti uguali (stesso esercente e segno). */
+function GroupCategorizer({ accountId }: { accountId: number | null }) {
+  const { db, toast } = useApp();
+  const groups = useQuery((d) => repo.uncategorizedGroups(d, accountId ?? undefined), [accountId]);
+  const opts = useQuery((d) => repo.categoryOptions(repo.listCategories(d)));
+  const [all, setAll] = useState(false);
+  const shown = groups.filter((g) => all || g.count > 1).slice(0, all ? 200 : 30);
+  if (!groups.length) return null;
+  return (
+    <div className="card">
+      <h2>Categorizza a gruppi</h2>
+      <p className="muted small">Una scelta vale per tutti i movimenti dello stesso esercente, e i prossimi import la ricordano.</p>
+      <ul className="list">
+        {shown.map((g) => (
+          <li key={g.key} className="row group-row">
+            <div className="tx-main">
+              <div className="row-title">{g.sample}</div>
+              <div className="row-sub">{g.count} {g.count === 1 ? 'movimento' : 'movimenti'} · <Money cents={g.total_cents} signed /></div>
+            </div>
+            <select
+              value=""
+              aria-label={`Categoria per ${g.sample}`}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (!v) return;
+                repo.categorizeGroup(db, g.ids, v === 'giroconto' ? 'giroconto' : Number(v));
+                toast(`${g.count} movimenti aggiornati.`);
+              }}
+            >
+              <option value="">Scegli…</option>
+              <option value="giroconto">Giroconto tra miei conti</option>
+              {opts.filter((o) => o.kind === (g.sign < 0 ? 'uscita' : 'entrata')).map((o) => (
+                <option key={o.id} value={o.id}>{o.label}</option>
+              ))}
+            </select>
+          </li>
+        ))}
+      </ul>
+      {!all && groups.some((g) => g.count === 1) && <button className="btn small" onClick={() => setAll(true)}>Mostra anche i movimenti singoli</button>}
+    </div>
   );
 }
