@@ -452,19 +452,22 @@ export function importRows(
   });
 }
 
+// Un giroconto verso sé stessi riconosciuto dal nome ma senza l'altra metà resta abbinabile.
+const PAIRED = 'CASE WHEN transfer_peer_id IS NOT NULL OR plan_ref IS NOT NULL THEN 1 ELSE 0 END';
+
 /** Cerca giroconti tra i movimenti indicati e quelli degli altri conti nelle date vicine. */
 export function detectTransfers(db: Db, ids: number[]): number {
   if (!ids.length) return 0;
   const placeholders = ids.map(() => '?').join(',');
   const fresh = db.all<TransferCandidate>(
-    `SELECT id, account_id, date, amount_cents, description, is_transfer FROM transactions WHERE id IN (${placeholders})`,
+    `SELECT id, account_id, date, amount_cents, description, ${PAIRED} AS is_transfer FROM transactions WHERE id IN (${placeholders})`,
     ids,
   );
   const minDate = fresh.reduce((m, t) => (t.date < m ? t.date : m), fresh[0].date);
   const maxDate = fresh.reduce((m, t) => (t.date > m ? t.date : m), fresh[0].date);
   const pool = db.all<TransferCandidate>(
-    `SELECT id, account_id, date, amount_cents, description, is_transfer FROM transactions
-      WHERE date BETWEEN ? AND ? AND transfer_peer_id IS NULL AND is_transfer = 0`,
+    `SELECT id, account_id, date, amount_cents, description, 0 AS is_transfer FROM transactions
+      WHERE date BETWEEN ? AND ? AND transfer_peer_id IS NULL AND plan_ref IS NULL`,
     [addDays(minDate, -3), addDays(maxDate, 3)],
   );
   const pairs = findTransferPairs(fresh, pool);

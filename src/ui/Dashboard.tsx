@@ -68,10 +68,12 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: { uncategorized?: boolea
         <div className="kpi">
           <span className="kpi-label">Entrate {formatMonth(cur.month)}</span>
           <span className="kpi-value"><Money cents={cur.income_cents} /></span>
+          {cur.ext_in_cents > 0 && <span className="kpi-sub">+ {formatCents(cur.ext_in_cents)} ricariche dai tuoi conti</span>}
         </div>
         <div className="kpi">
           <span className="kpi-label">Uscite {formatMonth(cur.month)}</span>
           <span className="kpi-value"><Money cents={-cur.expense_cents} /></span>
+          {cur.ext_out_cents > 0 && <span className="kpi-sub">+ {formatCents(cur.ext_out_cents)} verso i tuoi conti</span>}
         </div>
       </div>
 
@@ -110,7 +112,8 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: { uncategorized?: boolea
 }
 
 function FlowChart({ months }: { months: MonthFlow[] }) {
-  const max = Math.max(1, ...months.flatMap((m) => [m.income_cents, m.expense_cents]));
+  const max = Math.max(1, ...months.flatMap((m) => [m.income_cents + m.ext_in_cents, m.expense_cents + m.ext_out_cents]));
+  const hasExt = months.some((m) => m.ext_in_cents || m.ext_out_cents);
   const W = 340, H = 160, base = 130, colW = W / months.length, bw = Math.min(18, colW / 3);
   return (
     <figure className="chart">
@@ -120,8 +123,20 @@ function FlowChart({ months }: { months: MonthFlow[] }) {
           const cx = colW * i + colW / 2;
           const hi = (m.income_cents / max) * 110;
           const he = (m.expense_cents / max) * 110;
+          const hxi = (m.ext_in_cents / max) * 110;
+          const hxo = (m.ext_out_cents / max) * 110;
           return (
             <g key={m.month}>
+              {hxi > 0 && (
+                <rect x={cx - bw - 1} y={base - hi - hxi} width={bw} height={hxi} rx="3" className="bar-in ext">
+                  <title>{`Ricariche dai tuoi conti ${formatMonth(m.month)}: ${formatCents(m.ext_in_cents)}`}</title>
+                </rect>
+              )}
+              {hxo > 0 && (
+                <rect x={cx + 1} y={base - he - hxo} width={bw} height={hxo} rx="3" className="bar-out ext">
+                  <title>{`Verso i tuoi conti ${formatMonth(m.month)}: ${formatCents(m.ext_out_cents)}`}</title>
+                </rect>
+              )}
               <rect x={cx - bw - 1} y={base - hi} width={bw} height={hi} rx="3" className="bar-in">
                 <title>{`Entrate ${formatMonth(m.month)}: ${formatCents(m.income_cents)}`}</title>
               </rect>
@@ -136,7 +151,7 @@ function FlowChart({ months }: { months: MonthFlow[] }) {
       <figcaption className="legend">
         <span><i className="dot in" /> Entrate</span>
         <span><i className="dot out" /> Uscite</span>
-        <span className="muted">Giroconti esclusi</span>
+        {hasExt ? <span><i className="dot ext" /> Da/verso tuoi conti fuori dall&rsquo;app</span> : <span className="muted">Giroconti esclusi</span>}
       </figcaption>
     </figure>
   );

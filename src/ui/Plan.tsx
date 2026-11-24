@@ -339,7 +339,7 @@ function ForecastView() {
       </div>
       <p className="muted small">
         {f.method === 'media'
-          ? `Come la calcolo: parto dalla liquidità di oggi (${formatCents(f.start_cents)}), aggiungo ogni mese la media degli ultimi 3 mesi (entrate ${formatCents(f.avg_income_cents)}, uscite ${formatCents(f.avg_expense_cents)}) e le scadenze non mensili (bollo, IMU, assicurazioni…), che la media non vede. È una stima, non una certezza.`
+          ? `Come la calcolo: parto dalla liquidità di oggi (${formatCents(f.start_cents)}), aggiungo ogni mese la media degli ultimi 3 mesi (entrate ${formatCents(f.avg_income_cents)}, uscite ${formatCents(f.avg_expense_cents)}, comprese le ricariche da e verso tuoi conti che non sono nell'app) e le scadenze non mensili (bollo, IMU, assicurazioni…), che la media non vede. È una stima, non una certezza.`
           : `Ho meno di 3 mesi di movimenti, quindi uso solo le scadenze e le rate che conosco, partendo dalla liquidità di oggi (${formatCents(f.start_cents)}). Con più storico la stima include anche le spese abituali.`}
       </p>
     </>

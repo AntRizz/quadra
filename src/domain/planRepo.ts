@@ -257,10 +257,11 @@ export interface Forecast {
 export function forecast(db: Db, n = 6, today = todayIso()): Forecast {
   const start = netWorth(db, today).liquidity_cents;
   const past = monthlyFlows(db, lastMonths(4, today).slice(0, 3));
-  const withData = past.filter((m) => m.income_cents || m.expense_cents).length;
+  const withData = past.filter((m) => m.income_cents || m.expense_cents || m.ext_in_cents || m.ext_out_cents).length;
   const method = withData >= 3 ? 'media' : 'scadenze';
-  const avgIn = Math.round(past.reduce((s, m) => s + m.income_cents, 0) / 3);
-  const avgOut = Math.round(past.reduce((s, m) => s + m.expense_cents, 0) / 3);
+  // per la cassa contano anche le ricariche da/verso tuoi conti non presenti nell'app
+  const avgIn = Math.round(past.reduce((s, m) => s + m.income_cents + m.ext_in_cents, 0) / 3);
+  const avgOut = Math.round(past.reduce((s, m) => s + m.expense_cents + m.ext_out_cents, 0) / 3);
   const reminders = listReminders(db);
   const loans = listLoans(db);
   const out: ForecastMonth[] = [];

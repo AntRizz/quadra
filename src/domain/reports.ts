@@ -7,6 +7,9 @@ export interface MonthFlow {
   month: string;
   income_cents: number;
   expense_cents: number;
+  /** Giroconti con un tuo conto che non è nell'app (es. ricariche Revolut dalla banca): soldi che entrano o escono davvero. */
+  ext_in_cents: number;
+  ext_out_cents: number;
 }
 
 export interface CategorySpend {
@@ -42,14 +45,16 @@ export function lastMonths(n: number, today = todayIso()): string[] {
 export function monthlyFlows(db: Db, months: string[]): MonthFlow[] {
   const rows = db.all<MonthFlow>(
     `SELECT substr(date, 1, 7) AS month,
-            SUM(CASE WHEN amount_cents > 0 THEN amount_cents ELSE 0 END) AS income_cents,
-            SUM(CASE WHEN amount_cents < 0 THEN -amount_cents ELSE 0 END) AS expense_cents
+            SUM(CASE WHEN is_transfer = 0 AND amount_cents > 0 THEN amount_cents ELSE 0 END) AS income_cents,
+            SUM(CASE WHEN is_transfer = 0 AND amount_cents < 0 THEN -amount_cents ELSE 0 END) AS expense_cents,
+            SUM(CASE WHEN is_transfer = 1 AND amount_cents > 0 THEN amount_cents ELSE 0 END) AS ext_in_cents,
+            SUM(CASE WHEN is_transfer = 1 AND amount_cents < 0 THEN -amount_cents ELSE 0 END) AS ext_out_cents
        FROM transactions
-      WHERE is_transfer = 0 AND substr(date, 1, 7) BETWEEN ? AND ?
+      WHERE (is_transfer = 0 OR (transfer_peer_id IS NULL AND plan_ref IS NULL)) AND substr(date, 1, 7) BETWEEN ? AND ?
       GROUP BY month`,
     [months[0], months[months.length - 1]],
   );
-  return months.map((m) => rows.find((r) => r.month === m) ?? { month: m, income_cents: 0, expense_cents: 0 });
+  return months.map((m) => rows.find((r) => r.month === m) ?? { month: m, income_cents: 0, expense_cents: 0, ext_in_cents: 0, ext_out_cents: 0 });
 }
 
 /** Spese del mese per gruppo di categoria (le voci figlie sono sommate al gruppo). */
