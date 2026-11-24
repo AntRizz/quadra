@@ -3,6 +3,7 @@ import { Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCen
 import * as repo from '../domain/repo';
 import { ACCOUNT_KINDS, type AccountKind } from '../domain/types';
 import { GoalsSection, LoansSection } from './Wealth';
+import { PeopleSection } from './People';
 
 const INSTITUTIONS = ['Revolut', 'Satispay', 'BBVA', 'Poste Italiane', 'Scalable Capital', 'PayPal', 'Intesa Sanpaolo', 'UniCredit', 'BPER', 'Banco BPM', 'Crédit Agricole', 'Fineco', 'Altra banca'];
 
@@ -31,6 +32,7 @@ export function Accounts() {
       </ul>
       <LoansSection />
       <GoalsSection />
+      <PeopleSection />
       {editing && <AccountEditor account={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
     </section>
   );

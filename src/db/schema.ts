@@ -131,6 +131,27 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE transactions ADD COLUMN plan_ref TEXT;
   CREATE INDEX idx_tx_plan_ref ON transactions(plan_ref);
   `,
+  // v4: soldi prestati a persone o ricevuti in prestito, con le restituzioni
+  `
+  CREATE TABLE person_loans (
+    id INTEGER PRIMARY KEY,
+    person TEXT NOT NULL,
+    direction TEXT NOT NULL CHECK (direction IN ('dato', 'ricevuto')),
+    amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+    date TEXT NOT NULL,
+    due_date TEXT,
+    note TEXT,
+    closed INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE TABLE person_loan_moves (
+    id INTEGER PRIMARY KEY,
+    loan_id INTEGER NOT NULL REFERENCES person_loans(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+    note TEXT
+  );
+  `,
 ];
 
 /** SQL per caricare le categorie di partenza (solo al primo avvio). */

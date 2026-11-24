@@ -3,6 +3,7 @@
 const fmt = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
 
 export function formatCents(cents: number, currency = 'EUR'): string {
+  cents = cents || 0; // evita "-0,00 €"
   if (currency === 'EUR') return fmt.format(cents / 100);
   return new Intl.NumberFormat('it-IT', { style: 'currency', currency }).format(cents / 100);
 }

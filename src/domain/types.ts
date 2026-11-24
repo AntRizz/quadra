@@ -45,6 +45,7 @@ export interface Transaction {
   notes: string | null;
   import_hash: string | null;
   import_batch_id: number | null;
+  plan_ref?: string | null;
 }
 
 export type MatchType = 'contiene' | 'inizia' | 'uguale';

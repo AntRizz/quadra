@@ -51,7 +51,7 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: { uncategorized?: boolea
         <span className="kpi-label">Patrimonio netto</span>
         <span className="nw-value"><Money cents={nw.net_cents} /></span>
         <span className="row-sub">
-          Liquidità {formatCents(nw.liquidity_cents)} + investimenti {formatCents(nw.investments_cents)} − debiti {formatCents(nw.debts_cents)}
+          Liquidità {formatCents(nw.liquidity_cents)} + investimenti {formatCents(nw.investments_cents)}{nw.credits_cents ? ` + crediti verso persone ${formatCents(nw.credits_cents)}` : ''} − debiti {formatCents(nw.debts_cents)}
           {nw.goals_cents ? ` · nei salvadanai ${formatCents(nw.goals_cents)}` : ''}
         </span>
       </div>

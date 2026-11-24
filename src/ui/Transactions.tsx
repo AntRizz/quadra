@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { AccountSelect, CategorySelect, Empty, Field, Money, Picker, Sheet, type PickOption, centsToInput, inputToCents, useApp, useQuery } from './common';
 import * as repo from '../domain/repo';
+import * as people from '../domain/peopleRepo';
+import { LinkRepayment, PersonEditor } from './People';
 import { merchantKey } from '../domain/rules';
 import { formatDate, todayIso } from '../domain/dates';
 import { lastMonths } from '../domain/reports';
@@ -106,6 +108,8 @@ export function TxEditor({ tx, defaultAccount, onClose }: { tx: repo.TxRow | nul
   const [notes, setNotes] = useState(tx?.notes ?? '');
   const [makeRule, setMakeRule] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [personSheet, setPersonSheet] = useState<'nuovo' | 'restituzione' | null>(null);
+  const link = useQuery((d) => (tx ? people.loanOfTransaction(d, d.get<{ plan_ref: string | null }>('SELECT plan_ref FROM transactions WHERE id = ?', [tx.id])?.plan_ref) : null), [tx?.id]);
 
   function save() {
     let cents = inputToCents(amount.replace(/^-/, ''));
@@ -134,9 +138,23 @@ export function TxEditor({ tx, defaultAccount, onClose }: { tx: repo.TxRow | nul
     onClose();
   }
 
+  // il foglio del prestito sostituisce quello del movimento (niente fogli sovrapposti)
+  if (tx && personSheet === 'nuovo') return <PersonEditor loan={null} fromTx={tx} onClose={onClose} />;
+  if (tx && personSheet === 'restituzione') return <LinkRepayment tx={tx} onClose={onClose} />;
+
   return (
     <Sheet title={tx ? 'Movimento' : 'Nuovo movimento'} onClose={onClose}>
-      {tx?.is_transfer ? (
+      {link ? (
+        <div className="card soft">
+          <p>
+            {link.role === 'origine'
+              ? `È il prestito ${link.loan.direction === 'dato' ? 'dato a' : 'ricevuto da'} ${link.loan.person}`
+              : `È una restituzione del prestito ${link.loan.direction === 'dato' ? 'a' : 'da'} ${link.loan.person}`}
+            : non conta né come entrata né come spesa.
+          </p>
+          <button className="btn" onClick={() => { people.unlinkTransaction(db, tx!.id); onClose(); }}>Scollega</button>
+        </div>
+      ) : tx?.is_transfer ? (
         <div className="card soft">
           <p>
             È un <strong>giroconto</strong>{tx.peer_account_name ? ` con ${tx.peer_account_name}` : ''}: non conta né come entrata né come spesa.
@@ -186,6 +204,13 @@ export function TxEditor({ tx, defaultAccount, onClose }: { tx: repo.TxRow | nul
         )}
         <button className="btn primary" onClick={save}>Salva</button>
       </div>
+      {tx && !tx.is_transfer && (
+        <div className="person-link">
+          <span className="muted small">Soldi tra persone:</span>
+          <button className="btn small" onClick={() => setPersonSheet('nuovo')}>{tx.amount_cents < 0 ? 'Ho prestato' : 'Mi hanno prestato'}</button>
+          <button className="btn small" onClick={() => setPersonSheet('restituzione')}>{tx.amount_cents > 0 ? 'Mi hanno restituito' : 'Ho restituito'}</button>
+        </div>
+      )}
     </Sheet>
   );
 }

@@ -347,3 +347,5 @@ table.amort tr.next { background: var(--accent-soft); font-weight: 600; }
 .tabbar button { min-width: 0; }
 .tabbar button span:last-child { font-size: 0.72rem; }
 .paid-mark { color: var(--pos); font-weight: 700; }
+.person-link { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid var(--line); }
+.people-totals { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }

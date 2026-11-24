@@ -2,6 +2,7 @@
 import type { Db } from '../db/database';
 import { addDays, addMonths, todayIso } from './dates';
 import { listAccounts } from './repo';
+import { peopleAlerts, peopleTotals } from './peopleRepo';
 import { lastMonths, monthlyFlows } from './reports';
 import {
   buildIcs,
@@ -61,6 +62,7 @@ export interface NetWorth {
   goals_cents: number;
   debts_cents: number; // debito residuo mutui e prestiti + saldi negativi delle carte di credito
   net_cents: number;
+  credits_cents: number; // soldi prestati a persone, ancora da riavere
 }
 
 export function netWorth(db: Db, today = todayIso()): NetWorth {
@@ -70,8 +72,9 @@ export function netWorth(db: Db, today = todayIso()): NetWorth {
   const otherDebts = accounts.filter((a) => !LIQUID.has(a.kind) && a.kind !== 'investimenti' && a.balance_cents < 0).reduce((s, a) => s - a.balance_cents, 0);
   const loans = loansWithStatus(db, today).reduce((s, l) => s + l.status.residual_cents, 0);
   const goals = listGoals(db).reduce((s, g) => s + g.saved_cents, 0);
-  const debts = loans + otherDebts;
-  return { liquidity_cents: liquidity, investments_cents: investments, goals_cents: goals, debts_cents: debts, net_cents: liquidity + investments - debts };
+  const people = peopleTotals(db);
+  const debts = loans + otherDebts + people.debts_cents;
+  return { liquidity_cents: liquidity, investments_cents: investments, goals_cents: goals, credits_cents: people.credits_cents, debts_cents: debts, net_cents: liquidity + investments + people.credits_cents - debts };
 }
 
 // ---------- Budget ----------
@@ -310,6 +313,7 @@ export function alerts(db: Db, today = todayIso()): Alert[] {
     if (p >= 1) out.push({ level: 'rosso', text: `Budget ${b.label} superato: ${Math.round(p * 100)}%`, target: 'piano' });
     else if (p >= 0.9) out.push({ level: 'arancio', text: `Budget ${b.label} quasi finito: ${Math.round(p * 100)}%`, target: 'piano' });
   }
+  for (const a of peopleAlerts(db, today)) out.push({ ...a, target: 'conti' });
   const f = forecast(db, 3, today);
   const neg = f.months.find((m) => m.balance_cents < 0);
   if (neg && f.start_cents > 0) out.push({ level: 'arancio', text: `La previsione va sotto zero a fine ${neg.month.slice(5)}/${neg.month.slice(0, 4)}`, target: 'piano' });

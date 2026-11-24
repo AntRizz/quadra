@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { AccountSelect, Empty, Field, Money, Picker, Segmented, useApp, useQuery } from './common';
 import * as repo from '../domain/repo';
 import { matchPlans, type MatchResult } from '../domain/planRepo';
+import { matchPeople } from '../domain/peopleRepo';
 import { applyMapping, detectMapping, fileEndBalance, fixZeroAmountColumn, headerLabels, headerSignature, zeroAmountCheck, type ColumnMapping, type Grid } from '../import/mapping';
 import { readBankFile } from '../import/readers';
 import type { StructuredResult } from '../import/structured';
@@ -18,7 +19,7 @@ export function ImportPage({ go }: { go: (t: Tab) => void }) {
   const [mapping, setMapping] = useState<ColumnMapping | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [structured, setStructured] = useState<StructuredResult | null>(null);
-  const [summary, setSummary] = useState<(repo.ImportSummary & { matched?: MatchResult }) | null>(null);
+  const [summary, setSummary] = useState<(repo.ImportSummary & { matched?: MatchResult; people?: number }) | null>(null);
 
   const account = accounts.find((a) => a.id === accountId);
 
@@ -60,7 +61,7 @@ export function ImportPage({ go }: { go: (t: Tab) => void }) {
     if (!accountId || !parsed || !mapping) return;
     const s0 = repo.importRows(db, accountId, parsed.rows, fileName, fileEndBalance(parsed.rows));
     const ids = db.all<{ id: number }>('SELECT id FROM transactions WHERE import_batch_id = ?', [s0.batchId]).map((r) => r.id);
-    const s = { ...s0, matched: matchPlans(db, ids) };
+    const s = { ...s0, matched: matchPlans(db, ids), people: matchPeople(db, ids) };
     repo.saveImportProfile(db, accountId, { ...mapping, headerSig: grid ? headerSignature(grid, mapping.headerRow) : undefined });
     setSummary(s);
     setGrid(null);
@@ -71,7 +72,7 @@ export function ImportPage({ go }: { go: (t: Tab) => void }) {
     if (!accountId || !structured) return;
     const s0 = repo.importRows(db, accountId, structured.rows, fileName, structured.endBalance ?? undefined);
     const ids = db.all<{ id: number }>('SELECT id FROM transactions WHERE import_batch_id = ?', [s0.batchId]).map((r) => r.id);
-    const s = { ...s0, matched: matchPlans(db, ids) };
+    const s = { ...s0, matched: matchPlans(db, ids), people: matchPeople(db, ids) };
     setSummary(s);
     setStructured(null);
     toast(`Importati ${s.inserted} movimenti.`);
@@ -197,6 +198,7 @@ export function ImportPage({ go }: { go: (t: Tab) => void }) {
                 {summary.matched.reminders ? `${summary.matched.reminders} scadenze` : ''} riconosciute come pagate
               </li>
             )}
+            {!!summary.people && <li>{summary.people} restituzioni di prestiti tra persone riconosciute</li>}
             {summary.balance && (
               <li>
                 Saldo al {formatDate(summary.balance.date)} secondo il file: <Money cents={summary.balance.file_cents} />
