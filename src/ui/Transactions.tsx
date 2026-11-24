@@ -1,0 +1,199 @@
+import { useState } from 'react';
+import { AccountSelect, CategorySelect, Empty, Field, Money, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
+import * as repo from '../domain/repo';
+import { merchantKey } from '../domain/rules';
+import { formatDate, todayIso } from '../domain/dates';
+import { lastMonths } from '../domain/reports';
+import { formatMonth } from '../domain/dates';
+
+export function Transactions({ initialUncategorized }: { initialUncategorized?: boolean }) {
+  const [accountId, setAccountId] = useState<number | null>(null);
+  const [month, setMonth] = useState<string>('');
+  const [cat, setCat] = useState<number | 'nessuna' | null>(initialUncategorized ? 'nessuna' : null);
+  const [search, setSearch] = useState('');
+  const [limit, setLimit] = useState(100);
+  const [editing, setEditing] = useState<repo.TxRow | 'new' | null>(null);
+  const rows = useQuery(
+    (db) => repo.listTransactions(db, { accountId: accountId ?? undefined, month: month || undefined, categoryId: cat ?? undefined, search, limit }),
+    [accountId, month, cat, search, limit],
+  );
+  const hasAccounts = useQuery((db) => repo.listAccounts(db).length > 0);
+  const months = lastMonths(24).reverse();
+
+  const groups: { date: string; items: repo.TxRow[] }[] = [];
+  for (const r of rows) {
+    const g = groups.at(-1);
+    if (g && g.date === r.date) g.items.push(r);
+    else groups.push({ date: r.date, items: [r] });
+  }
+
+  return (
+    <section className="page">
+      <div className="page-head">
+        <h1>Movimenti</h1>
+        {hasAccounts && <button className="btn primary" onClick={() => setEditing('new')}>+ Nuovo</button>}
+      </div>
+      <div className="filters">
+        <input type="search" placeholder="Cerca nella descrizione" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <AccountSelect value={accountId} onChange={setAccountId} allowAll />
+        <select value={month} onChange={(e) => setMonth(e.target.value)}>
+          <option value="">Tutti i mesi</option>
+          {months.map((m) => (
+            <option key={m} value={m}>{formatMonth(m)}</option>
+          ))}
+        </select>
+        <select value={cat === null ? '' : String(cat)} onChange={(e) => setCat(e.target.value === '' ? null : e.target.value === 'nessuna' ? 'nessuna' : Number(e.target.value))}>
+          <option value="">Tutte le categorie</option>
+          <option value="nessuna">Da categorizzare</option>
+          <CategoryGroupOptions />
+        </select>
+      </div>
+
+      {!rows.length && <Empty>{hasAccounts ? 'Nessun movimento con questi filtri.' : 'Aggiungi un conto e importa i movimenti.'}</Empty>}
+
+      {groups.map((g) => (
+        <div key={g.date} className="day">
+          <div className="day-head">{formatDate(g.date)}</div>
+          <ul className="list">
+            {g.items.map((t) => (
+              <li key={t.id}>
+                <button className="row tx" onClick={() => setEditing(t)}>
+                  <div className="tx-main">
+                    <div className="row-title">{t.description || '(senza descrizione)'}</div>
+                    <div className="row-sub">
+                      {t.account_name} ·{' '}
+                      {t.is_transfer ? (
+                        <span className="chip transfer">Giroconto{t.peer_account_name ? (t.amount_cents < 0 ? ` → ${t.peer_account_name}` : ` ← ${t.peer_account_name}`) : ''}</span>
+                      ) : t.category_label ? (
+                        <span className={`chip ${t.category_source === 'storico' ? 'guess' : ''}`} title={t.category_source === 'storico' ? 'Suggerita dallo storico' : undefined}>
+                          {t.category_label}
+                        </span>
+                      ) : (
+                        <span className="chip todo">Da categorizzare</span>
+                      )}
+                    </div>
+                  </div>
+                  <Money cents={t.amount_cents} signed />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      {rows.length === limit && (
+        <button className="btn wide" onClick={() => setLimit(limit + 200)}>Mostra altri</button>
+      )}
+      {editing && <TxEditor tx={editing === 'new' ? null : editing} defaultAccount={accountId} onClose={() => setEditing(null)} />}
+    </section>
+  );
+}
+
+function CategoryGroupOptions() {
+  const cats = useQuery((db) => repo.listCategories(db));
+  const groups = cats.filter((c) => c.parent_id == null);
+  return (
+    <>
+      {groups.map((g) => (
+        <optgroup key={g.id} label={g.name}>
+          <option value={g.id}>{g.name} (tutto)</option>
+          {cats.filter((c) => c.parent_id === g.id).map((c) => (
+            <option key={c.id} value={c.id}>{c.name}</option>
+          ))}
+        </optgroup>
+      ))}
+    </>
+  );
+}
+
+function TxEditor({ tx, defaultAccount, onClose }: { tx: repo.TxRow | null; defaultAccount: number | null; onClose: () => void }) {
+  const { db, toast } = useApp();
+  const firstAccount = useQuery((d) => repo.listAccounts(d)[0]?.id ?? null);
+  const [accountId, setAccountId] = useState<number | null>(tx?.account_id ?? defaultAccount ?? firstAccount);
+  const [date, setDate] = useState(tx?.date ?? todayIso());
+  const [amount, setAmount] = useState(tx ? centsToInput(Math.abs(tx.amount_cents)) : '');
+  const [isExpense, setIsExpense] = useState(tx ? tx.amount_cents < 0 : true);
+  const [description, setDescription] = useState(tx?.description ?? '');
+  const [category, setCategory] = useState<number | null>(tx?.category_id ?? null);
+  const [notes, setNotes] = useState(tx?.notes ?? '');
+  const [makeRule, setMakeRule] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function save() {
+    let cents = inputToCents(amount.replace(/^-/, ''));
+    if (cents == null || cents === 0) return setError('Importo non valido (es. 12,50).');
+    if (!accountId) return setError('Scegli un conto.');
+    cents = isExpense ? -Math.abs(cents) : Math.abs(cents);
+    if (tx) repo.updateTransaction(db, tx.id, { date, amount_cents: cents, description, category_id: category, notes });
+    else repo.addTransaction(db, { account_id: accountId, date, amount_cents: cents, description, category_id: category, notes });
+    if (makeRule && category) {
+      const pattern = merchantKey(description);
+      if (pattern) {
+        repo.createRule(db, { match_type: 'contiene', pattern, category_id: category, direction: isExpense ? 'uscite' : 'entrate' });
+        const n = repo.categorizeUncategorized(db);
+        toast(`Regola creata per "${pattern}". ${n ? `${n} movimenti categorizzati.` : ''}`);
+      }
+    }
+    onClose();
+  }
+
+  function remove() {
+    if (!tx || !window.confirm('Eliminare questo movimento?')) return;
+    repo.deleteTransaction(db, tx.id);
+    onClose();
+  }
+
+  return (
+    <Sheet title={tx ? 'Movimento' : 'Nuovo movimento'} onClose={onClose}>
+      {tx?.is_transfer ? (
+        <div className="card soft">
+          <p>
+            È un <strong>giroconto</strong>{tx.peer_account_name ? ` con ${tx.peer_account_name}` : ''}: non conta né come entrata né come spesa.
+          </p>
+          <button className="btn" onClick={() => { repo.unlinkTransfer(db, tx.id); onClose(); }}>Non è un giroconto</button>
+        </div>
+      ) : null}
+      {!tx && (
+        <Field label="Conto">
+          <AccountSelect value={accountId} onChange={setAccountId} />
+        </Field>
+      )}
+      <div className="seg" role="group" aria-label="Tipo">
+        <button className={isExpense ? 'on' : ''} onClick={() => setIsExpense(true)}>Uscita</button>
+        <button className={!isExpense ? 'on' : ''} onClick={() => setIsExpense(false)}>Entrata</button>
+      </div>
+      <div className="grid2">
+        <Field label="Importo (€)">
+          <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" />
+        </Field>
+        <Field label="Data">
+          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        </Field>
+      </div>
+      <Field label="Descrizione">
+        <input value={description} onChange={(e) => setDescription(e.target.value)} />
+      </Field>
+      {!tx?.is_transfer && (
+        <Field label="Categoria" hint={tx?.category_source === 'storico' ? 'Suggerita dallo storico: confermala o cambiala.' : undefined}>
+          <CategorySelect value={category} onChange={setCategory} kind={isExpense ? 'uscita' : 'entrata'} />
+        </Field>
+      )}
+      {category && description && !tx?.is_transfer && (
+        <label className="check">
+          <input type="checkbox" checked={makeRule} onChange={(e) => setMakeRule(e.target.checked)} />
+          Usa sempre questa categoria per &ldquo;{merchantKey(description) || description}&rdquo;
+        </label>
+      )}
+      <Field label="Note">
+        <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
+      </Field>
+      {error && <p className="error">{error}</p>}
+      <div className="actions">
+        {tx && <button className="btn danger" onClick={remove}>Elimina</button>}
+        {tx && !tx.is_transfer && (
+          <button className="btn" onClick={() => { repo.markTransfer(db, tx.id, true); onClose(); }}>È un giroconto</button>
+        )}
+        <button className="btn primary" onClick={save}>Salva</button>
+      </div>
+    </Sheet>
+  );
+}

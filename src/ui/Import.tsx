@@ -1,0 +1,203 @@
+import { useMemo, useState } from 'react';
+import { AccountSelect, Empty, Field, Money, useApp, useQuery } from './common';
+import * as repo from '../domain/repo';
+import { applyMapping, detectMapping, headerLabels, type ColumnMapping, type Grid } from '../import/mapping';
+import { readFileToGrid } from '../import/readers';
+import { formatDate } from '../domain/dates';
+import type { Tab } from './App';
+
+export function ImportPage({ go }: { go: (t: Tab) => void }) {
+  const { db, toast } = useApp();
+  const accounts = useQuery((d) => repo.listAccounts(d));
+  const batches = useQuery((d) => repo.listImportBatches(d));
+  const [accountId, setAccountId] = useState<number | null>(null);
+  const [fileName, setFileName] = useState('');
+  const [grid, setGrid] = useState<Grid | null>(null);
+  const [mapping, setMapping] = useState<ColumnMapping | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [summary, setSummary] = useState<repo.ImportSummary | null>(null);
+
+  const account = accounts.find((a) => a.id === accountId);
+
+  async function onFile(f: File | undefined) {
+    setError(null);
+    setSummary(null);
+    if (!f) return;
+    try {
+      const g = await readFileToGrid(f);
+      setGrid(g);
+      setFileName(f.name);
+      const saved = account?.import_profile ? (JSON.parse(account.import_profile) as ColumnMapping) : null;
+      const savedOk = saved && g[saved.headerRow] && Math.max(saved.date, ...(saved.description ?? [0])) < g[saved.headerRow].length;
+      const m = savedOk ? saved : detectMapping(g);
+      setMapping(m ?? blankMapping(g));
+      if (!m) setError('Non ho riconosciuto le colonne da solo: indicale qui sotto.');
+    } catch (e) {
+      setGrid(null);
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  const parsed = useMemo(() => (grid && mapping ? applyMapping(grid, mapping) : null), [grid, mapping]);
+
+  function doImport() {
+    if (!accountId || !parsed || !mapping) return;
+    const s = repo.importRows(db, accountId, parsed.rows, fileName);
+    repo.saveImportProfile(db, accountId, mapping);
+    setSummary(s);
+    setGrid(null);
+    toast(`Importati ${s.inserted} movimenti.`);
+  }
+
+  if (!accounts.length) {
+    return (
+      <section className="page">
+        <h1>Importa movimenti</h1>
+        <div className="card">
+          <p>Prima crea il conto in cui importare i movimenti.</p>
+          <button className="btn primary" onClick={() => go('conti')}>Aggiungi un conto</button>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section className="page">
+      <h1>Importa movimenti</h1>
+      <div className="card">
+        <p className="muted small">Il file viene letto solo su questo telefono: non viene caricato da nessuna parte.</p>
+        <Field label="1. In quale conto?">
+          <AccountSelect value={accountId} onChange={(id) => { setAccountId(id); setGrid(null); setSummary(null); }} placeholder="Scegli il conto" />
+        </Field>
+        {accountId && (
+          <Field label="2. File della banca" hint="CSV o Excel (.xlsx). Dal sito o dall'app della banca: lista movimenti, esporta.">
+            <input type="file" accept=".csv,.txt,.xlsx,.xls,text/csv" onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ''; }} />
+          </Field>
+        )}
+        {error && <p className="error">{error}</p>}
+      </div>
+
+      {grid && mapping && parsed && (
+        <div className="card">
+          <h2>3. Controlla le colonne</h2>
+          <MappingEditor grid={grid} mapping={mapping} onChange={setMapping} />
+          <h3>Anteprima</h3>
+          <p className="small">
+            {parsed.rows.length} movimenti letti{parsed.skipped.length ? `, ${parsed.skipped.length} righe ignorate (intestazioni, totali, operazioni non completate)` : ''}.
+          </p>
+          <ul className="list preview">
+            {parsed.rows.slice(0, 8).map((r) => (
+              <li key={r.sourceRow} className="row">
+                <div>
+                  <div className="row-title">{r.description || '(senza descrizione)'}</div>
+                  <div className="row-sub">{formatDate(r.date)}{r.currency && r.currency !== (account?.currency ?? 'EUR') ? ` · ${r.currency}` : ''}</div>
+                </div>
+                <Money cents={r.amount_cents} signed />
+              </li>
+            ))}
+          </ul>
+          {parsed.rows.some((r) => r.currency && r.currency !== (account?.currency ?? 'EUR')) && (
+            <p className="warn">Alcune righe sono in una valuta diversa da quella del conto: verranno importate con l&rsquo;importo originale.</p>
+          )}
+          <button className="btn primary wide" disabled={!parsed.rows.length} onClick={doImport}>
+            Importa {parsed.rows.length} movimenti in {account?.name}
+          </button>
+        </div>
+      )}
+
+      {summary && (
+        <div className="card soft">
+          <h2>Fatto</h2>
+          <ul className="plain">
+            <li>{summary.inserted} movimenti nuovi</li>
+            <li>{summary.duplicates} già presenti, saltati</li>
+            <li>{summary.categorized} categorizzati automaticamente</li>
+            <li>{summary.transfers} giroconti riconosciuti</li>
+          </ul>
+          <button className="btn" onClick={() => go('movimenti')}>Vai ai movimenti</button>
+        </div>
+      )}
+
+      <div className="card">
+        <h2>Import recenti</h2>
+        {!batches.length ? (
+          <Empty>Nessun import ancora.</Empty>
+        ) : (
+          <ul className="list">
+            {batches.map((b) => (
+              <li key={b.id} className="row">
+                <div>
+                  <div className="row-title">{b.file_name}</div>
+                  <div className="row-sub">{b.account_name} · {b.imported_at.slice(0, 16).replace('T', ' ')} · {b.rows_new} nuovi, {b.rows_duplicate} doppioni</div>
+                </div>
+                <button className="btn small" onClick={() => { if (window.confirm('Annullare questo import? I movimenti aggiunti verranno cancellati.')) repo.undoImport(db, b.id); }}>Annulla</button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function blankMapping(grid: Grid): ColumnMapping {
+  return { headerRow: 0, date: 0, description: grid[0]?.length > 1 ? [1] : [], amount: grid[0]?.length > 2 ? 2 : null, debit: null, credit: null, fee: null, currency: null, status: null, dateOrder: 'dmy', invertSign: false };
+}
+
+function MappingEditor({ grid, mapping, onChange }: { grid: Grid; mapping: ColumnMapping; onChange: (m: ColumnMapping) => void }) {
+  const labels = headerLabels(grid, mapping.headerRow);
+  const set = (p: Partial<ColumnMapping>) => onChange({ ...mapping, ...p });
+  const col = (value: number | null, on: (v: number | null) => void, optional = true) => (
+    <select value={value ?? ''} onChange={(e) => on(e.target.value === '' ? null : Number(e.target.value))}>
+      {optional && <option value="">— nessuna —</option>}
+      {labels.map((l, i) => (
+        <option key={i} value={i}>{l}</option>
+      ))}
+    </select>
+  );
+  const twoCols = mapping.amount == null;
+  return (
+    <div className="mapping">
+      <Field label="Riga di intestazione" hint="La riga del file con i nomi delle colonne.">
+        <select value={mapping.headerRow} onChange={(e) => set({ headerRow: Number(e.target.value) })}>
+          {grid.slice(0, 40).map((r, i) => (
+            <option key={i} value={i}>{`Riga ${i + 1}: ${r.filter((c) => c != null && c !== '').slice(0, 4).join(' | ')}`.slice(0, 80)}</option>
+          ))}
+        </select>
+      </Field>
+      <div className="grid2">
+        <Field label="Data">{col(mapping.date, (v) => set({ date: v ?? 0 }), false)}</Field>
+        <Field label="Ordine data">
+          <select value={mapping.dateOrder} onChange={(e) => set({ dateOrder: e.target.value as 'dmy' | 'mdy' })}>
+            <option value="dmy">giorno/mese/anno</option>
+            <option value="mdy">mese/giorno/anno</option>
+          </select>
+        </Field>
+      </div>
+      <div className="grid2">
+        <Field label="Descrizione">{col(mapping.description[0] ?? null, (v) => set({ description: [v, mapping.description[1]].filter((x): x is number => x != null) }))}</Field>
+        <Field label="Descrizione (aggiuntiva)">{col(mapping.description[1] ?? null, (v) => set({ description: [mapping.description[0], v].filter((x): x is number => x != null) }))}</Field>
+      </div>
+      <div className="seg small" role="group" aria-label="Formato importi">
+        <button className={!twoCols ? 'on' : ''} onClick={() => set({ amount: mapping.debit ?? mapping.credit ?? 0, debit: null, credit: null })}>Una colonna importo</button>
+        <button className={twoCols ? 'on' : ''} onClick={() => set({ amount: null, debit: mapping.amount ?? 0, credit: null })}>Colonne Dare e Avere</button>
+      </div>
+      {twoCols ? (
+        <div className="grid2">
+          <Field label="Uscite (Dare)">{col(mapping.debit, (v) => set({ debit: v }))}</Field>
+          <Field label="Entrate (Avere)">{col(mapping.credit, (v) => set({ credit: v }))}</Field>
+        </div>
+      ) : (
+        <Field label="Importo">{col(mapping.amount, (v) => set({ amount: v }), false)}</Field>
+      )}
+      <div className="grid2">
+        <Field label="Commissione (da sottrarre)">{col(mapping.fee, (v) => set({ fee: v }))}</Field>
+        <Field label="Stato operazione">{col(mapping.status, (v) => set({ status: v }))}</Field>
+      </div>
+      <label className="check">
+        <input type="checkbox" checked={mapping.invertSign} onChange={(e) => set({ invertSign: e.target.checked })} />
+        Inverti i segni (alcune carte di credito scrivono le spese come numeri positivi)
+      </label>
+    </div>
+  );
+}

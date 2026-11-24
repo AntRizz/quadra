@@ -1,0 +1,174 @@
+import { parseAmount } from '../domain/money';
+import { parseDate } from '../domain/dates';
+import { lightNormalize } from '../domain/rules';
+
+export type Cell = string | number | boolean | Date | null | undefined;
+export type Grid = Cell[][];
+
+/** Come leggere le colonne di un file. Si salva sul conto e si riusa ai successivi import. */
+export interface ColumnMapping {
+  headerRow: number;
+  date: number;
+  description: number[];
+  amount: number | null;
+  debit: number | null;
+  credit: number | null;
+  fee: number | null;
+  currency: number | null;
+  status: number | null;
+  dateOrder: 'dmy' | 'mdy';
+  invertSign: boolean;
+}
+
+const SYN = {
+  // in ordine di preferenza
+  date: ['data operazione', 'data contabile', 'completed date', 'started date', 'data', 'date', 'booking date', 'data registrazione', 'data valuta'],
+  description: ['descrizione', 'descrizione operazione', 'causale', 'description', 'dettagli', 'operazione', 'transaction'],
+  party: ['nome', 'name', 'beneficiario', 'controparte', 'esercente', 'merchant', 'ordinante'],
+  amount: ['importo', 'amount', 'importo (eur)', 'importo eur', 'netto', 'net', 'lordo', 'gross', 'ammontare'],
+  debit: ['addebiti', 'addebito', 'dare', 'uscite', 'uscita', 'debit', 'importo addebito'],
+  credit: ['accrediti', 'accredito', 'avere', 'entrate', 'entrata', 'credit', 'importo accredito'],
+  fee: ['fee', 'commissione', 'commissioni', 'tariffa'],
+  currency: ['divisa', 'currency'],
+  status: ['state', 'stato', 'status'],
+};
+
+const SKIP_STATUS = ['pending', 'reverted', 'declined', 'failed', 'in sospeso', 'annullato', 'annullata', 'rifiutato', 'rifiutata', 'negato', 'negata', 'stornato'];
+
+function cellText(c: Cell): string {
+  if (c == null) return '';
+  if (c instanceof Date) return c.toISOString().slice(0, 10);
+  return String(c).trim();
+}
+
+function findColumn(headers: string[], synonyms: string[], taken: Set<number>): number | null {
+  for (const syn of synonyms) {
+    const i = headers.findIndex((h, idx) => !taken.has(idx) && h === syn);
+    if (i >= 0) return i;
+  }
+  for (const syn of synonyms) {
+    const i = headers.findIndex((h, idx) => !taken.has(idx) && h.startsWith(syn + ' '));
+    if (i >= 0) return i;
+  }
+  return null;
+}
+
+function headerScore(row: Cell[]): number {
+  const hs = row.map((c) => lightNormalize(cellText(c)));
+  const all = [...SYN.date, ...SYN.description, ...SYN.amount, ...SYN.debit, ...SYN.credit, ...SYN.party];
+  return hs.filter((h) => h && all.some((s) => h === s || h.startsWith(s + ' '))).length;
+}
+
+/** Prova a riconoscere da solo la riga di intestazione e le colonne. Restituisce null se non ci riesce. */
+export function detectMapping(grid: Grid): ColumnMapping | null {
+  let headerRow = -1;
+  let best = 0;
+  for (let r = 0; r < Math.min(grid.length, 40); r++) {
+    const s = headerScore(grid[r]);
+    if (s > best) {
+      best = s;
+      headerRow = r;
+    }
+  }
+  if (headerRow < 0 || best < 2) return null;
+  const headers = grid[headerRow].map((c) => lightNormalize(cellText(c)));
+  const taken = new Set<number>();
+  const take = (syn: string[]) => {
+    const i = findColumn(headers, syn, taken);
+    if (i != null) taken.add(i);
+    return i;
+  };
+  const date = take(SYN.date);
+  const debit = take(SYN.debit);
+  const credit = take(SYN.credit);
+  const amount = take(SYN.amount);
+  const fee = amount != null && headers[amount].startsWith('net') ? null : take(SYN.fee);
+  const desc = take(SYN.description);
+  const party = take(SYN.party);
+  const currency = take(SYN.currency);
+  const status = take(SYN.status);
+  if (date == null) return null;
+  if (amount == null && debit == null && credit == null) return null;
+  const description = [party, desc].filter((x): x is number => x != null);
+  return {
+    headerRow,
+    date,
+    description,
+    amount: amount ?? null,
+    debit: amount == null ? debit : null,
+    credit: amount == null ? credit : null,
+    fee,
+    currency,
+    status,
+    dateOrder: 'dmy',
+    invertSign: false,
+  };
+}
+
+export interface ParsedRow {
+  date: string;
+  amount_cents: number;
+  description: string;
+  currency: string | null;
+  import_hash: string;
+  sourceRow: number;
+}
+
+export interface ParseResult {
+  rows: ParsedRow[];
+  skipped: { row: number; reason: string }[];
+}
+
+/** Applica la mappatura e produce movimenti puliti, con un'impronta per riconoscere i doppioni. */
+export function applyMapping(grid: Grid, m: ColumnMapping): ParseResult {
+  const rows: ParsedRow[] = [];
+  const skipped: { row: number; reason: string }[] = [];
+  const seen = new Map<string, number>();
+  for (let r = m.headerRow + 1; r < grid.length; r++) {
+    const row = grid[r];
+    if (!row || row.every((c) => cellText(c) === '')) continue;
+    if (m.status != null) {
+      const st = lightNormalize(cellText(row[m.status]));
+      if (SKIP_STATUS.includes(st)) {
+        skipped.push({ row: r + 1, reason: `stato "${cellText(row[m.status])}"` });
+        continue;
+      }
+    }
+    const date = parseDate(row[m.date] ?? null, m.dateOrder);
+    if (!date) {
+      skipped.push({ row: r + 1, reason: 'data non riconosciuta' });
+      continue;
+    }
+    let amount: number | null = null;
+    if (m.amount != null) {
+      amount = parseAmount(row[m.amount]);
+    } else {
+      const d = m.debit != null ? parseAmount(row[m.debit]) : null;
+      const c = m.credit != null ? parseAmount(row[m.credit]) : null;
+      if (d != null || c != null) amount = (c != null ? Math.abs(c) : 0) - (d != null ? Math.abs(d) : 0);
+    }
+    if (amount == null) {
+      skipped.push({ row: r + 1, reason: 'importo non riconosciuto' });
+      continue;
+    }
+    if (m.fee != null) {
+      const fee = parseAmount(row[m.fee]);
+      if (fee) amount -= Math.abs(fee);
+    }
+    if (m.invertSign) amount = -amount;
+    const description = m.description
+      .map((i) => cellText(row[i]))
+      .filter(Boolean)
+      .join(' · ');
+    const currency = m.currency != null ? cellText(row[m.currency]).toUpperCase() || null : null;
+    const base = `${date}|${amount}|${lightNormalize(description)}`;
+    const n = (seen.get(base) ?? 0) + 1;
+    seen.set(base, n);
+    rows.push({ date, amount_cents: amount, description, currency, import_hash: `${base}|${n}`, sourceRow: r + 1 });
+  }
+  return { rows, skipped };
+}
+
+export function headerLabels(grid: Grid, headerRow: number): string[] {
+  return (grid[headerRow] ?? []).map((c, i) => cellText(c) || `Colonna ${i + 1}`);
+}

@@ -1,0 +1,4 @@
+node_modules/
+dist/
+*.finbak
+.DS_Store

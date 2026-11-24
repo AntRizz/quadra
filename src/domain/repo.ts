@@ -1,0 +1,404 @@
+import type { Db, Param } from '../db/database';
+import type { ParsedRow } from '../import/mapping';
+import { categorize, merchantKey, type HistoryEntry } from './rules';
+import { findTransferPairs, type TransferCandidate } from './transfers';
+import { addDays } from './dates';
+import type { Account, AccountKind, Category, CategorySource, Direction, MatchType, Rule, Transaction } from './types';
+
+// ---------- Conti ----------
+
+export interface AccountWithBalance extends Account {
+  balance_cents: number;
+  tx_count: number;
+  last_date: string | null;
+}
+
+export function listAccounts(db: Db, includeArchived = false): AccountWithBalance[] {
+  return db.all<AccountWithBalance>(
+    `SELECT a.*,
+            a.opening_balance_cents + COALESCE(SUM(t.amount_cents), 0) AS balance_cents,
+            COUNT(t.id) AS tx_count,
+            MAX(t.date) AS last_date
+       FROM accounts a
+       LEFT JOIN transactions t ON t.account_id = a.id
+      WHERE (? = 1 OR a.archived = 0)
+      GROUP BY a.id
+      ORDER BY a.archived, a.name COLLATE NOCASE`,
+    [includeArchived ? 1 : 0],
+  );
+}
+
+export function getAccount(db: Db, id: number): Account | undefined {
+  return db.get<Account>('SELECT * FROM accounts WHERE id = ?', [id]);
+}
+
+export interface AccountInput {
+  name: string;
+  kind: AccountKind;
+  institution?: string | null;
+  currency?: string;
+  opening_balance_cents?: number;
+  opening_date?: string | null;
+}
+
+export function createAccount(db: Db, a: AccountInput): number {
+  return db.run(
+    'INSERT INTO accounts (name, kind, institution, currency, opening_balance_cents, opening_date) VALUES (?, ?, ?, ?, ?, ?)',
+    [a.name.trim(), a.kind, a.institution ?? null, a.currency ?? 'EUR', a.opening_balance_cents ?? 0, a.opening_date ?? null],
+  );
+}
+
+export function updateAccount(db: Db, id: number, a: AccountInput & { archived?: boolean }) {
+  db.run(
+    `UPDATE accounts SET name = ?, kind = ?, institution = ?, currency = ?, opening_balance_cents = ?, opening_date = ?, archived = ?
+      WHERE id = ?`,
+    [a.name.trim(), a.kind, a.institution ?? null, a.currency ?? 'EUR', a.opening_balance_cents ?? 0, a.opening_date ?? null, a.archived ? 1 : 0, id],
+  );
+}
+
+export function deleteAccount(db: Db, id: number) {
+  db.transaction(() => {
+    // scollega prima eventuali giroconti verso altri conti
+    db.run(
+      `UPDATE transactions SET transfer_peer_id = NULL, is_transfer = 0
+        WHERE transfer_peer_id IN (SELECT id FROM transactions WHERE account_id = ?)`,
+      [id],
+      false,
+    );
+    db.run('DELETE FROM accounts WHERE id = ?', [id], false);
+  });
+}
+
+export function saveImportProfile(db: Db, accountId: number, profile: unknown) {
+  db.run('UPDATE accounts SET import_profile = ? WHERE id = ?', [JSON.stringify(profile), accountId]);
+}
+
+// ---------- Categorie ----------
+
+export function listCategories(db: Db): Category[] {
+  return db.all<Category>('SELECT * FROM categories ORDER BY kind DESC, parent_id IS NOT NULL, name COLLATE NOCASE');
+}
+
+export interface CategoryOption {
+  id: number;
+  label: string;
+  kind: 'uscita' | 'entrata';
+}
+
+/** Elenco piatto "Gruppo › Voce" per i menu a tendina. */
+export function categoryOptions(cats: Category[]): CategoryOption[] {
+  const byId = new Map(cats.map((c) => [c.id, c]));
+  return cats
+    .filter((c) => c.parent_id != null)
+    .map((c) => ({ id: c.id, label: `${byId.get(c.parent_id!)?.name ?? ''} › ${c.name}`, kind: c.kind }))
+    .sort((a, b) => (a.kind === b.kind ? a.label.localeCompare(b.label, 'it') : a.kind === 'entrata' ? -1 : 1));
+}
+
+export function createCategory(db: Db, name: string, parentId: number | null, kind: 'uscita' | 'entrata'): number {
+  return db.run('INSERT INTO categories (name, parent_id, kind) VALUES (?, ?, ?)', [name.trim(), parentId, kind]);
+}
+
+export function renameCategory(db: Db, id: number, name: string) {
+  db.run('UPDATE categories SET name = ? WHERE id = ?', [name.trim(), id]);
+}
+
+export function deleteCategory(db: Db, id: number) {
+  db.run('DELETE FROM categories WHERE id = ?', [id]);
+}
+
+// ---------- Movimenti ----------
+
+export interface TxRow extends Transaction {
+  account_name: string;
+  category_label: string | null;
+  peer_account_name: string | null;
+}
+
+export interface TxFilter {
+  accountId?: number;
+  month?: string; // AAAA-MM
+  categoryId?: number | 'nessuna';
+  search?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export function listTransactions(db: Db, f: TxFilter = {}): TxRow[] {
+  const where: string[] = [];
+  const params: Param[] = [];
+  if (f.accountId) {
+    where.push('t.account_id = ?');
+    params.push(f.accountId);
+  }
+  if (f.month) {
+    where.push("substr(t.date, 1, 7) = ?");
+    params.push(f.month);
+  }
+  if (f.categoryId === 'nessuna') where.push('t.category_id IS NULL AND t.is_transfer = 0');
+  else if (f.categoryId) {
+    where.push('(t.category_id = ? OR c.parent_id = ?)');
+    params.push(f.categoryId, f.categoryId);
+  }
+  if (f.search?.trim()) {
+    where.push('(t.description LIKE ? OR t.notes LIKE ?)');
+    const q = `%${f.search.trim()}%`;
+    params.push(q, q);
+  }
+  params.push(f.limit ?? 200, f.offset ?? 0);
+  return db.all<TxRow>(
+    `SELECT t.*, a.name AS account_name,
+            CASE WHEN c.id IS NULL THEN NULL WHEN p.id IS NULL THEN c.name ELSE p.name || ' › ' || c.name END AS category_label,
+            pa.name AS peer_account_name
+       FROM transactions t
+       JOIN accounts a ON a.id = t.account_id
+       LEFT JOIN categories c ON c.id = t.category_id
+       LEFT JOIN categories p ON p.id = c.parent_id
+       LEFT JOIN transactions pt ON pt.id = t.transfer_peer_id
+       LEFT JOIN accounts pa ON pa.id = pt.account_id
+      ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
+      ORDER BY t.date DESC, t.id DESC
+      LIMIT ? OFFSET ?`,
+    params,
+  );
+}
+
+export interface ManualTxInput {
+  account_id: number;
+  date: string;
+  amount_cents: number;
+  description: string;
+  category_id: number | null;
+  notes?: string | null;
+}
+
+export function addTransaction(db: Db, t: ManualTxInput): number {
+  return db.run(
+    `INSERT INTO transactions (account_id, date, amount_cents, description, category_id, category_source, notes)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [t.account_id, t.date, t.amount_cents, t.description.trim(), t.category_id, t.category_id ? 'manuale' : null, t.notes ?? null],
+  );
+}
+
+export function updateTransaction(db: Db, id: number, t: Omit<ManualTxInput, 'account_id'>) {
+  db.run(
+    `UPDATE transactions SET date = ?, amount_cents = ?, description = ?, category_id = ?,
+            category_source = CASE WHEN ? IS NULL THEN NULL ELSE 'manuale' END, notes = ?
+      WHERE id = ?`,
+    [t.date, t.amount_cents, t.description.trim(), t.category_id, t.category_id, t.notes ?? null, id],
+  );
+}
+
+export function setCategory(db: Db, id: number, categoryId: number | null) {
+  db.run("UPDATE transactions SET category_id = ?, category_source = CASE WHEN ? IS NULL THEN NULL ELSE 'manuale' END WHERE id = ?", [
+    categoryId,
+    categoryId,
+    id,
+  ]);
+}
+
+export function deleteTransaction(db: Db, id: number) {
+  db.transaction(() => {
+    db.run('UPDATE transactions SET transfer_peer_id = NULL, is_transfer = 0 WHERE transfer_peer_id = ?', [id], false);
+    db.run('DELETE FROM transactions WHERE id = ?', [id], false);
+  });
+}
+
+export function linkTransfer(db: Db, outId: number, inId: number) {
+  db.transaction(() => {
+    db.run('UPDATE transactions SET transfer_peer_id = ?, is_transfer = 1, category_id = NULL, category_source = NULL WHERE id = ?', [inId, outId], false);
+    db.run('UPDATE transactions SET transfer_peer_id = ?, is_transfer = 1, category_id = NULL, category_source = NULL WHERE id = ?', [outId, inId], false);
+  });
+}
+
+/** Segna un movimento come giroconto anche senza la controparte (es. verso un conto non registrato). */
+export function markTransfer(db: Db, id: number, isTransfer: boolean) {
+  db.run('UPDATE transactions SET is_transfer = ?, category_id = CASE WHEN ? = 1 THEN NULL ELSE category_id END WHERE id = ?', [
+    isTransfer ? 1 : 0,
+    isTransfer ? 1 : 0,
+    id,
+  ]);
+}
+
+export function unlinkTransfer(db: Db, id: number) {
+  db.transaction(() => {
+    const peer = db.get<{ transfer_peer_id: number | null }>('SELECT transfer_peer_id FROM transactions WHERE id = ?', [id]);
+    db.run('UPDATE transactions SET transfer_peer_id = NULL, is_transfer = 0 WHERE id = ?', [id], false);
+    if (peer?.transfer_peer_id) db.run('UPDATE transactions SET transfer_peer_id = NULL, is_transfer = 0 WHERE id = ?', [peer.transfer_peer_id], false);
+  });
+}
+
+// ---------- Regole e storico ----------
+
+export function listRules(db: Db): (Rule & { category_label: string | null; account_name: string | null })[] {
+  return db.all(
+    `SELECT r.*, CASE WHEN p.id IS NULL THEN c.name ELSE p.name || ' › ' || c.name END AS category_label, a.name AS account_name
+       FROM rules r
+       LEFT JOIN categories c ON c.id = r.category_id
+       LEFT JOIN categories p ON p.id = c.parent_id
+       LEFT JOIN accounts a ON a.id = r.account_id
+      ORDER BY r.priority, r.id`,
+  );
+}
+
+export interface RuleInputData {
+  priority?: number;
+  match_type: MatchType;
+  pattern: string;
+  direction?: Direction;
+  amount_min_cents?: number | null;
+  amount_max_cents?: number | null;
+  account_id?: number | null;
+  category_id: number | null;
+  mark_transfer?: boolean;
+}
+
+export function createRule(db: Db, r: RuleInputData): number {
+  if (!r.pattern.trim()) throw new Error('Il testo da cercare è obbligatorio');
+  if (!r.category_id && !r.mark_transfer) throw new Error('Scegli una categoria o segna come giroconto');
+  return db.run(
+    `INSERT INTO rules (priority, match_type, pattern, direction, amount_min_cents, amount_max_cents, account_id, category_id, mark_transfer)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      r.priority ?? 100,
+      r.match_type,
+      r.pattern.trim(),
+      r.direction ?? 'tutti',
+      r.amount_min_cents ?? null,
+      r.amount_max_cents ?? null,
+      r.account_id ?? null,
+      r.mark_transfer ? null : r.category_id,
+      r.mark_transfer ? 1 : 0,
+    ],
+  );
+}
+
+export function toggleRule(db: Db, id: number, enabled: boolean) {
+  db.run('UPDATE rules SET enabled = ? WHERE id = ?', [enabled ? 1 : 0, id]);
+}
+
+export function deleteRule(db: Db, id: number) {
+  db.run('DELETE FROM rules WHERE id = ?', [id]);
+}
+
+export function loadHistory(db: Db): HistoryEntry[] {
+  const rows = db.all<{ description: string; category_id: number; sign: number }>(
+    `SELECT description, category_id, CASE WHEN amount_cents < 0 THEN -1 ELSE 1 END AS sign
+       FROM transactions WHERE category_id IS NOT NULL AND category_source IN ('manuale', 'regola')`,
+  );
+  const map = new Map<string, HistoryEntry>();
+  for (const r of rows) {
+    const merchant = merchantKey(r.description);
+    if (!merchant) continue;
+    const k = `${merchant}|${r.sign}|${r.category_id}`;
+    const e = map.get(k);
+    if (e) e.n++;
+    else map.set(k, { merchant, category_id: r.category_id, sign: r.sign, n: 1 });
+  }
+  return [...map.values()];
+}
+
+/** Riapplica regole e storico ai movimenti senza categoria. Restituisce quanti ne ha categorizzati. */
+export function categorizeUncategorized(db: Db): number {
+  const rules = db.all<Rule>('SELECT * FROM rules');
+  const history = loadHistory(db);
+  const txs = db.all<Transaction>('SELECT * FROM transactions WHERE category_id IS NULL AND is_transfer = 0');
+  let n = 0;
+  db.transaction(() => {
+    for (const t of txs) {
+      const c = categorize(rules, history, t);
+      if (c.mark_transfer) {
+        db.run('UPDATE transactions SET is_transfer = 1 WHERE id = ?', [t.id], false);
+        n++;
+      } else if (c.category_id) {
+        db.run('UPDATE transactions SET category_id = ?, category_source = ? WHERE id = ?', [c.category_id, c.source, t.id], false);
+        n++;
+      }
+    }
+  });
+  return n;
+}
+
+// ---------- Import ----------
+
+export interface ImportSummary {
+  total: number;
+  inserted: number;
+  duplicates: number;
+  categorized: number;
+  transfers: number;
+  batchId: number;
+}
+
+export function importRows(db: Db, accountId: number, rows: ParsedRow[], fileName: string): ImportSummary {
+  const rules = db.all<Rule>('SELECT * FROM rules');
+  const history = loadHistory(db);
+  return db.transaction(() => {
+    const batchId = db.run(
+      'INSERT INTO import_batches (account_id, file_name, rows_total, rows_new, rows_duplicate) VALUES (?, ?, ?, 0, 0)',
+      [accountId, fileName, rows.length],
+      false,
+    );
+    const newIds: number[] = [];
+    let categorized = 0;
+    for (const r of rows) {
+      const c = categorize(rules, history, { description: r.description, amount_cents: r.amount_cents, account_id: accountId });
+      const id = db.run(
+        `INSERT OR IGNORE INTO transactions
+           (account_id, date, amount_cents, description, category_id, category_source, is_transfer, import_hash, import_batch_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [accountId, r.date, r.amount_cents, r.description, c.mark_transfer ? null : c.category_id, c.mark_transfer ? null : (c.source as CategorySource | null), c.mark_transfer ? 1 : 0, r.import_hash, batchId],
+        false,
+      );
+      if (db.changes() > 0) {
+        newIds.push(id);
+        if (c.category_id || c.mark_transfer) categorized++;
+      }
+    }
+    const transfers = detectTransfers(db, newIds);
+    db.run('UPDATE import_batches SET rows_new = ?, rows_duplicate = ? WHERE id = ?', [newIds.length, rows.length - newIds.length, batchId], false);
+    return { total: rows.length, inserted: newIds.length, duplicates: rows.length - newIds.length, categorized, transfers, batchId };
+  });
+}
+
+/** Cerca giroconti tra i movimenti indicati e quelli degli altri conti nelle date vicine. */
+export function detectTransfers(db: Db, ids: number[]): number {
+  if (!ids.length) return 0;
+  const placeholders = ids.map(() => '?').join(',');
+  const fresh = db.all<TransferCandidate>(
+    `SELECT id, account_id, date, amount_cents, description, is_transfer FROM transactions WHERE id IN (${placeholders})`,
+    ids,
+  );
+  const minDate = fresh.reduce((m, t) => (t.date < m ? t.date : m), fresh[0].date);
+  const maxDate = fresh.reduce((m, t) => (t.date > m ? t.date : m), fresh[0].date);
+  const pool = db.all<TransferCandidate>(
+    `SELECT id, account_id, date, amount_cents, description, is_transfer FROM transactions
+      WHERE date BETWEEN ? AND ? AND transfer_peer_id IS NULL AND is_transfer = 0`,
+    [addDays(minDate, -3), addDays(maxDate, 3)],
+  );
+  const pairs = findTransferPairs(fresh, pool);
+  for (const [outId, inId] of pairs) {
+    db.run('UPDATE transactions SET transfer_peer_id = ?, is_transfer = 1, category_id = NULL, category_source = NULL WHERE id = ?', [inId, outId], false);
+    db.run('UPDATE transactions SET transfer_peer_id = ?, is_transfer = 1, category_id = NULL, category_source = NULL WHERE id = ?', [outId, inId], false);
+  }
+  return pairs.length;
+}
+
+export function listImportBatches(db: Db) {
+  return db.all<{ id: number; account_name: string; file_name: string; imported_at: string; rows_total: number; rows_new: number; rows_duplicate: number }>(
+    `SELECT b.*, a.name AS account_name FROM import_batches b JOIN accounts a ON a.id = b.account_id ORDER BY b.id DESC LIMIT 20`,
+  );
+}
+
+/** Annulla un import: cancella i movimenti che ha aggiunto. */
+export function undoImport(db: Db, batchId: number) {
+  db.transaction(() => {
+    db.run(
+      `UPDATE transactions SET transfer_peer_id = NULL, is_transfer = 0
+        WHERE transfer_peer_id IN (SELECT id FROM transactions WHERE import_batch_id = ?)`,
+      [batchId],
+      false,
+    );
+    db.run('DELETE FROM transactions WHERE import_batch_id = ?', [batchId], false);
+    db.run('DELETE FROM import_batches WHERE id = ?', [batchId], false);
+  });
+}

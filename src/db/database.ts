@@ -1,0 +1,110 @@
+import type { Database as SqlJsDatabase, SqlJsStatic, SqlValue } from 'sql.js';
+import { MIGRATIONS, seedCategoriesSql } from './schema';
+
+export type Param = string | number | null;
+
+/** Involucro sottile su sql.js: query tipizzate, transazioni, avviso a ogni modifica. */
+export class Db {
+  private listeners = new Set<() => void>();
+
+  constructor(private readonly raw: SqlJsDatabase) {
+    raw.run('PRAGMA foreign_keys = ON');
+  }
+
+  static create(SQL: SqlJsStatic, data?: Uint8Array): Db {
+    const db = new Db(data ? new SQL.Database(data) : new SQL.Database());
+    db.migrate();
+    return db;
+  }
+
+  onChange(fn: () => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  private changed() {
+    for (const fn of this.listeners) fn();
+  }
+
+  all<T = Record<string, SqlValue>>(sql: string, params: Param[] = []): T[] {
+    const stmt = this.raw.prepare(sql);
+    try {
+      stmt.bind(params);
+      const out: T[] = [];
+      while (stmt.step()) out.push(stmt.getAsObject() as T);
+      return out;
+    } finally {
+      stmt.free();
+    }
+  }
+
+  get<T = Record<string, SqlValue>>(sql: string, params: Param[] = []): T | undefined {
+    return this.all<T>(sql, params)[0];
+  }
+
+  /** Esegue una scrittura e restituisce l'id dell'ultima riga inserita. */
+  run(sql: string, params: Param[] = [], notify = true): number {
+    this.raw.run(sql, params);
+    const id = Number(this.raw.exec('SELECT last_insert_rowid()')[0]?.values[0][0] ?? 0);
+    if (notify) this.changed();
+    return id;
+  }
+
+  changes(): number {
+    return this.raw.getRowsModified();
+  }
+
+  /** Più scritture tutte insieme: o vanno tutte a buon fine o nessuna. */
+  transaction<T>(fn: () => T): T {
+    this.raw.run('BEGIN');
+    try {
+      const r = fn();
+      this.raw.run('COMMIT');
+      this.changed();
+      return r;
+    } catch (e) {
+      this.raw.run('ROLLBACK');
+      throw e;
+    }
+  }
+
+  export(): Uint8Array {
+    return this.raw.export();
+  }
+
+  close() {
+    this.raw.close();
+  }
+
+  getMeta(key: string): string | null {
+    return this.get<{ value: string }>('SELECT value FROM meta WHERE key = ?', [key])?.value ?? null;
+  }
+
+  setMeta(key: string, value: string) {
+    this.run('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [key, value]);
+  }
+
+  private schemaVersion(): number {
+    const hasMeta = this.get("SELECT name FROM sqlite_master WHERE type='table' AND name='meta'");
+    if (!hasMeta) return 0;
+    return Number(this.getMeta('schema_version') ?? 0);
+  }
+
+  private migrate() {
+    const from = this.schemaVersion();
+    if (from >= MIGRATIONS.length) return;
+    this.raw.run('BEGIN');
+    try {
+      for (let v = from; v < MIGRATIONS.length; v++) this.raw.exec(MIGRATIONS[v]);
+      if (from === 0) for (const s of seedCategoriesSql()) this.raw.run(s.sql, s.params);
+      this.raw.run(
+        "INSERT INTO meta (key, value) VALUES ('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        [String(MIGRATIONS.length)],
+      );
+      this.raw.run('COMMIT');
+    } catch (e) {
+      this.raw.run('ROLLBACK');
+      throw e;
+    }
+  }
+}

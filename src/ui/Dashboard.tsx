@@ -1,0 +1,132 @@
+import { Empty, Money, useQuery } from './common';
+import { buildDashboard, type MonthFlow, type CategorySpend } from '../domain/reports';
+import { formatMonth } from '../domain/dates';
+import { formatCents } from '../domain/money';
+import type { Tab } from './App';
+
+export function Dashboard({ go }: { go: (t: Tab, opts?: { uncategorized?: boolean }) => void }) {
+  const d = useQuery((db) => buildDashboard(db));
+  const cur = d.months.at(-1)!;
+  const backupOld = d.lastBackupDays == null || d.lastBackupDays >= 7;
+
+  if (!d.accounts.length) {
+    return (
+      <section className="page">
+        <h1>Benvenuto</h1>
+        <div className="card">
+          <p>Per iniziare aggiungi i tuoi conti, poi importa i movimenti dai file della banca.</p>
+          <button className="btn primary" onClick={() => go('conti')}>Aggiungi un conto</button>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section className="page">
+      {backupOld && (
+        <button className="banner" onClick={() => go('altro')}>
+          {d.lastBackupDays == null ? 'Non hai ancora fatto un backup.' : `Ultimo backup ${d.lastBackupDays} giorni fa.`} Salvalo ora →
+        </button>
+      )}
+      <div className="kpis">
+        <div className="kpi">
+          <span className="kpi-label">Liquidità</span>
+          <span className="kpi-value"><Money cents={d.liquidity_cents} /></span>
+        </div>
+        <div className="kpi">
+          <span className="kpi-label">Investimenti</span>
+          <span className="kpi-value"><Money cents={d.investments_cents} /></span>
+        </div>
+        <div className="kpi">
+          <span className="kpi-label">Entrate {formatMonth(cur.month)}</span>
+          <span className="kpi-value"><Money cents={cur.income_cents} /></span>
+        </div>
+        <div className="kpi">
+          <span className="kpi-label">Uscite {formatMonth(cur.month)}</span>
+          <span className="kpi-value"><Money cents={-cur.expense_cents} /></span>
+        </div>
+      </div>
+
+      {d.uncategorized > 0 && (
+        <button className="banner soft" onClick={() => go('movimenti', { uncategorized: true })}>
+          {d.uncategorized} movimenti da categorizzare →
+        </button>
+      )}
+
+      <div className="card">
+        <h2>Entrate e uscite, ultimi 6 mesi</h2>
+        <FlowChart months={d.months} />
+      </div>
+
+      <div className="card">
+        <h2>Dove vanno i soldi in {formatMonth(d.currentMonth)}</h2>
+        {d.topCategories.length ? <SpendBars items={d.topCategories} /> : <Empty>Nessuna spesa questo mese.</Empty>}
+      </div>
+
+      <div className="card">
+        <h2>Conti</h2>
+        <ul className="list">
+          {d.accounts.map((a) => (
+            <li key={a.id} className="row">
+              <div>
+                <div className="row-title">{a.name}</div>
+                <div className="row-sub">{a.institution || a.kind}{a.last_date ? ` · ultimo movimento ${a.last_date.split('-').reverse().join('/')}` : ''}</div>
+              </div>
+              <Money cents={a.balance_cents} currency={a.currency} />
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+function FlowChart({ months }: { months: MonthFlow[] }) {
+  const max = Math.max(1, ...months.flatMap((m) => [m.income_cents, m.expense_cents]));
+  const W = 340, H = 160, base = 130, colW = W / months.length, bw = Math.min(18, colW / 3);
+  return (
+    <figure className="chart">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Entrate e uscite per mese">
+        <line x1="0" x2={W} y1={base} y2={base} className="axis" />
+        {months.map((m, i) => {
+          const cx = colW * i + colW / 2;
+          const hi = (m.income_cents / max) * 110;
+          const he = (m.expense_cents / max) * 110;
+          return (
+            <g key={m.month}>
+              <rect x={cx - bw - 1} y={base - hi} width={bw} height={hi} rx="3" className="bar-in">
+                <title>{`Entrate ${formatMonth(m.month)}: ${formatCents(m.income_cents)}`}</title>
+              </rect>
+              <rect x={cx + 1} y={base - he} width={bw} height={he} rx="3" className="bar-out">
+                <title>{`Uscite ${formatMonth(m.month)}: ${formatCents(m.expense_cents)}`}</title>
+              </rect>
+              <text x={cx} y={base + 18} textAnchor="middle" className="tick">{formatMonth(m.month)}</text>
+            </g>
+          );
+        })}
+      </svg>
+      <figcaption className="legend">
+        <span><i className="dot in" /> Entrate</span>
+        <span><i className="dot out" /> Uscite</span>
+        <span className="muted">Giroconti esclusi</span>
+      </figcaption>
+    </figure>
+  );
+}
+
+function SpendBars({ items }: { items: CategorySpend[] }) {
+  const max = Math.max(...items.map((i) => i.cents));
+  return (
+    <ul className="hbars">
+      {items.slice(0, 8).map((i) => (
+        <li key={i.category_id ?? 'none'}>
+          <div className="hbar-top">
+            <span className={i.category_id == null ? 'muted' : ''}>{i.label}</span>
+            <Money cents={i.cents} />
+          </div>
+          <div className="hbar-track"><div className={`hbar ${i.category_id == null ? 'none' : ''}`} style={{ width: `${(i.cents / max) * 100}%` }} /></div>
+        </li>
+      ))}
+    </ul>
+  );
+}

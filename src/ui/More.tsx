@@ -1,0 +1,277 @@
+import { useState } from 'react';
+import { AccountSelect, CategorySelect, Empty, Field, Sheet, inputToCents, useApp, useQuery } from './common';
+import * as repo from '../domain/repo';
+import { exportTransactionsCsv } from '../domain/reports';
+import { downloadBytes, verifyPin } from './session';
+import { todayIso } from '../domain/dates';
+import type { Direction, MatchType } from '../domain/types';
+
+export function More() {
+  const [view, setView] = useState<'menu' | 'regole' | 'categorie' | 'backup'>('menu');
+  if (view === 'regole') return <Rules back={() => setView('menu')} />;
+  if (view === 'categorie') return <Categories back={() => setView('menu')} />;
+  if (view === 'backup') return <Backup back={() => setView('menu')} />;
+  return (
+    <section className="page">
+      <h1>Altro</h1>
+      <ul className="list card">
+        <li><button className="row" onClick={() => setView('backup')}><div><div className="row-title">Backup e sicurezza</div><div className="row-sub">Salva una copia cifrata, esporta in Excel, cambia PIN</div></div>›</button></li>
+        <li><button className="row" onClick={() => setView('regole')}><div><div className="row-title">Regole automatiche</div><div className="row-sub">Assegna da solo le categorie ai movimenti importati</div></div>›</button></li>
+        <li><button className="row" onClick={() => setView('categorie')}><div><div className="row-title">Categorie</div><div className="row-sub">Aggiungi o rinomina le voci di spesa e di entrata</div></div>›</button></li>
+      </ul>
+      <p className="muted small center">Versione 0.1 · fase 1a · i dati restano su questo dispositivo</p>
+    </section>
+  );
+}
+
+function Back({ onClick, title }: { onClick: () => void; title: string }) {
+  return (
+    <div className="page-head">
+      <button className="icon-btn" onClick={onClick} aria-label="Indietro">‹</button>
+      <h1>{title}</h1>
+      <span />
+    </div>
+  );
+}
+
+function Rules({ back }: { back: () => void }) {
+  const { db, toast } = useApp();
+  const rules = useQuery((d) => repo.listRules(d));
+  const [adding, setAdding] = useState(false);
+  return (
+    <section className="page">
+      <Back onClick={back} title="Regole" />
+      <p className="muted small">Quando importi, ogni movimento viene confrontato con le regole in ordine di priorità. Se nessuna regola corrisponde, l&rsquo;app propone la categoria che hai usato più spesso per lo stesso esercente.</p>
+      <div className="actions left">
+        <button className="btn primary" onClick={() => setAdding(true)}>+ Nuova regola</button>
+        <button className="btn" onClick={() => toast(`${repo.categorizeUncategorized(db)} movimenti categorizzati.`)}>Applica ai movimenti senza categoria</button>
+      </div>
+      {!rules.length && <Empty>Nessuna regola. Puoi crearle anche dal dettaglio di un movimento.</Empty>}
+      <ul className="list card">
+        {rules.map((r) => (
+          <li key={r.id} className={`row ${r.enabled ? '' : 'archived'}`}>
+            <div>
+              <div className="row-title">Se la descrizione {r.match_type} &ldquo;{r.pattern}&rdquo;</div>
+              <div className="row-sub">
+                → {r.mark_transfer ? 'Giroconto' : r.category_label}
+                {r.direction !== 'tutti' ? ` · solo ${r.direction}` : ''}
+                {r.account_name ? ` · solo ${r.account_name}` : ''}
+                {` · priorità ${r.priority}`}
+              </div>
+            </div>
+            <div className="row-actions">
+              <button className="btn small" onClick={() => repo.toggleRule(db, r.id, !r.enabled)}>{r.enabled ? 'Disattiva' : 'Attiva'}</button>
+              <button className="btn small danger" onClick={() => window.confirm('Eliminare la regola?') && repo.deleteRule(db, r.id)}>Elimina</button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {adding && <RuleEditor onClose={() => setAdding(false)} />}
+    </section>
+  );
+}
+
+function RuleEditor({ onClose }: { onClose: () => void }) {
+  const { db, toast } = useApp();
+  const [matchType, setMatchType] = useState<MatchType>('contiene');
+  const [pattern, setPattern] = useState('');
+  const [direction, setDirection] = useState<Direction>('tutti');
+  const [category, setCategory] = useState<number | null>(null);
+  const [transfer, setTransfer] = useState(false);
+  const [accountId, setAccountId] = useState<number | null>(null);
+  const [min, setMin] = useState('');
+  const [max, setMax] = useState('');
+  const [priority, setPriority] = useState('100');
+  const [error, setError] = useState<string | null>(null);
+
+  function save() {
+    try {
+      repo.createRule(db, {
+        match_type: matchType,
+        pattern,
+        direction,
+        category_id: category,
+        mark_transfer: transfer,
+        account_id: accountId,
+        amount_min_cents: min ? inputToCents(min) : null,
+        amount_max_cents: max ? inputToCents(max) : null,
+        priority: Number(priority) || 100,
+      });
+      const n = repo.categorizeUncategorized(db);
+      toast(`Regola salvata. ${n} movimenti categorizzati.`);
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  return (
+    <Sheet title="Nuova regola" onClose={onClose}>
+      <div className="grid2">
+        <Field label="Se la descrizione">
+          <select value={matchType} onChange={(e) => setMatchType(e.target.value as MatchType)}>
+            <option value="contiene">contiene</option>
+            <option value="inizia">inizia con</option>
+            <option value="uguale">è uguale a</option>
+          </select>
+        </Field>
+        <Field label="Testo">
+          <input value={pattern} onChange={(e) => setPattern(e.target.value)} placeholder="es. esselunga" />
+        </Field>
+      </div>
+      <label className="check">
+        <input type="checkbox" checked={transfer} onChange={(e) => setTransfer(e.target.checked)} /> È un giroconto tra miei conti (es. &ldquo;ricarica revolut&rdquo;)
+      </label>
+      {!transfer && (
+        <Field label="Allora categoria">
+          <CategorySelect value={category} onChange={setCategory} allowEmpty={false} />
+        </Field>
+      )}
+      <details>
+        <summary>Condizioni aggiuntive</summary>
+        <Field label="Direzione">
+          <select value={direction} onChange={(e) => setDirection(e.target.value as Direction)}>
+            <option value="tutti">entrate e uscite</option>
+            <option value="uscite">solo uscite</option>
+            <option value="entrate">solo entrate</option>
+          </select>
+        </Field>
+        <Field label="Solo sul conto">
+          <AccountSelect value={accountId} onChange={setAccountId} placeholder="Qualsiasi conto" />
+        </Field>
+        <div className="grid2">
+          <Field label="Importo minimo (€)"><input inputMode="decimal" value={min} onChange={(e) => setMin(e.target.value)} /></Field>
+          <Field label="Importo massimo (€)"><input inputMode="decimal" value={max} onChange={(e) => setMax(e.target.value)} /></Field>
+        </div>
+        <Field label="Priorità" hint="Numero più basso = controllata prima.">
+          <input inputMode="numeric" value={priority} onChange={(e) => setPriority(e.target.value)} />
+        </Field>
+      </details>
+      {error && <p className="error">{error}</p>}
+      <div className="actions">
+        <button className="btn primary" onClick={save}>Salva regola</button>
+      </div>
+    </Sheet>
+  );
+}
+
+function Categories({ back }: { back: () => void }) {
+  const { db } = useApp();
+  const cats = useQuery((d) => repo.listCategories(d));
+  const groups = cats.filter((c) => c.parent_id == null);
+  function add(parentId: number, kind: 'uscita' | 'entrata') {
+    const name = window.prompt('Nome della nuova voce');
+    if (name?.trim()) repo.createCategory(db, name, parentId, kind);
+  }
+  function addGroup() {
+    const name = window.prompt('Nome del nuovo gruppo');
+    if (!name?.trim()) return;
+    const kind = window.confirm('È un gruppo di ENTRATE? (Annulla = uscite)') ? 'entrata' : 'uscita';
+    repo.createCategory(db, name, null, kind);
+  }
+  function rename(id: number, old: string) {
+    const name = window.prompt('Nuovo nome', old);
+    if (name?.trim()) repo.renameCategory(db, id, name);
+  }
+  function remove(id: number, name: string) {
+    if (window.confirm(`Eliminare "${name}"? I movimenti resteranno senza categoria.`)) repo.deleteCategory(db, id);
+  }
+  return (
+    <section className="page">
+      <Back onClick={back} title="Categorie" />
+      <div className="actions left"><button className="btn" onClick={addGroup}>+ Nuovo gruppo</button></div>
+      {groups.map((g) => (
+        <div key={g.id} className="card">
+          <div className="page-head">
+            <h2>{g.name} <span className="muted small">{g.kind === 'entrata' ? 'entrate' : 'uscite'}</span></h2>
+            <button className="btn small" onClick={() => rename(g.id, g.name)}>Rinomina</button>
+          </div>
+          <ul className="list">
+            {cats.filter((c) => c.parent_id === g.id).map((c) => (
+              <li key={c.id} className="row">
+                <div>
+                  <div className="row-title">{c.name}</div>
+                  {c.tax_tag && <div className="row-sub">possibile detrazione 730: {c.tax_tag}</div>}
+                </div>
+                <div className="row-actions">
+                  <button className="btn small" onClick={() => rename(c.id, c.name)}>Rinomina</button>
+                  <button className="btn small danger" onClick={() => remove(c.id, c.name)}>Elimina</button>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <button className="btn small" onClick={() => add(g.id, g.kind)}>+ Aggiungi voce</button>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function Backup({ back }: { back: () => void }) {
+  const { session, db, lock, toast } = useApp();
+  const last = useQuery((d) => d.getMeta('last_backup_at'));
+  const [changing, setChanging] = useState(false);
+
+  async function backup() {
+    const bytes = await session.backupBlob();
+    downloadBytes(bytes, `quadra-backup-${todayIso()}.finbak`, 'application/octet-stream');
+    toast('Backup scaricato. Copialo sul PC o su Google Drive.');
+  }
+
+  function exportCsv() {
+    downloadBytes(exportTransactionsCsv(db), `movimenti-${todayIso()}.csv`, 'text/csv;charset=utf-8');
+  }
+
+  return (
+    <section className="page">
+      <Back onClick={back} title="Backup e sicurezza" />
+      <div className="card">
+        <h2>Backup cifrato</h2>
+        <p>Scarica una copia completa dei tuoi dati, cifrata con il tuo PIN. Tienila fuori dal telefono (PC, chiavetta, Google Drive): se perdi il telefono, la ripristini da qui.</p>
+        <p className="small muted">Ultimo backup: {last ? new Date(last).toLocaleString('it-IT') : 'mai'}</p>
+        <button className="btn primary" onClick={() => void backup()}>Scarica backup</button>
+      </div>
+      <div className="card">
+        <h2>Esporta i movimenti</h2>
+        <p>File CSV leggibile da Excel o Fogli Google. Attenzione: questo file <strong>non</strong> è cifrato.</p>
+        <button className="btn" onClick={exportCsv}>Esporta CSV</button>
+      </div>
+      <div className="card">
+        <h2>Sicurezza</h2>
+        <p className="small">
+          Archiviazione protetta dal browser: {session.persisted ? 'attiva' : 'non concessa (installa l’app sulla schermata Home per ottenerla)'}.
+        </p>
+        <div className="actions left">
+          <button className="btn" onClick={() => setChanging(true)}>Cambia PIN</button>
+          <button className="btn" onClick={lock}>Blocca ora</button>
+        </div>
+      </div>
+      {changing && <ChangePin onClose={() => setChanging(false)} />}
+    </section>
+  );
+}
+
+function ChangePin({ onClose }: { onClose: () => void }) {
+  const { session, toast } = useApp();
+  const [oldPin, setOldPin] = useState('');
+  const [pin, setPin] = useState('');
+  const [pin2, setPin2] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  async function save() {
+    if (!(await verifyPin(oldPin))) return setError('Il PIN attuale non è corretto.');
+    if (pin.length < 6) return setError('Il nuovo PIN deve avere almeno 6 caratteri.');
+    if (pin !== pin2) return setError('I due PIN non coincidono.');
+    await session.changePin(pin);
+    toast('PIN cambiato. I backup vecchi si aprono ancora con il PIN vecchio.');
+    onClose();
+  }
+  return (
+    <Sheet title="Cambia PIN" onClose={onClose}>
+      <Field label="PIN attuale"><input type="password" inputMode="numeric" value={oldPin} onChange={(e) => setOldPin(e.target.value)} /></Field>
+      <Field label="Nuovo PIN"><input type="password" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} /></Field>
+      <Field label="Ripeti il nuovo PIN"><input type="password" inputMode="numeric" value={pin2} onChange={(e) => setPin2(e.target.value)} /></Field>
+      {error && <p className="error">{error}</p>}
+      <div className="actions"><button className="btn primary" onClick={() => void save()}>Salva</button></div>
+    </Sheet>
+  );
+}

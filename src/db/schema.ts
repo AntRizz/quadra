@@ -1,0 +1,96 @@
+import { DEFAULT_CATEGORIES } from '../domain/categories';
+
+// Ogni migrazione porta lo schema alla versione successiva. Non modificare quelle già pubblicate:
+// aggiungerne di nuove in coda.
+export const MIGRATIONS: string[] = [
+  // v1
+  `
+  CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
+
+  CREATE TABLE accounts (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'conto',
+    institution TEXT,
+    currency TEXT NOT NULL DEFAULT 'EUR',
+    opening_balance_cents INTEGER NOT NULL DEFAULT 0,
+    opening_date TEXT,
+    archived INTEGER NOT NULL DEFAULT 0,
+    import_profile TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
+  CREATE TABLE categories (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    parent_id INTEGER REFERENCES categories(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('uscita','entrata')),
+    tax_tag TEXT,
+    UNIQUE (parent_id, name)
+  );
+
+  CREATE TABLE import_batches (
+    id INTEGER PRIMARY KEY,
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    file_name TEXT,
+    imported_at TEXT NOT NULL DEFAULT (datetime('now')),
+    rows_total INTEGER NOT NULL,
+    rows_new INTEGER NOT NULL,
+    rows_duplicate INTEGER NOT NULL
+  );
+
+  CREATE TABLE transactions (
+    id INTEGER PRIMARY KEY,
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    amount_cents INTEGER NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
+    category_source TEXT,
+    transfer_peer_id INTEGER REFERENCES transactions(id) ON DELETE SET NULL,
+    is_transfer INTEGER NOT NULL DEFAULT 0,
+    notes TEXT,
+    import_hash TEXT,
+    import_batch_id INTEGER REFERENCES import_batches(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX tx_account_date ON transactions(account_id, date);
+  CREATE INDEX tx_date ON transactions(date);
+  CREATE UNIQUE INDEX tx_import_hash ON transactions(account_id, import_hash) WHERE import_hash IS NOT NULL;
+
+  CREATE TABLE rules (
+    id INTEGER PRIMARY KEY,
+    priority INTEGER NOT NULL DEFAULT 100,
+    match_type TEXT NOT NULL CHECK (match_type IN ('contiene','inizia','uguale')),
+    pattern TEXT NOT NULL,
+    direction TEXT NOT NULL DEFAULT 'tutti' CHECK (direction IN ('tutti','entrate','uscite')),
+    amount_min_cents INTEGER,
+    amount_max_cents INTEGER,
+    account_id INTEGER REFERENCES accounts(id) ON DELETE CASCADE,
+    category_id INTEGER REFERENCES categories(id) ON DELETE CASCADE,
+    mark_transfer INTEGER NOT NULL DEFAULT 0,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  `,
+];
+
+/** SQL per caricare le categorie di partenza (solo al primo avvio). */
+export function seedCategoriesSql(): { sql: string; params: (string | number | null)[] }[] {
+  const out: { sql: string; params: (string | number | null)[] }[] = [];
+  let id = 1;
+  for (const group of DEFAULT_CATEGORIES) {
+    const parentId = id++;
+    out.push({
+      sql: 'INSERT INTO categories (id, name, parent_id, kind, tax_tag) VALUES (?, ?, NULL, ?, NULL)',
+      params: [parentId, group.name, group.kind],
+    });
+    for (const child of group.children) {
+      out.push({
+        sql: 'INSERT INTO categories (id, name, parent_id, kind, tax_tag) VALUES (?, ?, ?, ?, ?)',
+        params: [id++, child.name, parentId, group.kind, child.taxTag ?? null],
+      });
+    }
+  }
+  return out;
+}

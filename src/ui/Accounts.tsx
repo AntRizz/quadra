@@ -1,0 +1,107 @@
+import { useState } from 'react';
+import { Empty, Field, Money, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
+import * as repo from '../domain/repo';
+import { ACCOUNT_KINDS, type AccountKind } from '../domain/types';
+
+const INSTITUTIONS = ['Revolut', 'Satispay', 'BBVA', 'Poste Italiane', 'Scalable Capital', 'PayPal', 'Intesa Sanpaolo', 'UniCredit', 'BPER', 'Banco BPM', 'Crédit Agricole', 'Fineco', 'Altra banca'];
+
+export function Accounts() {
+  const accounts = useQuery((db) => repo.listAccounts(db, true));
+  const [editing, setEditing] = useState<repo.AccountWithBalance | 'new' | null>(null);
+  return (
+    <section className="page">
+      <div className="page-head">
+        <h1>Conti</h1>
+        <button className="btn primary" onClick={() => setEditing('new')}>+ Nuovo conto</button>
+      </div>
+      {!accounts.length && <Empty>Aggiungi il primo conto: conto corrente, carta, Revolut, PayPal, contanti…</Empty>}
+      <ul className="list card">
+        {accounts.map((a) => (
+          <li key={a.id}>
+            <button className={`row ${a.archived ? 'archived' : ''}`} onClick={() => setEditing(a)}>
+              <div>
+                <div className="row-title">{a.name}{a.archived ? ' (archiviato)' : ''}</div>
+                <div className="row-sub">{ACCOUNT_KINDS.find((k) => k.value === a.kind)?.label}{a.institution ? ` · ${a.institution}` : ''} · {a.tx_count} movimenti</div>
+              </div>
+              <Money cents={a.balance_cents} currency={a.currency} />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {editing && <AccountEditor account={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
+    </section>
+  );
+}
+
+function AccountEditor({ account, onClose }: { account: repo.AccountWithBalance | null; onClose: () => void }) {
+  const { db } = useApp();
+  const [name, setName] = useState(account?.name ?? '');
+  const [kind, setKind] = useState<AccountKind>(account?.kind ?? 'conto');
+  const [institution, setInstitution] = useState(account?.institution ?? '');
+  const [currency, setCurrency] = useState(account?.currency ?? 'EUR');
+  const [opening, setOpening] = useState(account ? centsToInput(account.opening_balance_cents) : '0,00');
+  const [openingDate, setOpeningDate] = useState(account?.opening_date ?? '');
+  const [archived, setArchived] = useState(!!account?.archived);
+  const [error, setError] = useState<string | null>(null);
+
+  function save() {
+    if (!name.trim()) return setError('Dai un nome al conto.');
+    const cents = inputToCents(opening);
+    if (cents == null) return setError('Saldo iniziale non valido (es. 1250,00 oppure -30,00).');
+    const data = { name, kind, institution: institution || null, currency, opening_balance_cents: cents, opening_date: openingDate || null };
+    if (account) repo.updateAccount(db, account.id, { ...data, archived });
+    else repo.createAccount(db, data);
+    onClose();
+  }
+
+  function remove() {
+    if (!account) return;
+    if (!window.confirm(`Eliminare "${account.name}" e i suoi ${account.tx_count} movimenti? Non si può annullare.`)) return;
+    repo.deleteAccount(db, account.id);
+    onClose();
+  }
+
+  return (
+    <Sheet title={account ? 'Modifica conto' : 'Nuovo conto'} onClose={onClose}>
+      <Field label="Nome">
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="es. Conto BBVA, Revolut, Contanti" />
+      </Field>
+      <Field label="Tipo">
+        <select value={kind} onChange={(e) => setKind(e.target.value as AccountKind)}>
+          {ACCOUNT_KINDS.map((k) => (
+            <option key={k.value} value={k.value}>{k.label}</option>
+          ))}
+        </select>
+      </Field>
+      <Field label="Istituto">
+        <input list="institutions" value={institution} onChange={(e) => setInstitution(e.target.value)} />
+        <datalist id="institutions">
+          {INSTITUTIONS.map((i) => <option key={i} value={i} />)}
+        </datalist>
+      </Field>
+      <div className="grid2">
+        <Field label="Saldo iniziale" hint="Il saldo prima del primo movimento che importerai.">
+          <input inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value)} />
+        </Field>
+        <Field label="Alla data">
+          <input type="date" value={openingDate} onChange={(e) => setOpeningDate(e.target.value)} />
+        </Field>
+      </div>
+      <Field label="Valuta">
+        <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
+          {['EUR', 'USD', 'GBP', 'CHF'].map((c) => <option key={c}>{c}</option>)}
+        </select>
+      </Field>
+      {account && (
+        <label className="check">
+          <input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} /> Archiviato (conto chiuso: nascosto dal cruscotto)
+        </label>
+      )}
+      {error && <p className="error">{error}</p>}
+      <div className="actions">
+        {account && <button className="btn danger" onClick={remove}>Elimina</button>}
+        <button className="btn primary" onClick={save}>Salva</button>
+      </div>
+    </Sheet>
+  );
+}

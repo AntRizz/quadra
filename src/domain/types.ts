@@ -1,0 +1,65 @@
+export type AccountKind = 'conto' | 'carta' | 'prepagata' | 'contanti' | 'risparmio' | 'investimenti' | 'pagamenti';
+
+export const ACCOUNT_KINDS: { value: AccountKind; label: string }[] = [
+  { value: 'conto', label: 'Conto corrente' },
+  { value: 'carta', label: 'Carta di credito' },
+  { value: 'prepagata', label: 'Carta prepagata' },
+  { value: 'pagamenti', label: 'Portafoglio pagamenti (PayPal, Satispay)' },
+  { value: 'risparmio', label: 'Conto deposito o libretto' },
+  { value: 'investimenti', label: 'Conto titoli o broker' },
+  { value: 'contanti', label: 'Contanti' },
+];
+
+export interface Account {
+  id: number;
+  name: string;
+  kind: AccountKind;
+  institution: string | null;
+  currency: string;
+  opening_balance_cents: number;
+  opening_date: string | null;
+  archived: number;
+  import_profile: string | null;
+}
+
+export interface Category {
+  id: number;
+  name: string;
+  parent_id: number | null;
+  kind: 'uscita' | 'entrata';
+  tax_tag: string | null;
+}
+
+export type CategorySource = 'manuale' | 'regola' | 'storico';
+
+export interface Transaction {
+  id: number;
+  account_id: number;
+  date: string;
+  amount_cents: number;
+  description: string;
+  category_id: number | null;
+  category_source: CategorySource | null;
+  transfer_peer_id: number | null;
+  is_transfer: number;
+  notes: string | null;
+  import_hash: string | null;
+  import_batch_id: number | null;
+}
+
+export type MatchType = 'contiene' | 'inizia' | 'uguale';
+export type Direction = 'tutti' | 'entrate' | 'uscite';
+
+export interface Rule {
+  id: number;
+  priority: number;
+  match_type: MatchType;
+  pattern: string;
+  direction: Direction;
+  amount_min_cents: number | null;
+  amount_max_cents: number | null;
+  account_id: number | null;
+  category_id: number | null;
+  mark_transfer: number;
+  enabled: number;
+}
