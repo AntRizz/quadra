@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { AccountSelect, Empty, Field, Money, Picker, Segmented, useApp, useQuery } from './common';
 import * as repo from '../domain/repo';
+import { matchPlans, type MatchResult } from '../domain/planRepo';
 import { applyMapping, detectMapping, fileEndBalance, fixZeroAmountColumn, headerLabels, headerSignature, zeroAmountCheck, type ColumnMapping, type Grid } from '../import/mapping';
 import { readFileToGrid } from '../import/readers';
 import { formatDate } from '../domain/dates';
@@ -15,7 +16,7 @@ export function ImportPage({ go }: { go: (t: Tab) => void }) {
   const [grid, setGrid] = useState<Grid | null>(null);
   const [mapping, setMapping] = useState<ColumnMapping | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [summary, setSummary] = useState<repo.ImportSummary | null>(null);
+  const [summary, setSummary] = useState<(repo.ImportSummary & { matched?: MatchResult }) | null>(null);
 
   const account = accounts.find((a) => a.id === accountId);
 
@@ -46,7 +47,9 @@ export function ImportPage({ go }: { go: (t: Tab) => void }) {
 
   function doImport() {
     if (!accountId || !parsed || !mapping) return;
-    const s = repo.importRows(db, accountId, parsed.rows, fileName, fileEndBalance(parsed.rows));
+    const s0 = repo.importRows(db, accountId, parsed.rows, fileName, fileEndBalance(parsed.rows));
+    const ids = db.all<{ id: number }>('SELECT id FROM transactions WHERE import_batch_id = ?', [s0.batchId]).map((r) => r.id);
+    const s = { ...s0, matched: matchPlans(db, ids) };
     repo.saveImportProfile(db, accountId, { ...mapping, headerSig: grid ? headerSignature(grid, mapping.headerRow) : undefined });
     setSummary(s);
     setGrid(null);
@@ -136,6 +139,13 @@ export function ImportPage({ go }: { go: (t: Tab) => void }) {
             <li>{summary.duplicates} già presenti, saltati</li>
             <li>{summary.categorized} categorizzati automaticamente</li>
             <li>{summary.transfers} giroconti riconosciuti</li>
+            {summary.matched && summary.matched.reminders + summary.matched.installments > 0 && (
+              <li>
+                {summary.matched.installments ? `${summary.matched.installments} rate di mutui o prestiti` : ''}
+                {summary.matched.installments && summary.matched.reminders ? ' e ' : ''}
+                {summary.matched.reminders ? `${summary.matched.reminders} scadenze` : ''} riconosciute come pagate
+              </li>
+            )}
             {summary.balance && (
               <li>
                 Saldo al {formatDate(summary.balance.date)} secondo il file: <Money cents={summary.balance.file_cents} />

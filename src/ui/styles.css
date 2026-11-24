@@ -343,3 +343,4 @@ table.amort tr.next { background: var(--accent-soft); font-weight: 600; }
 .axis.zero { stroke: var(--neg); stroke-dasharray: 4 3; }
 .tabbar button { min-width: 0; }
 .tabbar button span:last-child { font-size: 0.72rem; }
+.paid-mark { color: var(--pos); font-weight: 700; }

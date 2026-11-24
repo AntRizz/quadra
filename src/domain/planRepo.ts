@@ -218,8 +218,9 @@ export function agenda(db: Db, from: string, to: string): AgendaItem[] {
     }
   }
   for (const l of listLoans(db)) {
+    const paid = paidInstallments(db, l.id);
     for (const rata of loanStatus(l, addDays(from, -1)).schedule) {
-      if (rata.date < from || rata.date > to) continue;
+      if (rata.date < from || rata.date > to || paid.has(rata.n)) continue;
       items.push({ key: `l${l.id}-${rata.n}`, date: rata.date, title: `${l.name}: rata ${rata.n}/${l.months}`, amount_cents: -rata.payment_cents, source: 'rata', loan_id: l.id });
     }
   }
@@ -340,4 +341,85 @@ export function ownerName(db: Db): string {
 }
 export function setOwnerName(db: Db, name: string) {
   db.setMeta('owner_name', name.trim());
+}
+
+// ---------- Abbinamento automatico: movimenti importati ↔ scadenze e rate ----------
+
+const LOAN_CATEGORY: Record<string, string> = {
+  mutuo: 'Casa › Mutuo',
+  prestito: 'Debiti e finanziamenti › Prestito personale',
+  finanziamento: 'Debiti e finanziamenti › Prestito personale',
+  cessione: 'Debiti e finanziamenti › Cessione del quinto',
+};
+
+export interface MatchResult {
+  reminders: number;
+  installments: number;
+}
+
+/**
+ * Riconosce tra i movimenti nuovi i pagamenti di scadenze e rate (stesso segno, importo entro il 3%
+ * o 1 € e data entro 10 giorni; per le rate entro 7 giorni e 1 €). La scadenza ricorrente passa alla
+ * successiva; il movimento senza categoria prende quella della scadenza o del finanziamento.
+ */
+export function matchPlans(db: Db, txIds: number[]): MatchResult {
+  if (!txIds.length) return { reminders: 0, installments: 0 };
+  const txs = db.all<{ id: number; account_id: number; date: string; amount_cents: number; category_id: number | null }>(
+    `SELECT id, account_id, date, amount_cents, category_id FROM transactions
+      WHERE id IN (${txIds.map(() => '?').join(',')}) AND is_transfer = 0 AND plan_ref IS NULL ORDER BY date`,
+    txIds,
+  );
+  const used = new Set<number>();
+  const labels = new Map(db.all<{ id: number; label: string }>(
+    `SELECT c.id, p.name || ' › ' || c.name AS label FROM categories c JOIN categories p ON p.id = c.parent_id`,
+  ).map((c) => [c.label, c.id]));
+  let reminders = 0;
+  let installments = 0;
+  const near = (a: number, b: number, tol: number) => Math.abs(Math.abs(a) - Math.abs(b)) <= tol && Math.sign(a) === Math.sign(b);
+  const dist = (a: string, b: string) => Math.abs((Date.parse(a) - Date.parse(b)) / 86400000);
+
+  db.transaction(() => {
+    // rate dei finanziamenti
+    for (const l of listLoans(db)) {
+      const sched = loanStatus(l).schedule;
+      const already = new Set(db.all<{ plan_ref: string }>("SELECT plan_ref FROM transactions WHERE plan_ref LIKE ?", [`l:${l.id}:%`]).map((r) => r.plan_ref));
+      for (const rata of sched) {
+        const ref = `l:${l.id}:${rata.n}`;
+        if (already.has(ref)) continue;
+        const tx = txs.find((t) => !used.has(t.id) && (!l.account_id || t.account_id === l.account_id) && near(t.amount_cents, -rata.payment_cents, 100) && dist(t.date, rata.date) <= 7);
+        if (!tx) continue;
+        used.add(tx.id);
+        installments++;
+        const cat = tx.category_id ?? labels.get(LOAN_CATEGORY[l.kind] ?? '') ?? null;
+        db.run("UPDATE transactions SET plan_ref = ?, category_id = ?, category_source = CASE WHEN category_id IS NULL AND ? IS NOT NULL THEN 'regola' ELSE category_source END WHERE id = ?", [ref, cat, cat, tx.id], false);
+      }
+    }
+    // scadenze: si scorre finché il movimento paga la prossima scadenza (anche più rate arretrate)
+    for (const r0 of listReminders(db)) {
+      if (!r0.amount_cents) continue;
+      let r = r0;
+      for (let guard = 0; guard < 24; guard++) {
+        const tol = Math.max(100, Math.round(Math.abs(r.amount_cents!) * 0.03));
+        const tx = txs.find((t) => !used.has(t.id) && (!r.account_id || t.account_id === r.account_id) && near(t.amount_cents, r.amount_cents!, tol) && dist(t.date, r.due_date) <= 10);
+        if (!tx) break;
+        used.add(tx.id);
+        reminders++;
+        const cat = tx.category_id ?? r.category_id;
+        db.run("UPDATE transactions SET plan_ref = ?, category_id = ?, category_source = CASE WHEN category_id IS NULL AND ? IS NOT NULL THEN 'regola' ELSE category_source END WHERE id = ?", [`r:${r.id}:${r.due_date}`, cat, cat, tx.id], false);
+        const next = nextDue(r);
+        if (next) db.run('UPDATE reminders SET due_date = ? WHERE id = ?', [next, r.id], false);
+        else {
+          db.run('UPDATE reminders SET done = 1 WHERE id = ?', [r.id], false);
+          break;
+        }
+        r = { ...r, due_date: next };
+      }
+    }
+  });
+  return { reminders, installments };
+}
+
+/** Rate già abbinate a un movimento importato (numeri di rata). */
+export function paidInstallments(db: Db, loanId: number): Set<number> {
+  return new Set(db.all<{ plan_ref: string }>('SELECT plan_ref FROM transactions WHERE plan_ref LIKE ?', [`l:${loanId}:%`]).map((r) => Number(r.plan_ref.split(':')[2])));
 }

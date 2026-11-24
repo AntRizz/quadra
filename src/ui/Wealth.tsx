@@ -49,6 +49,7 @@ export function LoansSection() {
 
 function LoanDetail({ loan, onClose, onEdit }: { loan: plan.LoanWithStatus; onClose: () => void; onEdit: () => void }) {
   const s = loan.status;
+  const matched = useQuery((d) => plan.paidInstallments(d, loan.id), [loan.id]);
   const [all, setAll] = useState(false);
   const rows = all ? s.schedule : s.schedule.slice(Math.max(0, s.paid - 2), s.paid + 12);
   return (
@@ -71,7 +72,7 @@ function LoanDetail({ loan, onClose, onEdit }: { loan: plan.LoanWithStatus; onCl
           <tbody>
             {rows.map((r) => (
               <tr key={r.n} className={r.n <= s.paid ? 'paid' : r.n === s.paid + 1 ? 'next' : ''}>
-                <td>{r.n}</td>
+                <td>{r.n}{matched.has(r.n) ? <span className="paid-mark" title="Pagamento trovato nei movimenti"> ✓</span> : null}</td>
                 <td>{formatDate(r.date)}</td>
                 <td>{formatCents(r.payment_cents)}</td>
                 <td>{formatCents(r.principal_cents)}</td>
@@ -82,6 +83,7 @@ function LoanDetail({ loan, onClose, onEdit }: { loan: plan.LoanWithStatus; onCl
           </tbody>
         </table>
       </div>
+      {matched.size > 0 && <p className="muted small">✓ = pagamento trovato tra i movimenti importati ({matched.size} rate).</p>}
       {!all && s.schedule.length > rows.length && <button className="btn small" onClick={() => setAll(true)}>Mostra tutte le {s.schedule.length} rate</button>}
       <div className="actions">
         <button className="btn primary" onClick={onEdit}>Modifica</button>

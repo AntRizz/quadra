@@ -124,3 +124,22 @@ describe('giroconti verso se stessi e aggiornamento dati', () => {
     expect(plan.listLoans(db)).toEqual([]);
   });
 });
+
+describe('abbinamento automatico', () => {
+  it('riconosce rata e scadenza nei movimenti importati', () => {
+    const db = Db.create(SQL);
+    const a = repo.createAccount(db, { name: 'Conto', kind: 'conto' });
+    const loanId = plan.saveLoan(db, { name: 'Mutuo casa', kind: 'mutuo', lender: null, principal_cents: 10_000_000, annual_rate: 3, first_date: '2026-10-31', months: 240, method: 'francese', account_id: a, notes: null });
+    const rid = plan.saveReminder(db, { title: 'Luce', amount_cents: -8000, due_date: '2026-11-10', recurrence: 'bimestrale', category_id: null, account_id: a, notice_days: 3, notes: null });
+    const g = parseCsvText('Data;Descrizione;Importo\n31/10/2026;ADDEBITO RATA MUTUO;-554,60\n12/11/2026;SDD FORNITORE ENERGIA;-81,20\n15/11/2026;Cena;-81,20\n');
+    const s = repo.importRows(db, a, applyMapping(g, detectMapping(g)!).rows, 'f.csv');
+    const ids = db.all<{ id: number }>('SELECT id FROM transactions WHERE import_batch_id = ?', [s.batchId]).map((r) => r.id);
+    expect(plan.matchPlans(db, ids)).toEqual({ reminders: 1, installments: 1 });
+    expect(plan.listReminders(db).find((r) => r.id === rid)!.due_date).toBe('2027-01-10');
+    expect([...plan.paidInstallments(db, loanId)]).toEqual([1]);
+    const mutuo = repo.listTransactions(db, {}).find((t) => t.description.includes('MUTUO'))!;
+    expect(mutuo.category_label).toBe('Casa › Mutuo');
+    // reimportare non abbina di nuovo
+    expect(plan.matchPlans(db, ids)).toEqual({ reminders: 0, installments: 0 });
+  });
+});

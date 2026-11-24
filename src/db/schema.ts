@@ -126,6 +126,11 @@ export const MIGRATIONS: string[] = [
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
   `,
+  // v3: collegamento tra un movimento e la scadenza o la rata che paga ("r:<id>:<data>" o "l:<id>:<n>")
+  `
+  ALTER TABLE transactions ADD COLUMN plan_ref TEXT;
+  CREATE INDEX idx_tx_plan_ref ON transactions(plan_ref);
+  `,
 ];
 
 /** SQL per caricare le categorie di partenza (solo al primo avvio). */
