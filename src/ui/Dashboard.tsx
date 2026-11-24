@@ -1,9 +1,29 @@
-import { Empty, Money, useQuery } from './common';
+import { useState } from 'react';
+import { Empty, Money, Segmented, useQuery } from './common';
+import { StatsPage } from './Stats';
 import { buildDashboard, type MonthFlow, type CategorySpend } from '../domain/reports';
 import { formatMonth } from '../domain/dates';
 import { formatCents } from '../domain/money';
 import type { Tab } from './App';
 import { alerts, netWorth } from '../domain/planRepo';
+
+type View = 'home' | 'stat';
+const VKEY = 'quadra-dash-view';
+function loadView(): View {
+  try { return localStorage.getItem(VKEY) === 'stat' ? 'stat' : 'home'; } catch { return 'home'; }
+}
+function ViewSwitch({ view, onChange }: { view: View; onChange: (v: View) => void }) {
+  return (
+    <div className="view-switch">
+      <Segmented
+        label="Vista"
+        value={view}
+        onChange={(v) => { onChange(v); try { localStorage.setItem(VKEY, v); } catch { /* comodità */ } window.scrollTo(0, 0); }}
+        options={[{ value: 'home', label: 'Panoramica' }, { value: 'stat', label: '📊 Statistiche' }]}
+      />
+    </div>
+  );
+}
 
 export function Dashboard({ go }: { go: (t: Tab, opts?: { uncategorized?: boolean }) => void }) {
   const d = useQuery((db) => buildDashboard(db));
@@ -11,6 +31,7 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: { uncategorized?: boolea
   const al = useQuery((db) => alerts(db));
   const cur = d.months.at(-1)!;
   const backupOld = d.lastBackupDays == null || d.lastBackupDays >= 7;
+  const [view, setView] = useState<View>(loadView);
 
   if (!d.accounts.length) {
     return (
@@ -24,8 +45,18 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: { uncategorized?: boolea
     );
   }
 
+  if (view === 'stat') {
+    return (
+      <section className="page">
+        <ViewSwitch view={view} onChange={setView} />
+        <StatsPage />
+      </section>
+    );
+  }
+
   return (
     <section className="page">
+      <ViewSwitch view={view} onChange={setView} />
       {backupOld && (
         <button className="banner" onClick={() => go('altro')}>
           {d.lastBackupDays == null ? 'Non hai ancora fatto un backup.' : `Ultimo backup ${d.lastBackupDays} giorni fa.`} Salvalo ora →

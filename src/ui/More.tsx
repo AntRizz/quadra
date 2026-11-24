@@ -20,7 +20,7 @@ export function More() {
         <li><button className="row" onClick={() => setView('regole')}><div><div className="row-title">Regole automatiche</div><div className="row-sub">Assegna da solo le categorie ai movimenti importati</div></div>›</button></li>
         <li><button className="row" onClick={() => setView('categorie')}><div><div className="row-title">Categorie</div><div className="row-sub">Aggiungi o rinomina le voci di spesa e di entrata</div></div>›</button></li>
       </ul>
-      <p className="muted small center">Versione 0.3 · fase 1c+ · i dati restano su questo dispositivo</p>
+      <p className="muted small center">Versione 0.4 · statistiche · i dati restano su questo dispositivo</p>
     </section>
   );
 }
