@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppProvider } from './common';
+import { AppProvider, useQuery } from './common';
+import { listAccounts } from '../domain/repo';
 import { LockScreen } from './LockScreen';
 import { Dashboard } from './Dashboard';
-import { Transactions } from './Transactions';
+import { Transactions, TxEditor } from './Transactions';
 import { ImportPage } from './Import';
 import { Accounts } from './Accounts';
 import { More } from './More';
@@ -28,6 +29,7 @@ export function App() {
   const [uncat, setUncat] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>('salvato');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [quickAdd, setQuickAdd] = useState(false);
   const hiddenAt = useRef<number | null>(null);
 
   useEffect(() => {
@@ -96,6 +98,10 @@ export function App() {
         {tab === 'conti' && <Accounts />}
         {tab === 'altro' && <More />}
       </main>
+      {(tab === 'cruscotto' || tab === 'movimenti') && (
+        <QuickAddButton onAdd={() => setQuickAdd(true)} onNoAccounts={() => { toast('Prima crea un conto, anche solo "Contanti".'); go('conti'); }} />
+      )}
+      {quickAdd && <TxEditor tx={null} defaultAccount={null} onClose={() => setQuickAdd(false)} />}
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
       <nav className="tabbar">
         {TABS.map((t) => (
@@ -106,5 +112,12 @@ export function App() {
         ))}
       </nav>
     </AppProvider>
+  );
+}
+
+function QuickAddButton({ onAdd, onNoAccounts }: { onAdd: () => void; onNoAccounts: () => void }) {
+  const hasAccounts = useQuery((db) => listAccounts(db).length > 0);
+  return (
+    <button className="fab" onClick={hasAccounts ? onAdd : onNoAccounts} aria-label="Aggiungi un movimento a mano">+</button>
   );
 }

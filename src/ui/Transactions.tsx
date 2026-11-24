@@ -105,7 +105,7 @@ function CategoryGroupOptions() {
   );
 }
 
-function TxEditor({ tx, defaultAccount, onClose }: { tx: repo.TxRow | null; defaultAccount: number | null; onClose: () => void }) {
+export function TxEditor({ tx, defaultAccount, onClose }: { tx: repo.TxRow | null; defaultAccount: number | null; onClose: () => void }) {
   const { db, toast } = useApp();
   const firstAccount = useQuery((d) => repo.listAccounts(d)[0]?.id ?? null);
   const [accountId, setAccountId] = useState<number | null>(tx?.account_id ?? defaultAccount ?? firstAccount);

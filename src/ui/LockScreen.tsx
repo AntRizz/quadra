@@ -46,7 +46,7 @@ export function LockScreen({ hasData, onOpen, onSave }: { hasData: boolean; onOp
   return (
     <main className="lock">
       <div className="lock-card">
-        <div className="lock-logo" aria-hidden="true">▮▮▮</div>
+        <div className="lock-logo" aria-hidden="true" />
         <h1>Quadra</h1>
         <p className="muted">I tuoi dati restano su questo telefono, cifrati.</p>
         <form onSubmit={submit}>
