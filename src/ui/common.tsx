@@ -197,7 +197,10 @@ export function Empty({ children }: { children: ReactNode }) {
 
 /** Converte il testo digitato in un importo in centesimi (accetta "12,50" e "12.50"). */
 export function inputToCents(s: string): number | null {
-  const t = s.trim().replace(/\s/g, '');
+  let t = s.trim().replace(/[\s€]/g, '');
+  // separatori delle migliaia all'italiana (11.250,00) o all'inglese (11,250.00)
+  if (/^-?\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(t)) t = t.replace(/\./g, '');
+  else if (/^-?\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(t)) t = t.replace(/,/g, '');
   if (!/^-?\d+([.,]\d{1,2})?$/.test(t)) return null;
   return Math.round(Number(t.replace(',', '.')) * 100);
 }

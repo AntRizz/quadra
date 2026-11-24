@@ -152,6 +152,16 @@ export const MIGRATIONS: string[] = [
     note TEXT
   );
   `,
+  // v5: valore di mercato dei conti di investimento nel tempo (aggiornato a mano dall'app del broker)
+  `
+  CREATE TABLE valuations (
+    id INTEGER PRIMARY KEY,
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    value_cents INTEGER NOT NULL,
+    UNIQUE (account_id, date)
+  );
+  `,
 ];
 
 /** SQL per caricare le categorie di partenza (solo al primo avvio). */

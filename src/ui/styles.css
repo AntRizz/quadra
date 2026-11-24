@@ -349,3 +349,6 @@ table.amort tr.next { background: var(--accent-soft); font-weight: 600; }
 .paid-mark { color: var(--pos); font-weight: 700; }
 .person-link { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid var(--line); }
 .people-totals { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.row-sub .pos, .kpi-value.pos { color: var(--pos); }
+.row-sub .neg, .kpi-value.neg { color: var(--neg); }
+.kpi-value small { font-size: 0.7em; font-family: var(--sans); margin-left: 0.2rem; }

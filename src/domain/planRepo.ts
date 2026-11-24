@@ -3,6 +3,7 @@ import type { Db } from '../db/database';
 import { addDays, addMonths, todayIso } from './dates';
 import { listAccounts } from './repo';
 import { peopleAlerts, peopleTotals } from './peopleRepo';
+import { marketValue } from './investRepo';
 import { lastMonths, monthlyFlows } from './reports';
 import {
   buildIcs,
@@ -68,7 +69,7 @@ export interface NetWorth {
 export function netWorth(db: Db, today = todayIso()): NetWorth {
   const accounts = listAccounts(db).filter((a) => a.currency === 'EUR');
   const liquidity = accounts.filter((a) => LIQUID.has(a.kind)).reduce((s, a) => s + a.balance_cents, 0);
-  const investments = accounts.filter((a) => a.kind === 'investimenti').reduce((s, a) => s + a.balance_cents, 0);
+  const investments = accounts.filter((a) => a.kind === 'investimenti').reduce((s, a) => s + marketValue(db, a), 0);
   const otherDebts = accounts.filter((a) => !LIQUID.has(a.kind) && a.kind !== 'investimenti' && a.balance_cents < 0).reduce((s, a) => s - a.balance_cents, 0);
   const loans = loansWithStatus(db, today).reduce((s, l) => s + l.status.residual_cents, 0);
   const goals = listGoals(db).reduce((s, g) => s + g.saved_cents, 0);

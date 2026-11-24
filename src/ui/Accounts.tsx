@@ -4,11 +4,13 @@ import * as repo from '../domain/repo';
 import { ACCOUNT_KINDS, type AccountKind } from '../domain/types';
 import { GoalsSection, LoansSection } from './Wealth';
 import { PeopleSection } from './People';
+import { InvestmentsSection } from './Investments';
+import { marketValue } from '../domain/investRepo';
 
 const INSTITUTIONS = ['Revolut', 'Satispay', 'BBVA', 'Poste Italiane', 'Scalable Capital', 'PayPal', 'Intesa Sanpaolo', 'UniCredit', 'BPER', 'Banco BPM', 'Crédit Agricole', 'Fineco', 'Altra banca'];
 
 export function Accounts() {
-  const accounts = useQuery((db) => repo.listAccounts(db, true));
+  const accounts = useQuery((db) => repo.listAccounts(db, true).map((a) => (a.kind === 'investimenti' ? { ...a, balance_cents: marketValue(db, a) } : a)));
   const [editing, setEditing] = useState<repo.AccountWithBalance | 'new' | null>(null);
   return (
     <section className="page">
@@ -30,6 +32,7 @@ export function Accounts() {
           </li>
         ))}
       </ul>
+      <InvestmentsSection />
       <LoansSection />
       <GoalsSection />
       <PeopleSection />

@@ -1,6 +1,7 @@
 import type { Db } from '../db/database';
 import { listAccounts, type AccountWithBalance } from './repo';
 import { daysBetween, todayIso } from './dates';
+import { marketValue } from './investRepo';
 
 export interface MonthFlow {
   month: string;
@@ -75,7 +76,7 @@ export function buildDashboard(db: Db, today = todayIso()): Dashboard {
   const months = lastMonths(6, anchor);
   const currentMonth = months[months.length - 1];
   const liquidity = accounts.filter((a) => LIQUID.has(a.kind) && a.currency === 'EUR').reduce((s, a) => s + a.balance_cents, 0);
-  const investments = accounts.filter((a) => a.kind === 'investimenti' && a.currency === 'EUR').reduce((s, a) => s + a.balance_cents, 0);
+  const investments = accounts.filter((a) => a.kind === 'investimenti' && a.currency === 'EUR').reduce((s, a) => s + marketValue(db, a), 0);
   const uncategorized = Number(
     db.get<{ n: number }>('SELECT COUNT(*) AS n FROM transactions WHERE category_id IS NULL AND is_transfer = 0')?.n ?? 0,
   );
