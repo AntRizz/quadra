@@ -69,7 +69,10 @@ export function spendByGroup(db: Db, month: string): CategorySpend[] {
 
 export function buildDashboard(db: Db, today = todayIso()): Dashboard {
   const accounts = listAccounts(db);
-  const months = lastMonths(6, today);
+  // Se nel mese in corso non c'è ancora nulla (es. estratto conto di mesi passati), mostra l'ultimo mese con dati.
+  const latest = db.get<{ d: string | null }>('SELECT MAX(date) AS d FROM transactions')?.d ?? null;
+  const anchor = latest && latest.slice(0, 7) < today.slice(0, 7) ? latest : today;
+  const months = lastMonths(6, anchor);
   const currentMonth = months[months.length - 1];
   const liquidity = accounts.filter((a) => LIQUID.has(a.kind) && a.currency === 'EUR').reduce((s, a) => s + a.balance_cents, 0);
   const investments = accounts.filter((a) => a.kind === 'investimenti' && a.currency === 'EUR').reduce((s, a) => s + a.balance_cents, 0);

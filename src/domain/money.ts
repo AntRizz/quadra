@@ -15,7 +15,7 @@ export function formatCents(cents: number, currency = 'EUR'): string {
 export function parseAmount(input: unknown): number | null {
   if (typeof input === 'number') return Number.isFinite(input) ? Math.round(input * 100) : null;
   if (typeof input !== 'string') return null;
-  let s = input.trim().replace(/ /g, ' ');
+  let s = input.trim().replace(/[\u00a0\u202f]/g, ' ').replace(/[\u2212\u2012\u2013\u2014\ufe63\uff0d]/g, '-');
   if (!s) return null;
   let negative = false;
   if (/^\(.*\)$/.test(s)) {

@@ -1,0 +1,119 @@
+import { describe, expect, it, beforeAll } from 'vitest';
+import initSqlJs, { type SqlJsStatic } from 'sql.js';
+import { parseAmount } from '../src/domain/money';
+import { detectMapping, applyMapping, zeroAmountCheck } from '../src/import/mapping';
+import { parseCsvText } from '../src/import/readers';
+import { categorize, merchantKey } from '../src/domain/rules';
+import { DICTIONARY, dictionaryMatch } from '../src/domain/dictionary';
+import { Db } from '../src/db/database';
+import * as repo from '../src/domain/repo';
+import { buildDashboard } from '../src/domain/reports';
+
+let SQL: SqlJsStatic;
+beforeAll(async () => {
+  SQL = await initSqlJs();
+});
+
+const label = (db: Db, l: string) => repo.categoryOptions(repo.listCategories(db)).find((c) => c.label === l)!.id;
+
+describe('dizionario', () => {
+  it('ogni voce del dizionario esiste tra le categorie di partenza', () => {
+    const db = Db.create(SQL);
+    const labels = new Set(repo.categoryOptions(repo.listCategories(db)).map((c) => c.label));
+    const missing = DICTIONARY.map((e) => e.category).filter((c) => !labels.has(c));
+    expect(missing).toEqual([]);
+  });
+  it('riconosce esercenti comuni', () => {
+    expect(dictionaryMatch('Pagamento POS ESSELUNGA MILANO')).toBe('Alimentari › Spesa');
+    expect(dictionaryMatch('Netflix.com')).not.toBeNull();
+    expect(dictionaryMatch('ENI STATION 1234')).not.toBeNull();
+    expect(dictionaryMatch('Bonifico da Mario Rossi')).toBeNull();
+  });
+});
+
+describe('import Revolut', () => {
+  it('riconosce il CSV in italiano e in inglese, importi non a zero', () => {
+    for (const csv of [
+      'Tipo,Prodotto,Data di inizio,Data di completamento,Descrizione,Importo,Costo,Valuta,State,Saldo\nPagamento con carta,Attuale,2026-11-07 12:00:00,2026-11-08 09:00:00,Esselunga,-24.99,0.00,EUR,COMPLETATO,75.01\n',
+      'Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance\nCARD_PAYMENT,Current,2026-11-07 12:00:00,2026-11-08 09:00:00,Esselunga,-24.99,0.00,EUR,COMPLETED,75.01\n',
+      'Data,Descrizione,Denaro in uscita,Denaro in entrata,Saldo\n07/11/2026,Esselunga,"24,99 €",,"75,01 €"\n',
+      'Date,Description,Money out,Money in,Balance\n07/11/2026,Esselunga,€24.99,,€75.01\n',
+    ]) {
+      const g = parseCsvText(csv);
+      const m = detectMapping(g)!;
+      expect(m).not.toBeNull();
+      const { rows } = applyMapping(g, m);
+      expect(rows[0].amount_cents).toBe(-2499);
+      expect(zeroAmountCheck(g, m, rows).zeros).toBe(0);
+    }
+  });
+  it('segnala gli importi a zero con un esempio della colonna', () => {
+    const g = parseCsvText('Data;Descrizione;Importo;Commissione\n01/11/2026;Bar;-2,50;0,00\n');
+    const m = { ...detectMapping(g)!, amount: 3, fee: null };
+    const { rows } = applyMapping(g, m);
+    expect(zeroAmountCheck(g, m, rows)).toEqual({ zeros: 1, sample: '0,00' });
+  });
+  it('accetta il segno meno tipografico', () => {
+    expect(parseAmount('−24,99 €')).toBe(-2499);
+    expect(parseAmount('– 5,00')).toBe(-500);
+  });
+});
+
+describe('categorie automatiche', () => {
+  it('stesso esercente e stesso importo: basta un caso', () => {
+    const history = [
+      { merchant: merchantKey('SPOTIFY'), category_id: 3, sign: -1, amount_cents: -1099, n: 1 },
+      { merchant: merchantKey('SPOTIFY'), category_id: 4, sign: -1, amount_cents: -500, n: 2 },
+    ];
+    expect(categorize([], history, { description: 'SPOTIFY', amount_cents: -1099, account_id: 1 }).category_id).toBe(3);
+  });
+
+  it('import: il dizionario categorizza subito, rispettando il segno', () => {
+    const db = Db.create(SQL);
+    const a = repo.createAccount(db, { name: 'Revolut', kind: 'prepagata' });
+    const g = parseCsvText('Data;Descrizione;Importo\n01/11/2026;POS ESSELUNGA 123;-30,00\n02/11/2026;Stipendio ottobre;1500,00\n03/11/2026;Bonifico Mario;-10,00\n');
+    const s = repo.importRows(db, a, applyMapping(g, detectMapping(g)!).rows, 'r.csv');
+    expect(s.categorized).toBe(2);
+    const txs = repo.listTransactions(db, {});
+    const esselunga = txs.find((t) => t.description.includes('ESSELUNGA'))!;
+    expect(esselunga.category_id).toBe(label(db, 'Alimentari › Spesa'));
+    expect(esselunga.category_source).toBe('dizionario');
+    expect(txs.find((t) => t.description.includes('Stipendio'))!.category_id).toBe(label(db, 'Entrate da lavoro › Stipendio'));
+  });
+
+  it('scelta manuale: propone la stessa categoria ai movimenti simili', () => {
+    const db = Db.create(SQL);
+    const a = repo.createAccount(db, { name: 'Revolut', kind: 'prepagata' });
+    const g = parseCsvText('Data;Descrizione;Importo\n01/11/2026;Palestra FitLife;-39,00\n01/10/2026;Palestra FitLife;-39,00\n01/09/2026;Palestra FitLife;-39,00\n05/11/2026;Palestra FitLife rimborso;20,00\n');
+    repo.importRows(db, a, applyMapping(g, detectMapping(g)!).rows, 'r.csv');
+    const sport = label(db, 'Tempo libero › Hobby');
+    const first = repo.listTransactions(db, {}).find((t) => t.date === '2026-11-01')!;
+    repo.setCategory(db, first.id, sport);
+    expect(repo.applyToSimilar(db, first.id)).toBe(2);
+    const after = repo.listTransactions(db, {});
+    expect(after.filter((t) => t.category_id === sport)).toHaveLength(3);
+    expect(after.find((t) => t.amount_cents > 0)!.category_id).not.toBe(sport);
+    // un nuovo import dello stesso esercente e importo viene categorizzato dallo storico
+    const g2 = parseCsvText('Data;Descrizione;Importo\n01/12/2026;Palestra FitLife;-39,00\n');
+    repo.importRows(db, a, applyMapping(g2, detectMapping(g2)!).rows, 'r2.csv');
+    expect(repo.listTransactions(db, {}).find((t) => t.date === '2026-12-01')!.category_id).toBe(sport);
+  });
+
+  it('upgradeData categorizza i movimenti già importati, una volta sola', () => {
+    const db = Db.create(SQL);
+    const a = repo.createAccount(db, { name: 'Conto', kind: 'conto' });
+    repo.addTransaction(db, { account_id: a, date: '2026-11-01', amount_cents: -4000, description: 'ENEL ENERGIA SDD', category_id: null });
+    repo.upgradeData(db);
+    expect(repo.listTransactions(db, {})[0].category_id).not.toBeNull();
+    expect(db.getMeta('data_version')).toBe('2');
+  });
+
+  it('cruscotto: se il mese in corso è vuoto mostra l\'ultimo mese con dati', () => {
+    const db = Db.create(SQL);
+    const a = repo.createAccount(db, { name: 'Conto', kind: 'conto' });
+    repo.addTransaction(db, { account_id: a, date: '2026-08-10', amount_cents: -5000, description: 'Spesa', category_id: null });
+    const d = buildDashboard(db, '2026-11-24');
+    expect(d.currentMonth).toBe('2026-08');
+    expect(d.months.at(-1)!.expense_cents).toBe(5000);
+  });
+});

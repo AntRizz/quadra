@@ -30,7 +30,7 @@ export interface Category {
   tax_tag: string | null;
 }
 
-export type CategorySource = 'manuale' | 'regola' | 'storico';
+export type CategorySource = 'manuale' | 'regola' | 'storico' | 'dizionario';
 
 export interface Transaction {
   id: number;

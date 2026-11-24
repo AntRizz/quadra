@@ -18,6 +18,12 @@ export interface ColumnMapping {
   status: number | null;
   dateOrder: 'dmy' | 'mdy';
   invertSign: boolean;
+  /** Intestazioni del file su cui è stata salvata: se il file nuovo è diverso, la mappatura si rifà. */
+  headerSig?: string;
+}
+
+export function headerSignature(grid: Grid, headerRow: number): string {
+  return (grid[headerRow] ?? []).map((c) => lightNormalize(cellText(c))).join('|');
 }
 
 const SYN = {
@@ -26,9 +32,9 @@ const SYN = {
   description: ['descrizione', 'descrizione operazione', 'causale', 'description', 'dettagli', 'operazione', 'transaction'],
   party: ['nome', 'name', 'beneficiario', 'controparte', 'esercente', 'merchant', 'ordinante'],
   amount: ['importo', 'amount', 'importo (eur)', 'importo eur', 'netto', 'net', 'lordo', 'gross', 'ammontare'],
-  debit: ['addebiti', 'addebito', 'dare', 'uscite', 'uscita', 'debit', 'importo addebito'],
-  credit: ['accrediti', 'accredito', 'avere', 'entrate', 'entrata', 'credit', 'importo accredito'],
-  fee: ['fee', 'commissione', 'commissioni', 'tariffa'],
+  debit: ['addebiti', 'addebito', 'dare', 'uscite', 'uscita', 'debit', 'importo addebito', 'denaro in uscita', 'money out', 'paid out', 'importo uscita'],
+  credit: ['accrediti', 'accredito', 'avere', 'entrate', 'entrata', 'credit', 'importo accredito', 'denaro in entrata', 'money in', 'paid in', 'importo entrata'],
+  fee: ['fee', 'commissione', 'commissioni', 'tariffa', 'costo', 'spese'],
   currency: ['divisa', 'currency'],
   status: ['state', 'stato', 'status'],
 };
@@ -167,6 +173,15 @@ export function applyMapping(grid: Grid, m: ColumnMapping): ParseResult {
     rows.push({ date, amount_cents: amount, description, currency, import_hash: `${base}|${n}`, sourceRow: r + 1 });
   }
   return { rows, skipped };
+}
+
+/** Movimenti con importo zero: di solito vuol dire che la colonna importo è quella sbagliata. */
+export function zeroAmountCheck(grid: Grid, m: ColumnMapping, rows: ParsedRow[]): { zeros: number; sample: string | null } {
+  const zeros = rows.filter((r) => r.amount_cents === 0);
+  const col = m.amount ?? m.debit ?? m.credit;
+  const first = zeros[0];
+  const sample = first && col != null ? cellText(grid[first.sourceRow - 1]?.[col]) : null;
+  return { zeros: zeros.length, sample };
 }
 
 export function headerLabels(grid: Grid, headerRow: number): string[] {

@@ -1,6 +1,7 @@
 import type { Db, Param } from '../db/database';
 import type { ParsedRow } from '../import/mapping';
-import { categorize, merchantKey, type HistoryEntry } from './rules';
+import { categorize, merchantKey, type DictionaryResolver, type HistoryEntry } from './rules';
+import { dictionaryMatches } from './dictionary';
 import { findTransferPairs, type TransferCandidate } from './transfers';
 import { addDays } from './dates';
 import type { Account, AccountKind, Category, CategorySource, Direction, MatchType, Rule, Transaction } from './types';
@@ -280,32 +281,74 @@ export function deleteRule(db: Db, id: number) {
   db.run('DELETE FROM rules WHERE id = ?', [id]);
 }
 
+/** Storico appreso: solo le scelte dell'utente (manuali o da sue regole), mai i suggerimenti automatici. */
 export function loadHistory(db: Db): HistoryEntry[] {
-  const rows = db.all<{ description: string; category_id: number; sign: number }>(
-    `SELECT description, category_id, CASE WHEN amount_cents < 0 THEN -1 ELSE 1 END AS sign
+  const rows = db.all<{ description: string; category_id: number; sign: number; amount_cents: number }>(
+    `SELECT description, category_id, amount_cents, CASE WHEN amount_cents < 0 THEN -1 ELSE 1 END AS sign
        FROM transactions WHERE category_id IS NOT NULL AND category_source IN ('manuale', 'regola')`,
   );
   const map = new Map<string, HistoryEntry>();
   for (const r of rows) {
     const merchant = merchantKey(r.description);
     if (!merchant) continue;
-    const k = `${merchant}|${r.sign}|${r.category_id}`;
+    const k = `${merchant}|${r.sign}|${r.category_id}|${r.amount_cents}`;
     const e = map.get(k);
     if (e) e.n++;
-    else map.set(k, { merchant, category_id: r.category_id, sign: r.sign, n: 1 });
+    else map.set(k, { merchant, category_id: r.category_id, sign: r.sign, amount_cents: r.amount_cents, n: 1 });
   }
   return [...map.values()];
+}
+
+/** Collega il dizionario di partenza alle categorie del database, scegliendo quella col segno giusto. */
+export function dictionaryResolver(db: Db): DictionaryResolver {
+  const byLabel = new Map(categoryOptions(listCategories(db)).map((o) => [o.label, o]));
+  return (description, amount) => {
+    if (!amount) return null;
+    const kind = amount < 0 ? 'uscita' : 'entrata';
+    for (const label of dictionaryMatches(description)) {
+      const o = byLabel.get(label);
+      if (o && o.kind === kind) return o.id;
+    }
+    return null;
+  };
+}
+
+/**
+ * Dopo una scelta manuale, propone la stessa categoria ai movimenti dello stesso esercente
+ * (stesso segno) ancora senza categoria o categorizzati solo in automatico. Restituisce quanti.
+ */
+export function applyToSimilar(db: Db, id: number): number {
+  const tx = db.get<Transaction>('SELECT * FROM transactions WHERE id = ?', [id]);
+  if (!tx || tx.category_id == null || tx.is_transfer) return 0;
+  const key = merchantKey(tx.description);
+  if (!key) return 0;
+  const others = db.all<Transaction>(
+    `SELECT * FROM transactions
+      WHERE id <> ? AND is_transfer = 0 AND (amount_cents < 0) = (? < 0)
+        AND (category_id IS NULL OR (category_source IN ('dizionario', 'storico') AND category_id <> ?))`,
+    [id, tx.amount_cents, tx.category_id],
+  );
+  let n = 0;
+  db.transaction(() => {
+    for (const o of others) {
+      if (merchantKey(o.description) !== key) continue;
+      db.run("UPDATE transactions SET category_id = ?, category_source = 'storico' WHERE id = ?", [tx.category_id, o.id], false);
+      n++;
+    }
+  });
+  return n;
 }
 
 /** Riapplica regole e storico ai movimenti senza categoria. Restituisce quanti ne ha categorizzati. */
 export function categorizeUncategorized(db: Db): number {
   const rules = db.all<Rule>('SELECT * FROM rules');
   const history = loadHistory(db);
+  const dict = dictionaryResolver(db);
   const txs = db.all<Transaction>('SELECT * FROM transactions WHERE category_id IS NULL AND is_transfer = 0');
   let n = 0;
   db.transaction(() => {
     for (const t of txs) {
-      const c = categorize(rules, history, t);
+      const c = categorize(rules, history, t, dict);
       if (c.mark_transfer) {
         db.run('UPDATE transactions SET is_transfer = 1 WHERE id = ?', [t.id], false);
         n++;
@@ -332,6 +375,7 @@ export interface ImportSummary {
 export function importRows(db: Db, accountId: number, rows: ParsedRow[], fileName: string): ImportSummary {
   const rules = db.all<Rule>('SELECT * FROM rules');
   const history = loadHistory(db);
+  const dict = dictionaryResolver(db);
   return db.transaction(() => {
     const batchId = db.run(
       'INSERT INTO import_batches (account_id, file_name, rows_total, rows_new, rows_duplicate) VALUES (?, ?, ?, 0, 0)',
@@ -341,7 +385,7 @@ export function importRows(db: Db, accountId: number, rows: ParsedRow[], fileNam
     const newIds: number[] = [];
     let categorized = 0;
     for (const r of rows) {
-      const c = categorize(rules, history, { description: r.description, amount_cents: r.amount_cents, account_id: accountId });
+      const c = categorize(rules, history, { description: r.description, amount_cents: r.amount_cents, account_id: accountId }, dict);
       const id = db.run(
         `INSERT OR IGNORE INTO transactions
            (account_id, date, amount_cents, description, category_id, category_source, is_transfer, import_hash, import_batch_id)
@@ -401,4 +445,12 @@ export function undoImport(db: Db, batchId: number) {
     db.run('DELETE FROM transactions WHERE import_batch_id = ?', [batchId], false);
     db.run('DELETE FROM import_batches WHERE id = ?', [batchId], false);
   });
+}
+
+/** Aggiornamenti una tantum dei dati esistenti (es. applicare il dizionario a movimenti già importati). */
+const DATA_VERSION = '2';
+export function upgradeData(db: Db): void {
+  if (db.getMeta('data_version') === DATA_VERSION) return;
+  categorizeUncategorized(db);
+  db.setMeta('data_version', DATA_VERSION);
 }

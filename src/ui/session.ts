@@ -1,6 +1,7 @@
 import initSqlJs, { type SqlJsStatic } from 'sql.js';
 import wasmUrl from 'sql.js/dist/sql-wasm-browser.wasm?url';
 import { Db } from '../db/database';
+import { upgradeData } from '../domain/repo';
 import { decryptWithPin, deriveKey, encrypt, type VaultKey } from '../crypto/vault';
 import { deleteVault, loadVault, requestPersistence, saveVault } from '../storage/idb';
 
@@ -90,7 +91,10 @@ export async function unlockVault(pin: string, onSave: SaveCb): Promise<Session>
   if (!blob) throw new Error('Nessun archivio su questo dispositivo');
   const { plain, vk } = await decryptWithPin(pin, blob);
   const SQL = await sql();
-  return new Session(Db.create(SQL, plain), vk, await requestPersistence(), onSave);
+  const db = Db.create(SQL, plain);
+  const s = new Session(db, vk, await requestPersistence(), onSave);
+  upgradeData(db);
+  return s;
 }
 
 /** Sostituisce i dati di questo dispositivo con un backup. Il PIN diventa quello del backup. */
@@ -99,6 +103,7 @@ export async function restoreBackup(file: Uint8Array, pin: string, onSave: SaveC
   const SQL = await sql();
   const db = Db.create(SQL, plain); // verifica che sia un database valido prima di sovrascrivere
   const s = new Session(db, vk, await requestPersistence(), onSave);
+  upgradeData(db);
   await s.flush();
   return s;
 }

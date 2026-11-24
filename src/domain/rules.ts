@@ -72,6 +72,8 @@ export interface HistoryEntry {
   category_id: number;
   sign: number;
   n: number;
+  /** Importo esatto (centesimi) dei casi contati; assente = qualsiasi importo. */
+  amount_cents?: number;
 }
 
 /**
@@ -83,11 +85,27 @@ export function suggestFromHistory(history: HistoryEntry[], tx: RuleInput): numb
   if (!key) return null;
   const sign = Math.sign(tx.amount_cents);
   const candidates = history.filter((h) => h.merchant === key && h.sign === sign);
-  const total = candidates.reduce((s, h) => s + h.n, 0);
-  if (total === 0) return null;
-  const best = candidates.reduce((a, b) => (b.n > a.n ? b : a));
-  return best.n / total >= 0.6 ? best.category_id : null;
+  // 1) stesso esercente e stesso importo: basta la maggioranza semplice (es. abbonamenti, rate)
+  const exact = pickPrevalent(candidates.filter((h) => h.amount_cents === tx.amount_cents), 0.5);
+  if (exact != null) return exact;
+  // 2) stesso esercente, importi qualsiasi: serve una categoria prevalente (≥ 60%)
+  return pickPrevalent(candidates, 0.6);
 }
+
+function pickPrevalent(entries: HistoryEntry[], share: number): number | null {
+  const byCat = new Map<number, number>();
+  for (const h of entries) byCat.set(h.category_id, (byCat.get(h.category_id) ?? 0) + h.n);
+  let total = 0;
+  let best: [number, number] | null = null;
+  for (const [cat, n] of byCat) {
+    total += n;
+    if (!best || n > best[1]) best = [cat, n];
+  }
+  return best && best[1] / total >= share ? best[0] : null;
+}
+
+/** Trova una categoria dal dizionario di partenza, già filtrata per segno. */
+export type DictionaryResolver = (description: string, amount_cents: number) => number | null;
 
 export interface Categorization {
   category_id: number | null;
@@ -95,10 +113,12 @@ export interface Categorization {
   mark_transfer: boolean;
 }
 
-export function categorize(rules: Rule[], history: HistoryEntry[], tx: RuleInput): Categorization {
+export function categorize(rules: Rule[], history: HistoryEntry[], tx: RuleInput, dict?: DictionaryResolver): Categorization {
   const rule = firstMatchingRule(rules, tx);
   if (rule) return { category_id: rule.category_id, source: 'regola', mark_transfer: !!rule.mark_transfer };
   const suggested = suggestFromHistory(history, tx);
   if (suggested != null) return { category_id: suggested, source: 'storico', mark_transfer: false };
+  const fromDict = dict?.(tx.description, tx.amount_cents) ?? null;
+  if (fromDict != null) return { category_id: fromDict, source: 'dizionario', mark_transfer: false };
   return { category_id: null, source: null, mark_transfer: false };
 }

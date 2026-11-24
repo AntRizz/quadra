@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { AccountSelect, Empty, Field, Money, useApp, useQuery } from './common';
 import * as repo from '../domain/repo';
-import { applyMapping, detectMapping, headerLabels, type ColumnMapping, type Grid } from '../import/mapping';
+import { applyMapping, detectMapping, headerLabels, headerSignature, zeroAmountCheck, type ColumnMapping, type Grid } from '../import/mapping';
 import { readFileToGrid } from '../import/readers';
 import { formatDate } from '../domain/dates';
 import type { Tab } from './App';
@@ -29,7 +29,10 @@ export function ImportPage({ go }: { go: (t: Tab) => void }) {
       setFileName(f.name);
       const saved = account?.import_profile ? (JSON.parse(account.import_profile) as ColumnMapping) : null;
       const savedOk = saved && g[saved.headerRow] && Math.max(saved.date, ...(saved.description ?? [0])) < g[saved.headerRow].length;
-      const m = savedOk ? saved : detectMapping(g);
+      const detected = detectMapping(g);
+      // La mappatura salvata vale solo per lo stesso tipo di file; se manca l'impronta, prevale il riconoscimento automatico.
+      const sameFile = saved?.headerSig ? headerSignature(g, saved.headerRow) === saved.headerSig : !detected;
+      const m = savedOk && sameFile ? saved : detected;
       setMapping(m ?? blankMapping(g));
       if (!m) setError('Non ho riconosciuto le colonne da solo: indicale qui sotto.');
     } catch (e) {
@@ -39,11 +42,12 @@ export function ImportPage({ go }: { go: (t: Tab) => void }) {
   }
 
   const parsed = useMemo(() => (grid && mapping ? applyMapping(grid, mapping) : null), [grid, mapping]);
+  const zero = useMemo(() => (grid && mapping && parsed ? zeroAmountCheck(grid, mapping, parsed.rows) : null), [grid, mapping, parsed]);
 
   function doImport() {
     if (!accountId || !parsed || !mapping) return;
     const s = repo.importRows(db, accountId, parsed.rows, fileName);
-    repo.saveImportProfile(db, accountId, mapping);
+    repo.saveImportProfile(db, accountId, { ...mapping, headerSig: grid ? headerSignature(grid, mapping.headerRow) : undefined });
     setSummary(s);
     setGrid(null);
     toast(`Importati ${s.inserted} movimenti.`);
@@ -96,6 +100,11 @@ export function ImportPage({ go }: { go: (t: Tab) => void }) {
               </li>
             ))}
           </ul>
+          {zero && zero.zeros > 0 && (
+            <p className="warn">
+              {zero.zeros} movimenti risultano con importo 0{zero.sample != null ? ` (nella colonna scelta c'è «${zero.sample}»)` : ''}. Controlla che la colonna Importo sia quella giusta prima di importare.
+            </p>
+          )}
           {parsed.rows.some((r) => r.currency && r.currency !== (account?.currency ?? 'EUR')) && (
             <p className="warn">Alcune righe sono in una valuta diversa da quella del conto: verranno importate con l&rsquo;importo originale.</p>
           )}

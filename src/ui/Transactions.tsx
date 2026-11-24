@@ -65,7 +65,7 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
                       {t.is_transfer ? (
                         <span className="chip transfer">Giroconto{t.peer_account_name ? (t.amount_cents < 0 ? ` → ${t.peer_account_name}` : ` ← ${t.peer_account_name}`) : ''}</span>
                       ) : t.category_label ? (
-                        <span className={`chip ${t.category_source === 'storico' ? 'guess' : ''}`} title={t.category_source === 'storico' ? 'Suggerita dallo storico' : undefined}>
+                        <span className={`chip ${t.category_source === 'storico' || t.category_source === 'dizionario' ? 'guess' : ''}`} title={t.category_source === 'storico' ? 'Proposta da movimenti simili' : t.category_source === 'dizionario' ? 'Proposta automatica: tocca per confermare' : undefined}>
                           {t.category_label}
                         </span>
                       ) : (
@@ -123,8 +123,11 @@ export function TxEditor({ tx, defaultAccount, onClose }: { tx: repo.TxRow | nul
     if (cents == null || cents === 0) return setError('Importo non valido (es. 12,50).');
     if (!accountId) return setError('Scegli un conto.');
     cents = isExpense ? -Math.abs(cents) : Math.abs(cents);
-    if (tx) repo.updateTransaction(db, tx.id, { date, amount_cents: cents, description, category_id: category, notes });
-    else repo.addTransaction(db, { account_id: accountId, date, amount_cents: cents, description, category_id: category, notes });
+    const id = tx
+      ? (repo.updateTransaction(db, tx.id, { date, amount_cents: cents, description, category_id: category, notes }), tx.id)
+      : repo.addTransaction(db, { account_id: accountId, date, amount_cents: cents, description, category_id: category, notes });
+    const similar = category && !makeRule ? repo.applyToSimilar(db, id) : 0;
+    if (similar) toast(`Stessa categoria proposta per altri ${similar} movimenti simili.`);
     if (makeRule && category) {
       const pattern = merchantKey(description);
       if (pattern) {
@@ -173,7 +176,7 @@ export function TxEditor({ tx, defaultAccount, onClose }: { tx: repo.TxRow | nul
         <input value={description} onChange={(e) => setDescription(e.target.value)} />
       </Field>
       {!tx?.is_transfer && (
-        <Field label="Categoria" hint={tx?.category_source === 'storico' ? 'Suggerita dallo storico: confermala o cambiala.' : undefined}>
+        <Field label="Categoria" hint={tx?.category_source === 'storico' || tx?.category_source === 'dizionario' ? 'Proposta automatica: salva per confermarla o cambiala.' : undefined}>
           <CategorySelect value={category} onChange={setCategory} kind={isExpense ? 'uscita' : 'entrata'} />
         </Field>
       )}
