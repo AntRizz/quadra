@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { BiometricCancelledError, biometricEnabled, pinFromBiometric } from '../crypto/biometric';
 import { ThemeButton } from './theme';
 import { createVault, restoreBackup, unlockVault, wipeDevice, type SaveCb, type Session } from './session';
 import { NotAVaultError, WrongPinError } from '../crypto/vault';
@@ -12,6 +13,26 @@ export function LockScreen({ hasData, onOpen, onSave }: { hasData: boolean; onOp
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [bio, setBio] = useState(false);
+
+  useEffect(() => {
+    if (hasData) void biometricEnabled().then((on) => { setBio(on); if (on) (document.activeElement as HTMLElement | null)?.blur(); });
+  }, [hasData]);
+
+  async function unlockWithBio() {
+    setError(null);
+    setBusy(true);
+    try {
+      const p = await pinFromBiometric();
+      onOpen(await unlockVault(p, onSave));
+    } catch (err) {
+      if (err instanceof BiometricCancelledError) setError('Impronta non letta o annullata: riprova o usa il PIN.');
+      else if (err instanceof WrongPinError) setError('L’impronta non è più valida (PIN cambiato): usa il PIN.');
+      else setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -51,6 +72,14 @@ export function LockScreen({ hasData, onOpen, onSave }: { hasData: boolean; onOp
         <div className="lock-logo" aria-hidden="true" />
         <h1>Quadra</h1>
         <p className="muted">I tuoi dati restano su questo telefono, cifrati.</p>
+        {bio && mode === 'unlock' && (
+          <>
+            <button type="button" className="btn primary wide bio-btn" disabled={busy} onClick={() => void unlockWithBio()}>
+              <span aria-hidden="true">☝</span> Sblocca con l&rsquo;impronta
+            </button>
+            <p className="muted small or">oppure con il PIN</p>
+          </>
+        )}
         <form onSubmit={submit}>
           {mode === 'restore' && (
             <label className="field">
@@ -60,7 +89,7 @@ export function LockScreen({ hasData, onOpen, onSave }: { hasData: boolean; onOp
           )}
           <label className="field">
             <span className="field-label">{mode === 'create' ? 'Scegli un PIN' : mode === 'restore' ? 'PIN del backup' : 'PIN'}</span>
-            <input type="password" inputMode="numeric" autoComplete={mode === 'create' ? 'new-password' : 'current-password'} value={pin} onChange={(e) => setPin(e.target.value)} autoFocus />
+            <input type="password" inputMode="numeric" autoComplete={mode === 'create' ? 'new-password' : 'current-password'} value={pin} onChange={(e) => setPin(e.target.value)} autoFocus={!bio} />
           </label>
           {mode === 'create' && (
             <>
@@ -72,7 +101,7 @@ export function LockScreen({ hasData, onOpen, onSave }: { hasData: boolean; onOp
             </>
           )}
           {error && <p className="error" role="alert">{error}</p>}
-          <button className="btn primary wide" disabled={busy}>
+          <button className={bio && mode === 'unlock' ? 'btn wide' : 'btn primary wide'} disabled={busy}>
             {busy ? 'Attendi…' : mode === 'create' ? 'Crea il mio archivio' : mode === 'restore' ? 'Ripristina' : 'Sblocca'}
           </button>
         </form>

@@ -1,0 +1,121 @@
+// Sblocco con impronta (o volto) tramite WebAuthn con estensione PRF.
+//
+// Come funziona: il sensore del telefono custodisce una passkey legata a Quadra. Con l'estensione PRF
+// la passkey, dopo aver verificato l'impronta, restituisce un segreto di 32 byte che non esce mai
+// senza impronta. Da quel segreto si ricava (HKDF) una chiave AES che cifra il PIN. Sul telefono resta
+// solo il PIN cifrato: senza impronta non si decifra. Il PIN resta comunque valido come alternativa.
+// Se il telefono o il browser non supportano PRF, la funzione non si attiva (niente finta sicurezza).
+import { deleteLocal, getLocal, putLocal } from '../storage/idb';
+
+const KEY = 'biometric';
+
+interface BioRecord {
+  credentialId: Uint8Array;
+  prfSalt: Uint8Array;
+  iv: Uint8Array;
+  pinCipher: Uint8Array;
+}
+
+export class BiometricUnsupportedError extends Error {}
+export class BiometricCancelledError extends Error {}
+
+const rand = (n: number) => crypto.getRandomValues(new Uint8Array(n));
+const buf = (b: Uint8Array) => b as BufferSource;
+
+type PrfResults = { prf?: { enabled?: boolean; results?: { first?: ArrayBuffer } } };
+
+export async function biometricAvailable(): Promise<boolean> {
+  try {
+    return !!window.PublicKeyCredential && (await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable());
+  } catch {
+    return false;
+  }
+}
+
+export async function biometricEnabled(): Promise<boolean> {
+  try {
+    return (await getLocal<BioRecord>(KEY)) != null;
+  } catch {
+    return false;
+  }
+}
+
+export function disableBiometric(): Promise<unknown> {
+  return deleteLocal(KEY).catch(() => undefined);
+}
+
+async function aesFromPrf(secret: ArrayBuffer): Promise<CryptoKey> {
+  const base = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveKey']);
+  return crypto.subtle.deriveKey(
+    { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: new TextEncoder().encode('quadra-pin-v1') },
+    base,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt'],
+  );
+}
+
+async function prfSecret(credentialId: Uint8Array, prfSalt: Uint8Array): Promise<ArrayBuffer> {
+  let cred: PublicKeyCredential | null;
+  try {
+    cred = (await navigator.credentials.get({
+      publicKey: {
+        challenge: buf(rand(32)),
+        allowCredentials: [{ type: 'public-key', id: buf(credentialId) }],
+        userVerification: 'required',
+        timeout: 60_000,
+        extensions: { prf: { eval: { first: buf(prfSalt) } } } as AuthenticationExtensionsClientInputs,
+      },
+    })) as PublicKeyCredential | null;
+  } catch (e) {
+    throw new BiometricCancelledError(e instanceof Error ? e.message : String(e));
+  }
+  const first = (cred?.getClientExtensionResults() as PrfResults | undefined)?.prf?.results?.first;
+  if (!first) throw new BiometricUnsupportedError('Questo telefono non restituisce il segreto PRF.');
+  return first;
+}
+
+/** Registra l'impronta e salva il PIN cifrato. Il PIN va verificato prima. */
+export async function enableBiometric(pin: string): Promise<void> {
+  if (!(await biometricAvailable())) throw new BiometricUnsupportedError('Nessun sensore di impronta o volto disponibile.');
+  const prfSalt = rand(32);
+  let cred: PublicKeyCredential | null;
+  try {
+    cred = (await navigator.credentials.create({
+      publicKey: {
+        challenge: buf(rand(32)),
+        rp: { name: 'Quadra', id: location.hostname },
+        user: { id: buf(rand(16)), name: 'Quadra', displayName: 'Quadra (questo telefono)' },
+        pubKeyCredParams: [
+          { type: 'public-key', alg: -7 },
+          { type: 'public-key', alg: -257 },
+        ],
+        authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' },
+        timeout: 60_000,
+        attestation: 'none',
+        extensions: { prf: { eval: { first: buf(prfSalt) } } } as AuthenticationExtensionsClientInputs,
+      },
+    })) as PublicKeyCredential | null;
+  } catch (e) {
+    throw new BiometricCancelledError(e instanceof Error ? e.message : String(e));
+  }
+  if (!cred) throw new BiometricCancelledError('Registrazione annullata.');
+  const ext = cred.getClientExtensionResults() as PrfResults;
+  if (ext.prf?.enabled === false) throw new BiometricUnsupportedError('Il telefono non supporta l’estensione PRF.');
+  const credentialId = new Uint8Array(cred.rawId);
+  // Alcuni telefoni danno il segreto già alla registrazione, altri solo al primo uso.
+  const secret = ext.prf?.results?.first ?? (await prfSecret(credentialId, prfSalt));
+  const key = await aesFromPrf(secret);
+  const iv = rand(12);
+  const pinCipher = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: buf(iv) }, key, new TextEncoder().encode(pin)));
+  await putLocal(KEY, { credentialId, prfSalt, iv, pinCipher } satisfies BioRecord);
+}
+
+/** Chiede l'impronta e restituisce il PIN. */
+export async function pinFromBiometric(): Promise<string> {
+  const rec = await getLocal<BioRecord>(KEY);
+  if (!rec) throw new BiometricUnsupportedError('Sblocco con impronta non attivo.');
+  const key = await aesFromPrf(await prfSecret(rec.credentialId, rec.prfSalt));
+  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf(rec.iv) }, key, buf(rec.pinCipher));
+  return new TextDecoder().decode(plain);
+}

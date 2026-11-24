@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { BiometricCancelledError, BiometricUnsupportedError, biometricAvailable, biometricEnabled, disableBiometric, enableBiometric } from '../crypto/biometric';
 import { AccountSelect, CategorySelect, Empty, Field, Segmented, Sheet, inputToCents, useApp, useQuery } from './common';
 import * as repo from '../domain/repo';
 import { exportTransactionsCsv } from '../domain/reports';
@@ -204,6 +205,7 @@ function Backup({ back }: { back: () => void }) {
   const { session, db, lock, toast } = useApp();
   const last = useQuery((d) => d.getMeta('last_backup_at'));
   const [changing, setChanging] = useState(false);
+  const [bioKey, setBioKey] = useState(0);
 
   async function backup() {
     const bytes = await session.backupBlob();
@@ -239,8 +241,68 @@ function Backup({ back }: { back: () => void }) {
           <button className="btn" onClick={lock}>Blocca ora</button>
         </div>
       </div>
-      {changing && <ChangePin onClose={() => setChanging(false)} />}
+      <BiometricCard key={bioKey} />
+      {changing && <ChangePin onClose={() => { setChanging(false); setBioKey((k) => k + 1); }} />}
     </section>
+  );
+}
+
+function BiometricCard() {
+  const { toast } = useApp();
+  const [available, setAvailable] = useState<boolean | null>(null);
+  const [enabled, setEnabled] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [pin, setPin] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    void biometricAvailable().then(setAvailable);
+    void biometricEnabled().then(setEnabled);
+  }, []);
+
+  async function enable() {
+    setError(null);
+    if (!(await verifyPin(pin))) return setError('PIN non corretto.');
+    setBusy(true);
+    try {
+      await enableBiometric(pin);
+      setEnabled(true);
+      setAsking(false);
+      toast('Sblocco con impronta attivo.');
+    } catch (e) {
+      if (e instanceof BiometricUnsupportedError) setError(`Non disponibile su questo telefono: ${e.message} Serve Android 9+ con Chrome aggiornato e Gestore password di Google.`);
+      else if (e instanceof BiometricCancelledError) setError('Registrazione annullata.');
+      else setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+      setPin('');
+    }
+  }
+
+  return (
+    <div className="card">
+      <h2>Sblocco con impronta</h2>
+      {available === false ? (
+        <p className="small muted">Questo dispositivo o browser non offre un sensore di impronta o volto utilizzabile.</p>
+      ) : enabled ? (
+        <>
+          <p className="small">Attivo: all&rsquo;apertura puoi usare l&rsquo;impronta al posto del PIN. Il PIN resta valido e serve per i backup.</p>
+          <button className="btn" onClick={() => void disableBiometric().then(() => { setEnabled(false); toast('Sblocco con impronta disattivato.'); })}>Disattiva</button>
+        </>
+      ) : (
+        <>
+          <p className="small">Apri l&rsquo;app con l&rsquo;impronta invece del PIN. Il PIN viene cifrato con una chiave che il sensore rilascia solo dopo l&rsquo;impronta: senza, resta illeggibile.</p>
+          <button className="btn" onClick={() => setAsking(true)}>Attiva</button>
+        </>
+      )}
+      {asking && (
+        <Sheet title="Attiva l’impronta" onClose={() => setAsking(false)}>
+          <Field label="Conferma il PIN"><input type="password" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} /></Field>
+          {error && <p className="error">{error}</p>}
+          <div className="actions"><button className="btn primary" disabled={busy} onClick={() => void enable()}>{busy ? 'Appoggia il dito…' : 'Continua'}</button></div>
+        </Sheet>
+      )}
+    </div>
   );
 }
 
@@ -255,7 +317,7 @@ function ChangePin({ onClose }: { onClose: () => void }) {
     if (pin.length < 6) return setError('Il nuovo PIN deve avere almeno 6 caratteri.');
     if (pin !== pin2) return setError('I due PIN non coincidono.');
     await session.changePin(pin);
-    toast('PIN cambiato. I backup vecchi si aprono ancora con il PIN vecchio.');
+    toast('PIN cambiato. I backup vecchi si aprono ancora con il PIN vecchio. Se usavi l’impronta, riattivala.');
     onClose();
   }
   return (

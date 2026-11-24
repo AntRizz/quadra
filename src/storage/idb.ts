@@ -78,3 +78,14 @@ export async function requestPersistence(): Promise<boolean> {
     return false;
   }
 }
+
+/** Altri valori locali non sensibili da soli (es. i dati per lo sblocco con impronta). */
+export async function getLocal<T>(key: string): Promise<T | null> {
+  return (await run<T | undefined>('readonly', (st) => st.get(key), SESSION_STORE)) ?? null;
+}
+export function putLocal(key: string, value: unknown): Promise<unknown> {
+  return run('readwrite', (st) => st.put(value, key), SESSION_STORE);
+}
+export function deleteLocal(key: string): Promise<unknown> {
+  return run('readwrite', (st) => st.delete(key), SESSION_STORE);
+}

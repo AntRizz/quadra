@@ -2,6 +2,7 @@ import initSqlJs, { type SqlJsStatic } from 'sql.js';
 import wasmUrl from 'sql.js/dist/sql-wasm-browser.wasm?url';
 import { Db } from '../db/database';
 import { upgradeData } from '../domain/repo';
+import { disableBiometric } from '../crypto/biometric';
 import { decrypt, decryptWithPin, deriveKey, encrypt, type VaultKey } from '../crypto/vault';
 import { clearSession, deleteVault, loadSession, loadVault, requestPersistence, saveSession, saveVault } from '../storage/idb';
 
@@ -94,6 +95,7 @@ export class Session {
   async changePin(newPin: string) {
     this.vk = await deriveKey(newPin);
     await this.flush();
+    await disableBiometric(); // il PIN cifrato per l'impronta non vale più
   }
 
   /** Rinnova la sessione breve (ricaricare la pagina entro AUTO_LOCK_MS non chiede il PIN). */
@@ -166,6 +168,7 @@ export async function restoreBackup(file: Uint8Array, pin: string, onSave: SaveC
   const { plain, vk } = await decryptWithPin(pin, file);
   const SQL = await sql();
   const db = Db.create(SQL, plain); // verifica che sia un database valido prima di sovrascrivere
+  await disableBiometric();
   upgradeData(db);
   const s = new Session(db, vk, await requestPersistence(), onSave);
   await s.flush();
@@ -185,6 +188,7 @@ export async function verifyPin(pin: string): Promise<boolean> {
 
 export async function wipeDevice() {
   await deleteVault();
+  await disableBiometric();
 }
 
 export function downloadBytes(bytes: Uint8Array | string, fileName: string, mime: string) {
