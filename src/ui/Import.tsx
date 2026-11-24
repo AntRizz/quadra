@@ -3,7 +3,8 @@ import { AccountSelect, Empty, Field, Money, Picker, Segmented, useApp, useQuery
 import * as repo from '../domain/repo';
 import { matchPlans, type MatchResult } from '../domain/planRepo';
 import { applyMapping, detectMapping, fileEndBalance, fixZeroAmountColumn, headerLabels, headerSignature, zeroAmountCheck, type ColumnMapping, type Grid } from '../import/mapping';
-import { readFileToGrid } from '../import/readers';
+import { readBankFile } from '../import/readers';
+import type { StructuredResult } from '../import/structured';
 import { formatDate } from '../domain/dates';
 import type { Tab } from './App';
 
@@ -16,6 +17,7 @@ export function ImportPage({ go }: { go: (t: Tab) => void }) {
   const [grid, setGrid] = useState<Grid | null>(null);
   const [mapping, setMapping] = useState<ColumnMapping | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [structured, setStructured] = useState<StructuredResult | null>(null);
   const [summary, setSummary] = useState<(repo.ImportSummary & { matched?: MatchResult }) | null>(null);
 
   const account = accounts.find((a) => a.id === accountId);
@@ -23,11 +25,20 @@ export function ImportPage({ go }: { go: (t: Tab) => void }) {
   async function onFile(f: File | undefined) {
     setError(null);
     setSummary(null);
+    setStructured(null);
     if (!f) return;
     try {
-      const g = await readFileToGrid(f);
-      setGrid(g);
+      const read = await readBankFile(f);
       setFileName(f.name);
+      if (read.kind === 'structured') {
+        setGrid(null);
+        setMapping(null);
+        setStructured(read.res);
+        if (!read.res.rows.length) setError(`File ${read.res.format} letto, ma senza movimenti contabilizzati.`);
+        return;
+      }
+      const g = read.grid;
+      setGrid(g);
       const saved = account?.import_profile ? (JSON.parse(account.import_profile) as ColumnMapping) : null;
       const savedOk = saved && g[saved.headerRow] && Math.max(saved.date, ...(saved.description ?? [0])) < g[saved.headerRow].length;
       const detected = detectMapping(g);
@@ -56,6 +67,16 @@ export function ImportPage({ go }: { go: (t: Tab) => void }) {
     toast(`Importati ${s.inserted} movimenti.`);
   }
 
+  function doImportStructured() {
+    if (!accountId || !structured) return;
+    const s0 = repo.importRows(db, accountId, structured.rows, fileName, structured.endBalance ?? undefined);
+    const ids = db.all<{ id: number }>('SELECT id FROM transactions WHERE import_batch_id = ?', [s0.batchId]).map((r) => r.id);
+    const s = { ...s0, matched: matchPlans(db, ids) };
+    setSummary(s);
+    setStructured(null);
+    toast(`Importati ${s.inserted} movimenti.`);
+  }
+
   if (!accounts.length) {
     return (
       <section className="page">
@@ -74,13 +95,13 @@ export function ImportPage({ go }: { go: (t: Tab) => void }) {
       <div className="card">
         <p className="muted small">Il file viene letto solo su questo telefono: non viene caricato da nessuna parte.</p>
         <Field label="1. In quale conto?">
-          <AccountSelect value={accountId} onChange={(id) => { setAccountId(id); setGrid(null); setSummary(null); }} placeholder="Scegli il conto" />
+          <AccountSelect value={accountId} onChange={(id) => { setAccountId(id); setGrid(null); setStructured(null); setSummary(null); }} placeholder="Scegli il conto" />
         </Field>
         {accountId && (
-          <Field label="2. File della banca" hint="CSV o Excel (.xlsx). Dal sito o dall'app della banca: lista movimenti, esporta.">
+          <Field label="2. File della banca" hint="CSV, Excel (.xlsx) o estratto conto standard CAMT.053 (XML), OFX, QIF. Dal sito o dall'app della banca: lista movimenti, esporta.">
             <span className="file-btn">
-              <input type="file" accept=".csv,.txt,.xlsx,.xls,text/csv" onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ''; }} />
-              <span className="file-btn-face" aria-hidden="true">📄 {fileName && grid ? fileName : 'Scegli il file'}</span>
+              <input type="file" accept=".csv,.txt,.xlsx,.xls,.xml,.ofx,.qfx,.qif,.camt,.053,.sta,text/csv,text/xml,application/xml" onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ''; }} />
+              <span className="file-btn-face" aria-hidden="true">📄 {fileName && (grid || structured) ? fileName : 'Scegli il file'}</span>
             </span>
           </Field>
         )}
@@ -127,6 +148,36 @@ export function ImportPage({ go }: { go: (t: Tab) => void }) {
           )}
           <button className="btn primary wide" disabled={!parsed.rows.length} onClick={doImport}>
             Importa {parsed.rows.length} movimenti in {account?.name}
+          </button>
+        </div>
+      )}
+
+      {structured && structured.rows.length > 0 && (
+        <div className="card">
+          <h2>3. Controlla l&rsquo;anteprima</h2>
+          <p className="small">
+            Formato <strong>{structured.format}</strong> riconosciuto: le colonne non servono. {structured.rows.length} movimenti letti
+            {structured.skipped.length ? `, ${structured.skipped.length} non importati (non contabilizzati o illeggibili)` : ''}.
+          </p>
+          {structured.endBalance && (
+            <p className="small muted">Saldo finale nel file: <Money cents={structured.endBalance.balance_cents} /> al {formatDate(structured.endBalance.date)}.</p>
+          )}
+          {structured.currency && structured.currency !== (account?.currency ?? 'EUR') && (
+            <p className="warn">Il file è in {structured.currency}, il conto in {account?.currency ?? 'EUR'}: controlla di aver scelto il conto giusto.</p>
+          )}
+          <ul className="list preview">
+            {structured.rows.slice(0, 8).map((r) => (
+              <li key={r.sourceRow} className="row">
+                <div>
+                  <div className="row-title">{r.description || '(senza descrizione)'}</div>
+                  <div className="row-sub">{formatDate(r.date)}</div>
+                </div>
+                <Money cents={r.amount_cents} signed />
+              </li>
+            ))}
+          </ul>
+          <button className="btn primary wide" onClick={doImportStructured}>
+            Importa {structured.rows.length} movimenti in {account?.name}
           </button>
         </div>
       )}

@@ -1,5 +1,6 @@
 import Papa from 'papaparse';
 import type { Grid } from './mapping';
+import { parseStructured, type StructuredResult } from './structured';
 
 /** Decodifica il testo: prima UTF-8, poi Windows-1252 (molte banche italiane esportano così). */
 export function decodeText(bytes: Uint8Array): string {
@@ -36,4 +37,21 @@ export async function readFileToGrid(file: File): Promise<Grid> {
   }
   const bytes = new Uint8Array(await file.arrayBuffer());
   return parseCsvText(decodeText(bytes));
+}
+
+export type ReadResult = { kind: 'grid'; grid: Grid } | { kind: 'structured'; res: StructuredResult };
+
+/** Come readFileToGrid, ma riconosce prima i formati standard (CAMT.053, OFX, QIF) dal contenuto. */
+export async function readBankFile(file: File): Promise<ReadResult> {
+  const name = file.name.toLowerCase();
+  if (!/\.(xlsx|xls|pdf)$/.test(name)) {
+    const text = decodeText(new Uint8Array(await file.arrayBuffer()));
+    const res = parseStructured(text);
+    if (res) return { kind: 'structured', res };
+    if (/\.(xml|ofx|qfx|qif)$/.test(name)) {
+      throw new UnsupportedFileError('Non riconosco questo file come estratto conto CAMT.053, OFX o QIF. Prova a scaricare la lista movimenti in CSV o Excel.');
+    }
+    return { kind: 'grid', grid: parseCsvText(text) };
+  }
+  return { kind: 'grid', grid: await readFileToGrid(file) };
 }
