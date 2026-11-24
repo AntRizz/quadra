@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AccountSelect, CategorySelect, Empty, Field, Sheet, inputToCents, useApp, useQuery } from './common';
+import { AccountSelect, CategorySelect, Empty, Field, Segmented, Sheet, inputToCents, useApp, useQuery } from './common';
 import * as repo from '../domain/repo';
 import { exportTransactionsCsv } from '../domain/reports';
 import { downloadBytes, verifyPin } from './session';
@@ -108,12 +108,8 @@ function RuleEditor({ onClose }: { onClose: () => void }) {
   return (
     <Sheet title="Nuova regola" onClose={onClose}>
       <div className="grid2">
-        <Field label="Se la descrizione">
-          <select value={matchType} onChange={(e) => setMatchType(e.target.value as MatchType)}>
-            <option value="contiene">contiene</option>
-            <option value="inizia">inizia con</option>
-            <option value="uguale">è uguale a</option>
-          </select>
+        <Field label="Se la descrizione" group>
+          <Segmented<MatchType> label="Se la descrizione" value={matchType} onChange={setMatchType} options={[{ value: 'contiene', label: 'contiene' }, { value: 'inizia', label: 'inizia con' }, { value: 'uguale', label: 'è uguale a' }]} />
         </Field>
         <Field label="Testo">
           <input value={pattern} onChange={(e) => setPattern(e.target.value)} placeholder="es. esselunga" />
@@ -129,12 +125,8 @@ function RuleEditor({ onClose }: { onClose: () => void }) {
       )}
       <details>
         <summary>Condizioni aggiuntive</summary>
-        <Field label="Direzione">
-          <select value={direction} onChange={(e) => setDirection(e.target.value as Direction)}>
-            <option value="tutti">entrate e uscite</option>
-            <option value="uscite">solo uscite</option>
-            <option value="entrate">solo entrate</option>
-          </select>
+        <Field label="Direzione" group>
+          <Segmented<Direction> label="Direzione" value={direction} onChange={setDirection} options={[{ value: 'tutti', label: 'tutte' }, { value: 'uscite', label: 'uscite' }, { value: 'entrate', label: 'entrate' }]} />
         </Field>
         <Field label="Solo sul conto">
           <AccountSelect value={accountId} onChange={setAccountId} placeholder="Qualsiasi conto" />

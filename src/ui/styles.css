@@ -230,7 +230,6 @@ summary { cursor: pointer; color: var(--accent); margin-bottom: 0.5rem; }
 
 .group-row { display: flex; gap: 10px; align-items: center; }
 .group-row .tx-main { flex: 1; min-width: 0; }
-.group-row select { max-width: 46%; }
 
 .lamp { display: inline-block; width: 14px; height: 14px; border-radius: 50%; margin-left: auto; margin-right: 4px; transition: background .2s, box-shadow .2s; }
 .lamp.verde { background: #3f9d4a; box-shadow: 0 0 8px #3f9d4a99; }
@@ -249,3 +248,62 @@ summary { cursor: pointer; color: var(--accent); margin-bottom: 0.5rem; }
 .theme-btn { font-size: 1.15rem; }
 .lock { position: relative; }
 .lock-theme { position: absolute; top: calc(env(safe-area-inset-top) + 8px); right: 8px; }
+
+/* ---------- scelte con pulsanti (sostituiscono le tendine) ---------- */
+.picker-btn {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 44px;
+  padding: 0.6rem 0.8rem; border: 1px solid var(--line); border-radius: 12px; background: var(--surface);
+  text-align: left; cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .05s;
+}
+.picker-btn:hover { border-color: var(--accent); }
+.picker-btn:active { transform: scale(0.99); }
+.picker-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-soft); border-color: var(--accent); }
+.picker-btn.empty .picker-value { color: var(--muted); }
+.picker-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picker-chev { color: var(--muted); font-size: 0.8rem; }
+.picker-search { margin: 4px 0 12px; }
+.picker-group { margin-bottom: 14px; }
+.picker-group-name { font-family: var(--serif); font-weight: 600; font-size: 0.95rem; color: var(--muted); margin: 0 2px 8px; }
+.picker-rows { display: grid; gap: 8px; }
+.picker-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.pick-opt {
+  position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  padding: 0.75rem 2.2rem 0.75rem 0.9rem; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--surface); text-align: left; cursor: pointer; min-height: 48px;
+  transition: background .15s, border-color .15s, transform .08s;
+}
+.picker-chips .pick-opt { padding: 0.55rem 0.95rem; border-radius: 999px; min-height: 40px; }
+.pick-opt:hover { border-color: var(--accent); }
+.pick-opt:active { transform: scale(0.97); }
+.pick-opt.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.pick-opt.on .pick-sub { color: inherit; opacity: .85; }
+.pick-sub { font-size: 0.8rem; color: var(--muted); }
+.pick-check { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-weight: 700; }
+.picker-chips .pick-opt.on { padding-right: 2rem; }
+
+.segmented { display: flex; gap: 4px; padding: 4px; background: var(--surface-2); border-radius: 12px; }
+.segmented button {
+  flex: 1; border: 0; background: transparent; padding: 0.55rem 0.4rem; min-height: 40px; border-radius: 9px;
+  cursor: pointer; color: var(--muted); font-weight: 500; transition: background .15s, color .15s, box-shadow .15s;
+}
+.segmented button.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); }
+
+/* pannello dal basso: entrata morbida */
+.sheet-backdrop { animation: fade-in .18s ease-out; }
+.sheet { animation: sheet-up .24s cubic-bezier(.2,.8,.2,1); box-shadow: 0 -8px 30px rgb(0 0 0 / 0.15); }
+.sheet::before { content: ''; display: block; width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: 8px auto 0; }
+@keyframes sheet-up { from { transform: translateY(40px); opacity: .6; } to { transform: none; opacity: 1; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .sheet, .sheet-backdrop { animation: none; } }
+.group-pick { width: 46%; flex-shrink: 0; }
+.grid2 > * { min-width: 0; }
+.segmented button { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.9rem; }
+/* selettore file con aspetto da pulsante */
+.file-btn { position: relative; display: block; }
+.file-btn input[type='file'] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; z-index: 1; }
+.file-btn-face {
+  display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 0.7rem 1rem;
+  border: 1.5px dashed var(--accent); border-radius: 14px; background: var(--accent-soft); color: var(--text); font-weight: 500;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.file-btn:focus-within .file-btn-face { box-shadow: 0 0 0 3px var(--accent-soft); }

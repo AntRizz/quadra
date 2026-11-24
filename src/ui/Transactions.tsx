@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AccountSelect, CategorySelect, Empty, Field, Money, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
+import { AccountSelect, CategorySelect, Empty, Field, Money, Picker, Sheet, type PickOption, centsToInput, inputToCents, useApp, useQuery } from './common';
 import * as repo from '../domain/repo';
 import { merchantKey } from '../domain/rules';
 import { formatDate, todayIso } from '../domain/dates';
@@ -36,17 +36,8 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
       <div className="filters">
         <input type="search" placeholder="Cerca nella descrizione" value={search} onChange={(e) => setSearch(e.target.value)} />
         <AccountSelect value={accountId} onChange={setAccountId} allowAll />
-        <select value={month} onChange={(e) => setMonth(e.target.value)}>
-          <option value="">Tutti i mesi</option>
-          {months.map((m) => (
-            <option key={m} value={m}>{formatMonth(m)}</option>
-          ))}
-        </select>
-        <select value={cat === null ? '' : String(cat)} onChange={(e) => setCat(e.target.value === '' ? null : e.target.value === 'nessuna' ? 'nessuna' : Number(e.target.value))}>
-          <option value="">Tutte le categorie</option>
-          <option value="nessuna">Da categorizzare</option>
-          <CategoryGroupOptions />
-        </select>
+        <Picker value={month} onChange={setMonth} title="Mese" options={[{ value: '', label: 'Tutti i mesi' }, ...months.map((m) => ({ value: m, label: formatMonth(m), group: m.slice(0, 4) }))]} chips />
+        <CategoryFilter value={cat} onChange={setCat} />
       </div>
 
       {cat === 'nessuna' && <GroupCategorizer accountId={accountId} />}
@@ -90,21 +81,17 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
   );
 }
 
-function CategoryGroupOptions() {
+function CategoryFilter({ value, onChange }: { value: number | 'nessuna' | null; onChange: (v: number | 'nessuna' | null) => void }) {
   const cats = useQuery((db) => repo.listCategories(db));
-  const groups = cats.filter((c) => c.parent_id == null);
-  return (
-    <>
-      {groups.map((g) => (
-        <optgroup key={g.id} label={g.name}>
-          <option value={g.id}>{g.name} (tutto)</option>
-          {cats.filter((c) => c.parent_id === g.id).map((c) => (
-            <option key={c.id} value={c.id}>{c.name}</option>
-          ))}
-        </optgroup>
-      ))}
-    </>
-  );
+  const options: PickOption<number | 'nessuna' | null>[] = [
+    { value: null, label: 'Tutte le categorie' },
+    { value: 'nessuna', label: 'Da categorizzare' },
+  ];
+  for (const g of cats.filter((c) => c.parent_id == null)) {
+    options.push({ value: g.id, label: `${g.name} (tutto)`, short: 'Tutto', group: g.name });
+    for (const c of cats.filter((x) => x.parent_id === g.id)) options.push({ value: c.id, label: `${g.name} › ${c.name}`, short: c.name, group: g.name });
+  }
+  return <Picker value={value} onChange={onChange} title="Categoria" options={options} searchable chips />;
 }
 
 export function TxEditor({ tx, defaultAccount, onClose }: { tx: repo.TxRow | null; defaultAccount: number | null; onClose: () => void }) {
@@ -207,8 +194,7 @@ export function TxEditor({ tx, defaultAccount, onClose }: { tx: repo.TxRow | nul
 function GroupCategorizer({ accountId }: { accountId: number | null }) {
   const { db, toast } = useApp();
   const groups = useQuery((d) => repo.uncategorizedGroups(d, accountId ?? undefined), [accountId]);
-  const opts = useQuery((d) => repo.categoryOptions(repo.listCategories(d)));
-  const [all, setAll] = useState(false);
+    const [all, setAll] = useState(false);
   const shown = groups.filter((g) => all || g.count > 1).slice(0, all ? 200 : 30);
   if (!groups.length) return null;
   return (
@@ -222,22 +208,20 @@ function GroupCategorizer({ accountId }: { accountId: number | null }) {
               <div className="row-title">{g.sample}</div>
               <div className="row-sub">{g.count} {g.count === 1 ? 'movimento' : 'movimenti'} · <Money cents={g.total_cents} signed /></div>
             </div>
-            <select
-              value=""
-              aria-label={`Categoria per ${g.sample}`}
-              onChange={(e) => {
-                const v = e.target.value;
-                if (!v) return;
-                repo.categorizeGroup(db, g.ids, v === 'giroconto' ? 'giroconto' : Number(v));
-                toast(`${g.count} movimenti aggiornati.`);
-              }}
-            >
-              <option value="">Scegli…</option>
-              <option value="giroconto">Giroconto tra miei conti</option>
-              {opts.filter((o) => o.kind === (g.sign < 0 ? 'uscita' : 'entrata')).map((o) => (
-                <option key={o.id} value={o.id}>{o.label}</option>
-              ))}
-            </select>
+            <div className="group-pick">
+              <CategorySelect
+                value={null}
+                allowEmpty={false}
+                kind={g.sign < 0 ? 'uscita' : 'entrata'}
+                label={`Categoria per ${g.sample}`}
+                extra={[{ value: -1, label: 'Giroconto tra miei conti', group: 'Movimento tra miei conti' }]}
+                onChange={(v) => {
+                  if (v == null) return;
+                  repo.categorizeGroup(db, g.ids, v === -1 ? 'giroconto' : v);
+                  toast(`${g.count} movimenti aggiornati.`);
+                }}
+              />
+            </div>
           </li>
         ))}
       </ul>

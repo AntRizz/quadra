@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { AccountSelect, Empty, Field, Money, useApp, useQuery } from './common';
+import { AccountSelect, Empty, Field, Money, Picker, Segmented, useApp, useQuery } from './common';
 import * as repo from '../domain/repo';
 import { applyMapping, detectMapping, fileEndBalance, fixZeroAmountColumn, headerLabels, headerSignature, zeroAmountCheck, type ColumnMapping, type Grid } from '../import/mapping';
 import { readFileToGrid } from '../import/readers';
@@ -75,7 +75,10 @@ export function ImportPage({ go }: { go: (t: Tab) => void }) {
         </Field>
         {accountId && (
           <Field label="2. File della banca" hint="CSV o Excel (.xlsx). Dal sito o dall'app della banca: lista movimenti, esporta.">
-            <input type="file" accept=".csv,.txt,.xlsx,.xls,text/csv" onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ''; }} />
+            <span className="file-btn">
+              <input type="file" accept=".csv,.txt,.xlsx,.xls,text/csv" onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ''; }} />
+              <span className="file-btn-face" aria-hidden="true">📄 {fileName && grid ? fileName : 'Scegli il file'}</span>
+            </span>
           </Field>
         )}
         {error && <p className="error">{error}</p>}
@@ -173,31 +176,34 @@ function blankMapping(grid: Grid): ColumnMapping {
 function MappingEditor({ grid, mapping, onChange }: { grid: Grid; mapping: ColumnMapping; onChange: (m: ColumnMapping) => void }) {
   const labels = headerLabels(grid, mapping.headerRow);
   const set = (p: Partial<ColumnMapping>) => onChange({ ...mapping, ...p });
-  const col = (value: number | null, on: (v: number | null) => void, optional = true) => (
-    <select value={value ?? ''} onChange={(e) => on(e.target.value === '' ? null : Number(e.target.value))}>
-      {optional && <option value="">— nessuna —</option>}
-      {labels.map((l, i) => (
-        <option key={i} value={i}>{l}</option>
-      ))}
-    </select>
+  const sampleRow = grid[mapping.headerRow + 1] ?? [];
+  const sample = (i: number) => {
+    const c = sampleRow[i];
+    return c == null || c === '' ? undefined : `es. ${c instanceof Date ? c.toISOString().slice(0, 10) : String(c)}`.slice(0, 60);
+  };
+  const col = (value: number | null, on: (v: number | null) => void, optional = true, title = 'Colonna') => (
+    <Picker<number | null>
+      value={value}
+      onChange={on}
+      title={title}
+      options={[...(optional ? [{ value: null, label: 'Nessuna' }] : []), ...labels.map((l, i) => ({ value: i, label: l, sub: sample(i) }))]}
+    />
   );
   const twoCols = mapping.amount == null;
   return (
     <div className="mapping">
       <Field label="Riga di intestazione" hint="La riga del file con i nomi delle colonne.">
-        <select value={mapping.headerRow} onChange={(e) => set({ headerRow: Number(e.target.value) })}>
-          {grid.slice(0, 40).map((r, i) => (
-            <option key={i} value={i}>{`Riga ${i + 1}: ${r.filter((c) => c != null && c !== '').slice(0, 4).join(' | ')}`.slice(0, 80)}</option>
-          ))}
-        </select>
+        <Picker
+          value={mapping.headerRow}
+          onChange={(v) => set({ headerRow: v })}
+          title="Riga di intestazione"
+          options={grid.slice(0, 40).map((r, i) => ({ value: i, label: `Riga ${i + 1}`, sub: r.filter((c) => c != null && c !== '').slice(0, 4).join(' | ').slice(0, 80) }))}
+        />
       </Field>
       <div className="grid2">
         <Field label="Data">{col(mapping.date, (v) => set({ date: v ?? 0 }), false)}</Field>
-        <Field label="Ordine data">
-          <select value={mapping.dateOrder} onChange={(e) => set({ dateOrder: e.target.value as 'dmy' | 'mdy' })}>
-            <option value="dmy">giorno/mese/anno</option>
-            <option value="mdy">mese/giorno/anno</option>
-          </select>
+        <Field label="Ordine data" group>
+          <Segmented<'dmy' | 'mdy'> label="Ordine data" value={mapping.dateOrder} onChange={(v) => set({ dateOrder: v })} options={[{ value: 'dmy', label: 'gg/mm/aaaa' }, { value: 'mdy', label: 'mm/gg/aaaa' }]} />
         </Field>
       </div>
       <div className="grid2">

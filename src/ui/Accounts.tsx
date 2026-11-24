@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Empty, Field, Money, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
+import { Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
 import * as repo from '../domain/repo';
 import { ACCOUNT_KINDS, type AccountKind } from '../domain/types';
 
@@ -67,11 +67,7 @@ function AccountEditor({ account, onClose }: { account: repo.AccountWithBalance 
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="es. Conto BBVA, Revolut, Contanti" />
       </Field>
       <Field label="Tipo">
-        <select value={kind} onChange={(e) => setKind(e.target.value as AccountKind)}>
-          {ACCOUNT_KINDS.map((k) => (
-            <option key={k.value} value={k.value}>{k.label}</option>
-          ))}
-        </select>
+        <Picker value={kind} onChange={setKind} title="Tipo di conto" options={ACCOUNT_KINDS.map((k) => ({ value: k.value, label: k.label }))} />
       </Field>
       <Field label="Istituto">
         <input list="institutions" value={institution} onChange={(e) => setInstitution(e.target.value)} />
@@ -87,10 +83,8 @@ function AccountEditor({ account, onClose }: { account: repo.AccountWithBalance 
           <input type="date" value={openingDate} onChange={(e) => setOpeningDate(e.target.value)} />
         </Field>
       </div>
-      <Field label="Valuta">
-        <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
-          {['EUR', 'USD', 'GBP', 'CHF'].map((c) => <option key={c}>{c}</option>)}
-        </select>
+      <Field label="Valuta" group>
+        <Segmented label="Valuta" value={currency} onChange={setCurrency} options={['EUR', 'USD', 'GBP', 'CHF'].map((c) => ({ value: c, label: c }))} />
       </Field>
       {account && (
         <label className="check">
