@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
 import * as repo from '../domain/repo';
 import { ACCOUNT_KINDS, type AccountKind } from '../domain/types';
+import { GoalsSection, LoansSection } from './Wealth';
 
 const INSTITUTIONS = ['Revolut', 'Satispay', 'BBVA', 'Poste Italiane', 'Scalable Capital', 'PayPal', 'Intesa Sanpaolo', 'UniCredit', 'BPER', 'Banco BPM', 'Crédit Agricole', 'Fineco', 'Altra banca'];
 
@@ -28,6 +29,8 @@ export function Accounts() {
           </li>
         ))}
       </ul>
+      <LoansSection />
+      <GoalsSection />
       {editing && <AccountEditor account={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
     </section>
   );

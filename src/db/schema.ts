@@ -73,6 +73,59 @@ export const MIGRATIONS: string[] = [
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
   `,
+  // v2: mutui e prestiti, budget, salvadanai, scadenze
+  `
+  CREATE TABLE loans (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'prestito',
+    lender TEXT,
+    principal_cents INTEGER NOT NULL,
+    annual_rate REAL NOT NULL DEFAULT 0,
+    first_date TEXT NOT NULL,
+    months INTEGER NOT NULL,
+    method TEXT NOT NULL DEFAULT 'francese',
+    account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
+    notes TEXT,
+    archived INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
+  CREATE TABLE budgets (
+    category_id INTEGER PRIMARY KEY REFERENCES categories(id) ON DELETE CASCADE,
+    amount_cents INTEGER NOT NULL
+  );
+
+  CREATE TABLE goals (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    target_cents INTEGER NOT NULL,
+    target_date TEXT,
+    archived INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE TABLE goal_moves (
+    id INTEGER PRIMARY KEY,
+    goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    amount_cents INTEGER NOT NULL,
+    note TEXT
+  );
+
+  CREATE TABLE reminders (
+    id INTEGER PRIMARY KEY,
+    title TEXT NOT NULL,
+    amount_cents INTEGER,
+    due_date TEXT NOT NULL,
+    recurrence TEXT NOT NULL DEFAULT 'nessuna',
+    category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
+    account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
+    notice_days INTEGER NOT NULL DEFAULT 3,
+    notes TEXT,
+    done INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  `,
 ];
 
 /** SQL per caricare le categorie di partenza (solo al primo avvio). */

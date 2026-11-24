@@ -72,3 +72,13 @@ export function formatMonth(key: string): string {
   const [y, m] = key.split('-');
   return `${MESI[Number(m) - 1]} ${y.slice(2)}`;
 }
+
+/** Aggiunge mesi mantenendo il giorno (o l'ultimo giorno del mese se non esiste: 31/01 + 1 = 28/02). */
+export function addMonths(iso: string, months: number, day?: number): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  const total = y * 12 + (m - 1) + months;
+  const ny = Math.floor(total / 12);
+  const nm = (total % 12) + 1;
+  const last = new Date(Date.UTC(ny, nm, 0)).getUTCDate();
+  return `${ny}-${pad(nm)}-${pad(Math.min(day ?? d, last))}`;
+}

@@ -3,9 +3,12 @@ import { buildDashboard, type MonthFlow, type CategorySpend } from '../domain/re
 import { formatMonth } from '../domain/dates';
 import { formatCents } from '../domain/money';
 import type { Tab } from './App';
+import { alerts, netWorth } from '../domain/planRepo';
 
 export function Dashboard({ go }: { go: (t: Tab, opts?: { uncategorized?: boolean }) => void }) {
   const d = useQuery((db) => buildDashboard(db));
+  const nw = useQuery((db) => netWorth(db));
+  const al = useQuery((db) => alerts(db));
   const cur = d.months.at(-1)!;
   const backupOld = d.lastBackupDays == null || d.lastBackupDays >= 7;
 
@@ -28,6 +31,31 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: { uncategorized?: boolea
           {d.lastBackupDays == null ? 'Non hai ancora fatto un backup.' : `Ultimo backup ${d.lastBackupDays} giorni fa.`} Salvalo ora →
         </button>
       )}
+      {al.length > 0 && (
+        <div className="card alerts">
+          <h2>Avvisi</h2>
+          <ul className="list">
+            {al.map((a, i) => (
+              <li key={i}>
+                <button className={`row alert ${a.level}`} onClick={() => go(a.target)}>
+                  <span className={`lamp small ${a.level === 'info' ? 'verde' : a.level}`} aria-hidden="true" />
+                  <div><div className="row-title wrap">{a.text}</div></div>›
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <div className="networth card">
+        <span className="kpi-label">Patrimonio netto</span>
+        <span className="nw-value"><Money cents={nw.net_cents} /></span>
+        <span className="row-sub">
+          Liquidità {formatCents(nw.liquidity_cents)} + investimenti {formatCents(nw.investments_cents)} − debiti {formatCents(nw.debts_cents)}
+          {nw.goals_cents ? ` · nei salvadanai ${formatCents(nw.goals_cents)}` : ''}
+        </span>
+      </div>
+
       <div className="kpis">
         <div className="kpi">
           <span className="kpi-label">Liquidità</span>

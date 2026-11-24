@@ -9,15 +9,17 @@ import { Transactions, TxEditor } from './Transactions';
 import { ImportPage } from './Import';
 import { Accounts } from './Accounts';
 import { More } from './More';
+import { PlanPage } from './Plan';
 import { AUTO_LOCK_MS, downloadBytes, hasVault, resumeSession, type SaveState, type Session } from './session';
 
-export type Tab = 'cruscotto' | 'movimenti' | 'importa' | 'conti' | 'altro';
+export type Tab = 'cruscotto' | 'movimenti' | 'importa' | 'conti' | 'piano' | 'altro';
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'cruscotto', label: 'Cruscotto', icon: '◧' },
   { id: 'movimenti', label: 'Movimenti', icon: '☰' },
   { id: 'importa', label: 'Importa', icon: '⇪' },
   { id: 'conti', label: 'Conti', icon: '▤' },
+  { id: 'piano', label: 'Piano', icon: '◷' },
   { id: 'altro', label: 'Altro', icon: '⋯' },
 ];
 
@@ -133,6 +135,7 @@ export function App() {
         {tab === 'movimenti' && <Transactions key={txKey} initialUncategorized={uncat} />}
         {tab === 'importa' && <ImportPage go={go} />}
         {tab === 'conti' && <Accounts />}
+        {tab === 'piano' && <PlanPage />}
         {tab === 'altro' && <More />}
       </main>
       {(tab === 'cruscotto' || tab === 'movimenti') && (

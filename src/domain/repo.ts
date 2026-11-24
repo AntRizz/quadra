@@ -299,6 +299,20 @@ export function loadHistory(db: Db): HistoryEntry[] {
   return [...map.values()];
 }
 
+/** Movimento verso/da se stessi (es. Revolut "To Mario Rossi", "Pagamento da ROSSI MARIO"): è un giroconto. */
+export function isSelfTransfer(description: string, owner: string): boolean {
+  const norm = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const parts = norm(owner).split(' ').filter((w) => w.length >= 2);
+  if (parts.length < 2) return false;
+  const words = new Set(norm(description).split(' '));
+  return parts.every((p) => words.has(p));
+}
+
+function selfTransferCheck(db: Db): (d: string) => boolean {
+  const owner = db.getMeta('owner_name') ?? '';
+  return owner ? (d) => isSelfTransfer(d, owner) : () => false;
+}
+
 /** Collega il dizionario di partenza alle categorie del database, scegliendo quella col segno giusto. */
 export function dictionaryResolver(db: Db): DictionaryResolver {
   const byLabel = new Map(categoryOptions(listCategories(db)).map((o) => [o.label, o]));
@@ -344,11 +358,12 @@ export function categorizeUncategorized(db: Db): number {
   const rules = db.all<Rule>('SELECT * FROM rules');
   const history = loadHistory(db);
   const dict = dictionaryResolver(db);
+  const self = selfTransferCheck(db);
   const txs = db.all<Transaction>('SELECT * FROM transactions WHERE category_id IS NULL AND is_transfer = 0');
   let n = 0;
   db.transaction(() => {
     for (const t of txs) {
-      const c = categorize(rules, history, t, dict);
+      const c = self(t.description) ? { category_id: null, source: null, mark_transfer: true } : categorize(rules, history, t, dict);
       if (c.mark_transfer) {
         db.run('UPDATE transactions SET is_transfer = 1 WHERE id = ?', [t.id], false);
         n++;
@@ -394,6 +409,7 @@ export function importRows(
   const rules = db.all<Rule>('SELECT * FROM rules');
   const history = loadHistory(db);
   const dict = dictionaryResolver(db);
+  const self = selfTransferCheck(db);
   return db.transaction(() => {
     const batchId = db.run(
       'INSERT INTO import_batches (account_id, file_name, rows_total, rows_new, rows_duplicate) VALUES (?, ?, ?, 0, 0)',
@@ -403,7 +419,9 @@ export function importRows(
     const newIds: number[] = [];
     let categorized = 0;
     for (const r of rows) {
-      const c = categorize(rules, history, { description: r.description, amount_cents: r.amount_cents, account_id: accountId }, dict);
+      const c = self(r.description)
+        ? { category_id: null, source: null, mark_transfer: true }
+        : categorize(rules, history, { description: r.description, amount_cents: r.amount_cents, account_id: accountId }, dict);
       const id = db.run(
         `INSERT OR IGNORE INTO transactions
            (account_id, date, amount_cents, description, category_id, category_source, is_transfer, import_hash, import_batch_id)

@@ -1,0 +1,257 @@
+import { useState } from 'react';
+import { AccountSelect, Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
+import * as plan from '../domain/planRepo';
+import { LOAN_KINDS, amortization, type AmortMethod, type LoanKind } from '../domain/plans';
+import { addMonths, formatDate, todayIso } from '../domain/dates';
+import { formatCents } from '../domain/money';
+
+// ---------- Mutui e prestiti ----------
+
+export function LoansSection() {
+  const loans = useQuery((d) => plan.loansWithStatus(d));
+  const [editing, setEditing] = useState<plan.LoanWithStatus | 'new' | null>(null);
+  const [detail, setDetail] = useState<plan.LoanWithStatus | null>(null);
+  const total = loans.reduce((s, l) => s + l.status.residual_cents, 0);
+  return (
+    <>
+      <div className="page-head">
+        <h2>Mutui e prestiti</h2>
+        <button className="btn small" onClick={() => setEditing('new')}>+ Aggiungi</button>
+      </div>
+      {!loans.length ? (
+        <Empty>Inserisci mutuo, prestiti o finanziamenti: calcolo il piano di ammortamento, il debito residuo e le prossime rate.</Empty>
+      ) : (
+        <ul className="list card">
+          {loans.map((l) => (
+            <li key={l.id}>
+              <button className="row" onClick={() => setDetail(l)}>
+                <div>
+                  <div className="row-title">{l.name}</div>
+                  <div className="meter"><div className="meter-fill good" style={{ width: `${Math.round(l.status.progress * 100)}%` }} /></div>
+                  <div className="row-sub">
+                    {l.status.paid}/{l.months} rate · {l.status.next ? `prossima ${formatDate(l.status.next.date)} ${formatCents(l.status.next.payment_cents)}` : 'estinto'}
+                  </div>
+                </div>
+                <Money cents={-l.status.residual_cents} />
+              </button>
+            </li>
+          ))}
+          {loans.length > 1 && (
+            <li className="row total-row"><div className="row-title">Debito residuo totale</div><Money cents={-total} /></li>
+          )}
+        </ul>
+      )}
+      {detail && <LoanDetail loan={detail} onClose={() => setDetail(null)} onEdit={() => { setEditing(detail); setDetail(null); }} />}
+      {editing && <LoanEditor loan={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
+    </>
+  );
+}
+
+function LoanDetail({ loan, onClose, onEdit }: { loan: plan.LoanWithStatus; onClose: () => void; onEdit: () => void }) {
+  const s = loan.status;
+  const [all, setAll] = useState(false);
+  const rows = all ? s.schedule : s.schedule.slice(Math.max(0, s.paid - 2), s.paid + 12);
+  return (
+    <Sheet title={loan.name} onClose={onClose}>
+      <div className="kpis">
+        <div className="kpi"><span className="kpi-label">Debito residuo</span><span className="kpi-value"><Money cents={s.residual_cents} /></span></div>
+        <div className="kpi"><span className="kpi-label">Rata</span><span className="kpi-value"><Money cents={(s.next ?? s.schedule[s.schedule.length - 1]).payment_cents} /></span></div>
+        <div className="kpi"><span className="kpi-label">Interessi ancora da pagare</span><span className="kpi-value"><Money cents={s.remaining_interest_cents} /></span></div>
+        <div className="kpi"><span className="kpi-label">Fine</span><span className="kpi-value small-v">{formatDate(s.last_date)}</span></div>
+      </div>
+      <p className="muted small">
+        Capitale {formatCents(loan.principal_cents)} · TAN {loan.annual_rate.toLocaleString('it-IT')}% · {loan.months} rate mensili · ammortamento {loan.method}
+        {loan.lender ? ` · ${loan.lender}` : ''}. Interessi totali {formatCents(s.total_interest_cents)}.
+      </p>
+      <div className="table-wrap">
+        <table className="amort">
+          <thead>
+            <tr><th>N.</th><th>Data</th><th>Rata</th><th>Capitale</th><th>Interessi</th><th>Residuo</th></tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.n} className={r.n <= s.paid ? 'paid' : r.n === s.paid + 1 ? 'next' : ''}>
+                <td>{r.n}</td>
+                <td>{formatDate(r.date)}</td>
+                <td>{formatCents(r.payment_cents)}</td>
+                <td>{formatCents(r.principal_cents)}</td>
+                <td>{formatCents(r.interest_cents)}</td>
+                <td>{formatCents(r.residual_cents)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {!all && s.schedule.length > rows.length && <button className="btn small" onClick={() => setAll(true)}>Mostra tutte le {s.schedule.length} rate</button>}
+      <div className="actions">
+        <button className="btn primary" onClick={onEdit}>Modifica</button>
+      </div>
+    </Sheet>
+  );
+}
+
+function LoanEditor({ loan, onClose }: { loan: plan.LoanWithStatus | null; onClose: () => void }) {
+  const { db } = useApp();
+  const [name, setName] = useState(loan?.name ?? '');
+  const [kind, setKind] = useState<LoanKind>(loan?.kind ?? 'mutuo');
+  const [lender, setLender] = useState(loan?.lender ?? '');
+  const [principal, setPrincipal] = useState(loan ? centsToInput(loan.principal_cents) : '');
+  const [rate, setRate] = useState(loan ? String(loan.annual_rate).replace('.', ',') : '');
+  const [years, setYears] = useState(loan ? String(loan.months % 12 ? loan.months : loan.months / 12) : '');
+  const [unit, setUnit] = useState<'anni' | 'mesi'>(loan && loan.months % 12 ? 'mesi' : 'anni');
+  const [first, setFirst] = useState(loan?.first_date ?? addMonths(todayIso(), 1));
+  const [method, setMethod] = useState<AmortMethod>(loan?.method ?? 'francese');
+  const [account, setAccount] = useState<number | null>(loan?.account_id ?? null);
+  const [notes, setNotes] = useState(loan?.notes ?? '');
+  const [error, setError] = useState<string | null>(null);
+
+  const p = inputToCents(principal);
+  const r = Number(rate.replace(',', '.'));
+  const dur = Number(years.replace(',', '.'));
+  const months = unit === 'anni' ? Math.round(dur * 12) : Math.round(dur);
+  const preview = p && p > 0 && months > 0 && Number.isFinite(r) && r >= 0 && /^\d{4}-\d{2}-\d{2}$/.test(first)
+    ? amortization({ principal_cents: p, annual_rate: r, first_date: first, months, method })
+    : null;
+
+  function save() {
+    if (!name.trim()) return setError('Dai un nome (es. Mutuo casa).');
+    if (!preview || !p) return setError('Controlla capitale, tasso, durata e data della prima rata.');
+    plan.saveLoan(db, { name, kind, lender, principal_cents: p, annual_rate: r, first_date: first, months, method, account_id: account, notes }, loan?.id);
+    onClose();
+  }
+
+  return (
+    <Sheet title={loan ? 'Modifica finanziamento' : 'Nuovo mutuo o prestito'} onClose={onClose}>
+      <Field label="Nome"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="es. Mutuo casa, Prestito auto" /></Field>
+      <Field label="Tipo"><Picker value={kind} onChange={setKind} title="Tipo" options={LOAN_KINDS.map((k) => ({ value: k.value, label: k.label }))} /></Field>
+      <Field label="Banca o finanziaria"><input value={lender} onChange={(e) => setLender(e.target.value)} /></Field>
+      <div className="grid2">
+        <Field label="Capitale (€)" hint="Importo finanziato, dal contratto."><input inputMode="decimal" value={principal} onChange={(e) => setPrincipal(e.target.value)} placeholder="150000,00" /></Field>
+        <Field label="TAN (%)" hint="Tasso annuo nominale, non il TAEG."><input inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="3,25" /></Field>
+      </div>
+      <div className="grid2">
+        <Field label={`Durata (${unit})`}><input inputMode="decimal" value={years} onChange={(e) => setYears(e.target.value)} placeholder={unit === 'anni' ? '25' : '60'} /></Field>
+        <Field label="Unità" group><Segmented label="Unità" value={unit} onChange={setUnit} options={[{ value: 'anni', label: 'anni' }, { value: 'mesi', label: 'mesi' }]} /></Field>
+      </div>
+      <Field label="Data della prima rata"><input type="date" value={first} onChange={(e) => setFirst(e.target.value)} /></Field>
+      <Field label="Ammortamento" group hint="Quasi tutti i mutui e prestiti in Italia sono alla francese (rata costante).">
+        <Segmented label="Ammortamento" value={method} onChange={setMethod} options={[{ value: 'francese', label: 'Francese (rata fissa)' }, { value: 'italiano', label: 'Italiano' }]} />
+      </Field>
+      <Field label="Conto di addebito"><AccountSelect value={account} onChange={setAccount} placeholder="Nessuno" /></Field>
+      <Field label="Note"><input value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+      {preview && (
+        <p className="card soft small">
+          Rata {method === 'francese' ? '' : 'iniziale '}<strong>{formatCents(preview[0].payment_cents)}</strong> · interessi totali {formatCents(preview.reduce((s, x) => s + x.interest_cents, 0))} · ultima rata {formatDate(preview[preview.length - 1].date)}.
+          Se la rata del contratto è diversa di pochi euro, controlla il TAN o la data della prima rata.
+        </p>
+      )}
+      {error && <p className="error">{error}</p>}
+      <div className="actions">
+        {loan && <button className="btn danger" onClick={() => { if (window.confirm('Eliminare questo finanziamento?')) { plan.deleteLoan(db, loan.id); onClose(); } }}>Elimina</button>}
+        <button className="btn primary" onClick={save}>Salva</button>
+      </div>
+    </Sheet>
+  );
+}
+
+// ---------- Salvadanai ----------
+
+export function GoalsSection() {
+  const goals = useQuery((d) => plan.listGoals(d));
+  const [editing, setEditing] = useState<plan.Goal | 'new' | null>(null);
+  const [moving, setMoving] = useState<plan.Goal | null>(null);
+  return (
+    <>
+      <div className="page-head">
+        <h2>Salvadanai</h2>
+        <button className="btn small" onClick={() => setEditing('new')}>+ Aggiungi</button>
+      </div>
+      {!goals.length ? (
+        <Empty>Un salvadanaio è un obiettivo di risparmio (vacanze, auto, fondo emergenze): segna quanto metti da parte e ti dico quanto serve al mese.</Empty>
+      ) : (
+        <ul className="list card">
+          {goals.map((g) => {
+            const p = g.target_cents ? Math.min(1, g.saved_cents / g.target_cents) : 0;
+            const need = plan.monthlyNeeded(g);
+            return (
+              <li key={g.id} className="row goal-row">
+                <button className="agenda-main" onClick={() => setEditing(g)}>
+                  <div className="row-title">🐷 {g.name}</div>
+                  <div className="meter"><div className="meter-fill good" style={{ width: `${Math.round(p * 100)}%` }} /></div>
+                  <div className="row-sub">
+                    {formatCents(g.saved_cents)} di {formatCents(g.target_cents)} ({Math.round(p * 100)}%)
+                    {g.target_date ? ` · entro ${formatDate(g.target_date)}` : ''}
+                    {need ? ` · servono ${formatCents(need)}/mese` : need === 0 ? ' · obiettivo raggiunto 🎉' : ''}
+                  </div>
+                </button>
+                <button className="btn small" onClick={() => setMoving(g)}>± Versa</button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {editing && <GoalEditor goal={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
+      {moving && <GoalMove goal={moving} onClose={() => setMoving(null)} />}
+    </>
+  );
+}
+
+function GoalEditor({ goal, onClose }: { goal: plan.Goal | null; onClose: () => void }) {
+  const { db } = useApp();
+  const [name, setName] = useState(goal?.name ?? '');
+  const [target, setTarget] = useState(goal ? centsToInput(goal.target_cents) : '');
+  const [date, setDate] = useState(goal?.target_date ?? '');
+  const [error, setError] = useState<string | null>(null);
+  function save() {
+    const c = inputToCents(target);
+    if (!name.trim()) return setError('Dai un nome al salvadanaio.');
+    if (c == null || c <= 0) return setError('Obiettivo non valido.');
+    plan.saveGoal(db, { name, target_cents: c, target_date: date || null }, goal?.id);
+    onClose();
+  }
+  return (
+    <Sheet title={goal ? 'Modifica salvadanaio' : 'Nuovo salvadanaio'} onClose={onClose}>
+      <Field label="Nome"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="es. Fondo emergenze, Vacanze, Auto" /></Field>
+      <div className="grid2">
+        <Field label="Obiettivo (€)"><input inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="3000,00" /></Field>
+        <Field label="Entro (facoltativo)"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+      </div>
+      <p className="muted small">Consiglio diffuso: un fondo emergenze pari a 3–6 mesi di spese.</p>
+      {error && <p className="error">{error}</p>}
+      <div className="actions">
+        {goal && <button className="btn danger" onClick={() => { if (window.confirm('Eliminare questo salvadanaio?')) { plan.deleteGoal(db, goal.id); onClose(); } }}>Elimina</button>}
+        <button className="btn primary" onClick={save}>Salva</button>
+      </div>
+    </Sheet>
+  );
+}
+
+function GoalMove({ goal, onClose }: { goal: plan.Goal; onClose: () => void }) {
+  const { db, toast } = useApp();
+  const [dir, setDir] = useState<'in' | 'out'>('in');
+  const [amount, setAmount] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  function save() {
+    const c = inputToCents(amount.replace(/^-/, ''));
+    if (c == null || c <= 0) return setError('Importo non valido.');
+    plan.addGoalMove(db, goal.id, dir === 'in' ? c : -c);
+    toast(dir === 'in' ? `Versati ${formatCents(c)} in ${goal.name}.` : `Prelevati ${formatCents(c)} da ${goal.name}.`);
+    onClose();
+  }
+  return (
+    <Sheet title={goal.name} onClose={onClose}>
+      <Field label="Operazione" group>
+        <Segmented label="Operazione" value={dir} onChange={setDir} options={[{ value: 'in', label: 'Metto da parte' }, { value: 'out', label: 'Prelevo' }]} />
+      </Field>
+      <Field label="Importo (€)"><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" autoFocus /></Field>
+      <div className="picker-chips">
+        {[20, 50, 100, 200].map((v) => (
+          <button key={v} className="pick-opt" onClick={() => setAmount(`${v},00`)}><span className="pick-main">{v} €</span></button>
+        ))}
+      </div>
+      <p className="muted small">Il salvadanaio è un accantonamento: non sposta soldi tra i conti. Se li sposti davvero (es. su un conto deposito), registralo anche come giroconto.</p>
+      {error && <p className="error">{error}</p>}
+      <div className="actions"><button className="btn primary" onClick={save}>Conferma</button></div>
+    </Sheet>
+  );
+}

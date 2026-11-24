@@ -19,7 +19,7 @@ export function More() {
         <li><button className="row" onClick={() => setView('regole')}><div><div className="row-title">Regole automatiche</div><div className="row-sub">Assegna da solo le categorie ai movimenti importati</div></div>›</button></li>
         <li><button className="row" onClick={() => setView('categorie')}><div><div className="row-title">Categorie</div><div className="row-sub">Aggiungi o rinomina le voci di spesa e di entrata</div></div>›</button></li>
       </ul>
-      <p className="muted small center">Versione 0.1 · fase 1a · i dati restano su questo dispositivo</p>
+      <p className="muted small center">Versione 0.2 · fase 1c · i dati restano su questo dispositivo</p>
     </section>
   );
 }
@@ -42,6 +42,7 @@ function Rules({ back }: { back: () => void }) {
     <section className="page">
       <Back onClick={back} title="Regole" />
       <p className="muted small">Quando importi, ogni movimento viene confrontato con le regole in ordine di priorità. Se nessuna regola corrisponde, l&rsquo;app propone la categoria che hai usato più spesso per lo stesso esercente.</p>
+      <OwnerName />
       <div className="actions left">
         <button className="btn primary" onClick={() => setAdding(true)}>+ Nuova regola</button>
         <button className="btn" onClick={() => toast(`${repo.categorizeUncategorized(db)} movimenti categorizzati.`)}>Applica ai movimenti senza categoria</button>
@@ -265,5 +266,29 @@ function ChangePin({ onClose }: { onClose: () => void }) {
       {error && <p className="error">{error}</p>}
       <div className="actions"><button className="btn primary" onClick={() => void save()}>Salva</button></div>
     </Sheet>
+  );
+}
+
+function OwnerName() {
+  const { db, toast } = useApp();
+  const saved = useQuery((d) => d.getMeta('owner_name') ?? '');
+  const [name, setName] = useState<string | null>(null);
+  const value = name ?? saved;
+  return (
+    <div className="card">
+      <Field label="Il tuo nome e cognome" hint="Serve a riconoscere i giroconti verso te stesso (es. Revolut “To Mario Rossi”, “Pagamento da ROSSI MARIO”). Resta solo su questo telefono.">
+        <input value={value} onChange={(e) => setName(e.target.value)} placeholder="Nome Cognome" autoComplete="name" />
+      </Field>
+      <button
+        className="btn small"
+        onClick={() => {
+          db.setMeta('owner_name', value.trim());
+          setName(null);
+          toast(`Salvato. ${repo.categorizeUncategorized(db)} movimenti sistemati.`);
+        }}
+      >
+        Salva nome
+      </button>
+    </div>
   );
 }
