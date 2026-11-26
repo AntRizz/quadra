@@ -348,7 +348,8 @@ function Taxes({ openProfile }: { openProfile: () => void }) {
             <tr><td><b>Totale tasse e contributi</b></td><td className="num"><b>{formatCents(est.total)}</b></td></tr>
           </tbody>
         </table>
-        <p className="reserve">Da mettere da parte: <b>{formatCents(tax.monthlyReserve(est))}</b> al mese</p>
+        {/* non "da mettere da parte": la cifra mensile vera, legata alle date degli F24, è nel salvadanaio sopra */}
+        <p className="reserve">In media fanno <b>{formatCents(tax.monthlyReserve(est))}</b> al mese sull&rsquo;anno</p>
       </div>
       {est.notes.length > 0 && (
         <ul className="small muted notes">{est.notes.map((n) => <li key={n}>{n}</li>)}</ul>
