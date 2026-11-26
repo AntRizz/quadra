@@ -416,3 +416,12 @@ table.amort tr.next { background: var(--accent-soft); font-weight: 600; }
 .bar-fill-out { background: var(--bar-out); }
 .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; vertical-align: 0; }
 @media (min-width: 560px) { .donut-wrap { grid-template-columns: 220px minmax(0, 1fr); align-items: center; } }
+.summary { padding: 12px 14px; }
+.summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.sum-item { min-width: 0; }
+.sum-item .kpi-label { font-size: 0.75rem; }
+.sum-value { display: block; font: 600 1.2rem var(--serif); white-space: nowrap; }
+.sum-value.neg { color: var(--neg); }
+.summary-foot { margin: 10px 0 0; padding-top: 8px; border-top: 1px solid var(--line); font-size: 0.8rem; color: var(--muted); }
+.section-tabs { padding: 2px 0 10px; }
+.section-tabs .segmented button { flex: 1; }

@@ -6,6 +6,8 @@ import { formatCents } from '../domain/money';
 import { Bars, Donut, LineChart, ShareList, bucketLabel, compactEuro, shortDate, topWithOther, type DonutItem } from './charts';
 
 const PKEY = 'quadra-stats-period';
+const SKEY = 'quadra-stats-section';
+type Section = 'andamento' | 'torte' | 'classifiche';
 function loadPreset(): st.Preset {
   try {
     const v = localStorage.getItem(PKEY) as st.Preset | null;
@@ -25,6 +27,14 @@ export function StatsPage() {
   const prev = st.previousRange(range);
   const tot = useQuery((db) => st.totals(db, range), [range.from, range.to]);
   const totPrev = useQuery((db) => st.totals(db, prev), [prev.from, prev.to]);
+
+  const [section, setSection] = useState<Section>(() => {
+    try { return (localStorage.getItem(SKEY) as Section) || 'andamento'; } catch { return 'andamento'; }
+  });
+  function chooseSection(v: Section) {
+    setSection(v);
+    try { localStorage.setItem(SKEY, v); } catch { /* comodità */ }
+  }
 
   function choose(p: st.Preset) {
     setPreset(p);
@@ -47,41 +57,43 @@ export function StatsPage() {
         </div>
       )}
       <p className="muted small period-note">
-        {formatDate(range.from)} – {formatDate(range.to)} · {tot.days} giorni · confronto con i {tot.days} giorni prima
+        {formatDate(range.from)} – {formatDate(range.to)} · confronto con i {tot.days} giorni prima
       </p>
 
-      <div className="kpis stats-kpis">
-        <Kpi label="Entrate" value={tot.income_cents} before={totPrev.income_cents} good="up" sub={tot.ext_in_cents ? `+ ${formatCents(tot.ext_in_cents)} ricariche dai tuoi conti` : undefined} />
-        <Kpi label="Uscite" value={tot.expense_cents} before={totPrev.expense_cents} good="down" sub={tot.ext_out_cents ? `+ ${formatCents(tot.ext_out_cents)} verso i tuoi conti` : undefined} />
-        <Kpi label="Risparmio" value={tot.net_cents} before={totPrev.net_cents} good="up" signed />
-        <div className="kpi">
-          <span className="kpi-label">Tasso di risparmio</span>
-          <span className="kpi-value">{tot.savings_rate == null ? '—' : `${Math.round(tot.savings_rate * 100)}%`}</span>
-          <span className="kpi-sub">{tot.savings_rate == null ? 'servono entrate nel periodo' : 'quota delle entrate che resta'}</span>
+      <div className="card summary">
+        <div className="summary-grid">
+          <Kpi label="Entrate" value={tot.income_cents} before={totPrev.income_cents} good="up" />
+          <Kpi label="Uscite" value={tot.expense_cents} before={totPrev.expense_cents} good="down" />
+          <Kpi label="Risparmio" value={tot.net_cents} before={totPrev.net_cents} good="up" signed extra={tot.savings_rate == null ? undefined : `${Math.round(tot.savings_rate * 100)}% delle entrate`} />
         </div>
-        <Kpi label="Spesa media al mese" value={tot.avg_month_expense_cents} before={totPrev.avg_month_expense_cents} good="down" />
-        <Kpi label="Spesa media al giorno" value={tot.avg_day_expense_cents} before={totPrev.avg_day_expense_cents} good="down" />
+        <p className="summary-foot">
+          Spesa media {formatCents(tot.avg_month_expense_cents)}/mese · {formatCents(tot.avg_day_expense_cents)}/giorno
+          {tot.ext_in_cents || tot.ext_out_cents ? ` · ricariche dai tuoi conti +${formatCents(tot.ext_in_cents)}${tot.ext_out_cents ? ` / −${formatCents(tot.ext_out_cents)}` : ''}` : ''}
+        </p>
       </div>
 
-      <Trend range={range} />
-      <Breakdown range={range} total={tot} />
-      <Rankings range={range} />
+      <div className="section-tabs">
+        <Segmented label="Sezione" value={section} onChange={chooseSection} options={[{ value: 'andamento', label: 'Andamento' }, { value: 'torte', label: 'Torte' }, { value: 'classifiche', label: 'Classifiche' }]} />
+      </div>
+      {section === 'andamento' && <Trend range={range} />}
+      {section === 'torte' && <Breakdown range={range} total={tot} />}
+      {section === 'classifiche' && <Rankings range={range} />}
     </>
   );
 }
 
-function Kpi({ label, value, before, good, sub, signed }: { label: string; value: number; before: number; good: 'up' | 'down'; sub?: string; signed?: boolean }) {
+function Kpi({ label, value, before, good, extra, signed }: { label: string; value: number; before: number; good: 'up' | 'down'; extra?: string; signed?: boolean }) {
   const d = st.delta(value, before);
   const flat = d != null && Math.abs(d) < 0.005;
   const better = d == null || flat ? null : (d > 0) === (good === 'up');
   return (
-    <div className="kpi">
+    <div className="sum-item">
       <span className="kpi-label">{label}</span>
-      <span className={`kpi-value ${signed && value < 0 ? 'neg' : ''}`}>{formatCents(value)}</span>
+      <span className={`sum-value ${signed && value < 0 ? 'neg' : ''}`}>{Math.round(value / 100).toLocaleString('it-IT')} €</span>
       <span className={`kpi-delta ${better == null ? '' : better ? 'better' : 'worse'}`}>
-        {d == null ? 'nessun confronto' : flat ? '= come prima' : `${d >= 0 ? '▲' : '▼'} ${pct(d)} vs prima`}
+        {d == null ? '—' : flat ? '= prima' : `${d >= 0 ? '▲' : '▼'} ${pct(d)}`}
       </span>
-      {sub && <span className="kpi-sub">{sub}</span>}
+      {extra && <span className="kpi-sub">{extra}</span>}
     </div>
   );
 }
@@ -106,7 +118,6 @@ function Trend({ range }: { range: st.Range }) {
 
   return (
     <div className="card">
-      <h2>Andamento</h2>
       <Segmented label="Grafico" value={view} onChange={setView} options={[{ value: 'saldo', label: 'Saldo' }, { value: 'flussi', label: 'Flussi' }, { value: 'categoria', label: 'Per categoria' }]} />
       {view === 'saldo' && (
         <>
@@ -205,7 +216,6 @@ function Breakdown({ range, total }: { range: st.Range; total: st.Totals }) {
 
   return (
     <div className="card">
-      <h2>Ripartizione</h2>
       <Segmented label="Ripartizione" value={split} onChange={(v) => { setSplit(v); setParent(null); setActive(null); }} options={[{ value: 'uscite', label: 'Spese' }, { value: 'entrate', label: 'Entrate' }, { value: 'conti', label: 'Conti' }]} />
       <div className="donut-head">
         {parent && <button className="btn small" onClick={() => { setParent(null); setActive(null); }}>‹ Tutte</button>}
@@ -228,16 +238,18 @@ function Breakdown({ range, total }: { range: st.Range; total: st.Totals }) {
 
 const GIORNI = ['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom'];
 
+type Rank = 'esercenti' | 'giorni' | 'grandi';
+
 function Rankings({ range }: { range: st.Range }) {
+  const [view, setView] = useState<Rank>('esercenti');
   const merchants = useQuery((db) => st.topMerchants(db, range, 10), [range.from, range.to]);
   const week = useQuery((db) => st.weekdaySpend(db, range), [range.from, range.to]);
-  const big = useQuery((db) => st.largestExpenses(db, range, 5), [range.from, range.to]);
-  if (!merchants.length) return null;
-  const maxM = merchants[0].cents;
+  const big = useQuery((db) => st.largestExpenses(db, range, 8), [range.from, range.to]);
+  const maxM = merchants[0]?.cents ?? 1;
   return (
-    <>
-      <div className="card">
-        <h2>Dove spendi di più</h2>
+    <div className="card">
+      <Segmented label="Classifica" value={view} onChange={setView} options={[{ value: 'esercenti', label: 'Dove spendi' }, { value: 'giorni', label: 'Giorni' }, { value: 'grandi', label: 'Più grandi' }]} />
+      {!merchants.length ? <Empty>Nessuna spesa nel periodo.</Empty> : view === 'esercenti' ? (
         <ul className="share-list">
           {merchants.map((m, i) => (
             <li key={i}>
@@ -249,13 +261,9 @@ function Rankings({ range }: { range: st.Range }) {
             </li>
           ))}
         </ul>
-      </div>
-      <div className="card">
-        <h2>Spesa per giorno della settimana</h2>
+      ) : view === 'giorni' ? (
         <Bars label="Spesa per giorno della settimana" groups={week.map((c, i) => ({ key: GIORNI[i], label: GIORNI[i], values: [{ cents: c, cls: 'bar-out', name: 'spesa' }] }))} />
-      </div>
-      <div className="card">
-        <h2>Le spese più grandi</h2>
+      ) : (
         <ul className="list">
           {big.map((b) => (
             <li key={b.id} className="row">
@@ -264,7 +272,7 @@ function Rankings({ range }: { range: st.Range }) {
             </li>
           ))}
         </ul>
-      </div>
-    </>
+      )}
+    </div>
   );
 }
