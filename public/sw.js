@@ -29,6 +29,6 @@ self.addEventListener('fetch', (event) => {
         return res;
       })
       // senza rete: il file dalla cache; la pagina di riserva solo per le navigazioni (mai al posto di JS o CSS)
-      .catch(() => caches.match(req).then((hit) => hit || (req.mode === 'navigate' ? caches.match('./index.html') : Response.error()))),
+      .catch(() => caches.match(req, { ignoreVary: true }).then((hit) => hit || (req.mode === 'navigate' ? caches.match('./index.html', { ignoreVary: true }) : Response.error()))),
   );
 });
