@@ -572,3 +572,15 @@ body.has-report { overflow: hidden; }
 .cross-tag { display: inline-block; font-size: 0.72rem; padding: 1px 6px; border-radius: 999px; background: var(--surface-2); color: var(--muted); margin-left: 4px; }
 .share-opts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0 12px; }
 .acc-group { display: flex; justify-content: space-between; align-items: baseline; }
+/* Finanza dell'impresa */
+.ind-list .row { align-items: flex-start; gap: 10px; }
+.ind-value { white-space: nowrap; font-family: var(--serif); }
+.cf-bars { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; align-items: end; height: 120px; margin: 10px 0 4px; }
+.cf-bar { border: 0; background: none; padding: 0; display: flex; flex-direction: column; align-items: center; height: 100%; cursor: pointer; }
+.cf-track { flex: 1; width: 100%; display: flex; align-items: flex-end; }
+.cf-fill { width: 100%; border-radius: 4px 4px 0 0; background: var(--bar-in); min-height: 2px; }
+.cf-fill.neg { background: var(--neg); }
+.cf-label { font-size: 0.65rem; color: var(--muted); margin-top: 2px; }
+.reserve.warn { background: #f6e3c6; }
+.reserve.neg { background: #f4d6d0; color: var(--neg); }
+.num-col { text-align: right; white-space: nowrap; }

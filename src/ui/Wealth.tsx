@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AccountSelect, Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
 import * as plan from '../domain/planRepo';
-import { LOAN_KINDS, amortization, type AmortMethod, type LoanKind } from '../domain/plans';
+import { LOAN_FREQS, LOAN_KINDS, amortization, type AmortMethod, type LoanKind } from '../domain/plans';
 import { addMonths, formatDate, todayIso } from '../domain/dates';
 import { formatCents } from '../domain/money';
 
@@ -92,7 +92,7 @@ function LoanDetail({ loan, onClose, onEdit }: { loan: plan.LoanWithStatus; onCl
   );
 }
 
-function LoanEditor({ loan, onClose }: { loan: plan.LoanWithStatus | null; onClose: () => void }) {
+export function LoanEditor({ loan, onClose, defaultScope }: { loan: plan.LoanWithStatus | null; onClose: () => void; defaultScope?: 'casa' | 'impresa' }) {
   const { db } = useApp();
   const [name, setName] = useState(loan?.name ?? '');
   const [kind, setKind] = useState<LoanKind>(loan?.kind ?? 'mutuo');
@@ -105,6 +105,9 @@ function LoanEditor({ loan, onClose }: { loan: plan.LoanWithStatus | null; onClo
   const [method, setMethod] = useState<AmortMethod>(loan?.method ?? 'francese');
   const [account, setAccount] = useState<number | null>(loan?.account_id ?? null);
   const [notes, setNotes] = useState(loan?.notes ?? '');
+  const [freq, setFreq] = useState<number>(loan?.freq ?? 1);
+  const [scope, setScope] = useState<'casa' | 'impresa'>(loan?.scope ?? defaultScope ?? 'casa');
+  const hasBiz = useQuery((d) => d.getMeta('business_profile') != null);
   const [error, setError] = useState<string | null>(null);
 
   const p = inputToCents(principal);
@@ -112,13 +115,13 @@ function LoanEditor({ loan, onClose }: { loan: plan.LoanWithStatus | null; onClo
   const dur = Number(years.replace(',', '.'));
   const months = unit === 'anni' ? Math.round(dur * 12) : Math.round(dur);
   const preview = p && p > 0 && months > 0 && Number.isFinite(r) && r >= 0 && /^\d{4}-\d{2}-\d{2}$/.test(first)
-    ? amortization({ principal_cents: p, annual_rate: r, first_date: first, months, method })
+    ? amortization({ principal_cents: p, annual_rate: r, first_date: first, months, method, freq })
     : null;
 
   function save() {
     if (!name.trim()) return setError('Dai un nome (es. Mutuo casa).');
     if (!preview || !p) return setError('Controlla capitale, tasso, durata e data della prima rata.');
-    plan.saveLoan(db, { name, kind, lender, principal_cents: p, annual_rate: r, first_date: first, months, method, account_id: account, notes }, loan?.id);
+    plan.saveLoan(db, { name, kind, lender, principal_cents: p, annual_rate: r, first_date: first, months, method, account_id: account, notes, freq, scope: hasBiz ? scope : null }, loan?.id);
     onClose();
   }
 
@@ -136,6 +139,14 @@ function LoanEditor({ loan, onClose }: { loan: plan.LoanWithStatus | null; onClo
         <Field label="Unità" group><Segmented label="Unità" value={unit} onChange={setUnit} options={[{ value: 'anni', label: 'anni' }, { value: 'mesi', label: 'mesi' }]} /></Field>
       </div>
       <Field label="Data della prima rata"><input type="date" value={first} onChange={(e) => setFirst(e.target.value)} /></Field>
+      <Field label="Rate" group hint="Molti prestiti agrari hanno rate semestrali o annuali.">
+        <Segmented label="Frequenza delle rate" value={freq} onChange={setFreq} options={LOAN_FREQS.map((f) => ({ value: f.value, label: f.label }))} />
+      </Field>
+      {hasBiz && (
+        <Field label="Di chi è" group>
+          <Segmented label="Di chi è il finanziamento" value={scope} onChange={setScope} options={[{ value: 'casa', label: '🏠 Casa' }, { value: 'impresa', label: '🚜 Impresa' }]} />
+        </Field>
+      )}
       <Field label="Ammortamento" group hint="Quasi tutti i mutui e prestiti in Italia sono alla francese (rata costante).">
         <Segmented label="Ammortamento" value={method} onChange={setMethod} options={[{ value: 'francese', label: 'Francese (rata fissa)' }, { value: 'italiano', label: 'Italiano' }]} />
       </Field>

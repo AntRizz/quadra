@@ -253,6 +253,37 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX idx_invoice_vat ON invoice_vat(invoice_id);
   `,
+  // v10: finanza dell'impresa: rate non mensili e ambito dei finanziamenti, fidi, beni strumentali
+  `
+  ALTER TABLE loans ADD COLUMN freq INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE loans ADD COLUMN scope TEXT;
+  CREATE TABLE credit_lines (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'scoperto',
+    bank TEXT,
+    account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
+    limit_cents INTEGER NOT NULL,
+    used_cents INTEGER,
+    rate REAL NOT NULL DEFAULT 0,
+    fee_rate REAL NOT NULL DEFAULT 0,
+    expiry TEXT,
+    notes TEXT,
+    archived INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE assets (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    category TEXT NOT NULL,
+    purchase_date TEXT NOT NULL,
+    cost_cents INTEGER NOT NULL,
+    rate REAL NOT NULL,
+    loan_id INTEGER REFERENCES loans(id) ON DELETE SET NULL,
+    sold_date TEXT,
+    sale_cents INTEGER,
+    notes TEXT
+  );
+  `,
 ];
 
 /** SQL per caricare le categorie di partenza (solo al primo avvio). */

@@ -32,16 +32,16 @@ export function listLoans(db: Db, includeArchived = false): Loan[] {
 }
 
 export function saveLoan(db: Db, l: LoanInput, id?: number): number {
-  const p = [l.name.trim(), l.kind, l.lender || null, l.principal_cents, l.annual_rate, l.first_date, l.months, l.method, l.account_id, l.notes || null, l.archived ?? 0];
+  const p = [l.name.trim(), l.kind, l.lender || null, l.principal_cents, l.annual_rate, l.first_date, l.months, l.method, l.account_id, l.notes || null, l.archived ?? 0, l.freq ?? 1, l.scope ?? null];
   if (id) {
     db.run(
-      `UPDATE loans SET name=?, kind=?, lender=?, principal_cents=?, annual_rate=?, first_date=?, months=?, method=?, account_id=?, notes=?, archived=? WHERE id=?`,
+      `UPDATE loans SET name=?, kind=?, lender=?, principal_cents=?, annual_rate=?, first_date=?, months=?, method=?, account_id=?, notes=?, archived=?, freq=?, scope=? WHERE id=?`,
       [...p, id],
     );
     return id;
   }
   return db.run(
-    `INSERT INTO loans (name, kind, lender, principal_cents, annual_rate, first_date, months, method, account_id, notes, archived) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+    `INSERT INTO loans (name, kind, lender, principal_cents, annual_rate, first_date, months, method, account_id, notes, archived, freq, scope) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     p,
   );
 }

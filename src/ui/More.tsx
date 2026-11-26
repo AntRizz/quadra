@@ -26,7 +26,7 @@ export function More() {
         <li><button className="row" onClick={() => setView('impresa')}><div><div className="row-title">{profile ? profile.name : 'La tua impresa'}</div><div className="row-sub">{profile ? 'Profilo fiscale e contributivo dell\u2019impresa' : 'Hai una partita IVA, agricola o no? Tieni separati i soldi dell\u2019impresa'}</div></div>›</button></li>
         <li><button className="row" onClick={() => setView('categorie')}><div><div className="row-title">Categorie</div><div className="row-sub">Aggiungi o rinomina le voci di spesa e di entrata</div></div>›</button></li>
       </ul>
-      <p className="muted small center">Versione 0.8 · Casa, Impresa e Insieme, fatture, IVA, tasse · i dati restano su questo dispositivo</p>
+      <p className="muted small center">Versione 0.9 · Finanza impresa, Casa, Impresa e Insieme, fatture, IVA, tasse · i dati restano su questo dispositivo</p>
     </section>
   );
 }

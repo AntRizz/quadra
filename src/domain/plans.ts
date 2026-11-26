@@ -5,7 +5,7 @@ import { addDays, addMonths, daysBetween, todayIso } from './dates';
 
 // ---------- Mutui e prestiti ----------
 
-export type LoanKind = 'mutuo' | 'prestito' | 'finanziamento' | 'cessione' | 'altro';
+export type LoanKind = 'mutuo' | 'prestito' | 'finanziamento' | 'cessione' | 'agrario' | 'chirografario' | 'leasing' | 'altro';
 export type AmortMethod = 'francese' | 'italiano';
 
 export const LOAN_KINDS: { value: LoanKind; label: string }[] = [
@@ -13,7 +13,18 @@ export const LOAN_KINDS: { value: LoanKind; label: string }[] = [
   { value: 'prestito', label: 'Prestito personale' },
   { value: 'finanziamento', label: 'Finanziamento (auto, acquisti)' },
   { value: 'cessione', label: 'Cessione del quinto' },
+  { value: 'agrario', label: 'Credito agrario o agevolato (ISMEA, PSR)' },
+  { value: 'chirografario', label: 'Finanziamento aziendale (chirografario)' },
+  { value: 'leasing', label: 'Leasing' },
   { value: 'altro', label: 'Altro debito' },
+];
+
+/** Ogni quanti mesi si paga una rata. */
+export const LOAN_FREQS: { value: number; label: string }[] = [
+  { value: 1, label: 'Mensile' },
+  { value: 3, label: 'Trimestrale' },
+  { value: 6, label: 'Semestrale' },
+  { value: 12, label: 'Annuale' },
 ];
 
 export interface Loan {
@@ -29,6 +40,10 @@ export interface Loan {
   account_id: number | null;
   notes: string | null;
   archived: number;
+  /** mesi tra una rata e l'altra (1 se assente) */
+  freq?: number | null;
+  /** casa o impresa; assente = come il conto di addebito */
+  scope?: 'casa' | 'impresa' | null;
 }
 
 export interface Installment {
@@ -45,9 +60,10 @@ export interface Installment {
  * Francese: rata costante R = C·i / (1 − (1+i)^−n), con i = TAN/12. Italiano: quota capitale costante C/n.
  * Gli arrotondamenti al centesimo vengono assorbiti dall'ultima rata, che chiude il debito a zero.
  */
-export function amortization(loan: Pick<Loan, 'principal_cents' | 'annual_rate' | 'first_date' | 'months' | 'method'>): Installment[] {
-  const n = Math.max(1, Math.round(loan.months));
-  const i = loan.annual_rate / 100 / 12;
+export function amortization(loan: Pick<Loan, 'principal_cents' | 'annual_rate' | 'first_date' | 'months' | 'method' | 'freq'>): Installment[] {
+  const f = loan.freq && loan.freq > 0 ? loan.freq : 1;
+  const n = Math.max(1, Math.round(loan.months / f));
+  const i = (loan.annual_rate / 100 / 12) * f;
   const day = Number(loan.first_date.slice(8, 10));
   const out: Installment[] = [];
   let residual = loan.principal_cents;
@@ -59,7 +75,7 @@ export function amortization(loan: Pick<Loan, 'principal_cents' | 'annual_rate' 
     residual -= principal;
     out.push({
       n: k,
-      date: addMonths(loan.first_date, k - 1, day),
+      date: addMonths(loan.first_date, (k - 1) * f, day),
       payment_cents: principal + interest,
       principal_cents: principal,
       interest_cents: interest,

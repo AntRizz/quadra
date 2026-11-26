@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
 import { WorkPage } from './Work';
+import { FinanceView } from './Finance';
 import { BusinessProfileForm } from './Business';
 import * as fpa from '../domain/fatturapa';
 import * as inv from '../domain/invoices';
@@ -10,7 +11,7 @@ import { businessProfile, saveBusinessProfile, REGIMES } from '../domain/busines
 import { formatDate, todayIso } from '../domain/dates';
 import { formatCents } from '../domain/money';
 
-type View = 'fatture' | 'iva' | 'tasse' | 'lavoro';
+type View = 'fatture' | 'iva' | 'tasse' | 'finanza' | 'lavoro';
 const VKEY = 'quadra-biz-view';
 
 export function BusinessPage() {
@@ -27,12 +28,13 @@ export function BusinessPage() {
         <button className="btn small" onClick={() => setProfile(true)}>⚙ Profilo</button>
       </div>
       <div className="plan-tabs">
-        <Segmented<View> label="Sezione" value={view} onChange={setView} options={[{ value: 'fatture', label: 'Fatture' }, { value: 'iva', label: 'IVA' }, { value: 'tasse', label: 'Tasse' }, { value: 'lavoro', label: 'Lavoro' }]} />
+        <Segmented<View> label="Sezione" value={view} onChange={setView} options={[{ value: 'fatture', label: 'Fatture' }, { value: 'iva', label: 'IVA' }, { value: 'tasse', label: 'Tasse' }, { value: 'finanza', label: 'Finanza' }, { value: 'lavoro', label: 'Lavoro' }]} />
       </div>
       <div className="spacer" />
       {view === 'fatture' && <Invoices />}
       {view === 'iva' && <Vat />}
       {view === 'tasse' && <Taxes openProfile={() => setProfile(true)} />}
+      {view === 'finanza' && <FinanceView />}
       {view === 'lavoro' && <WorkPage embedded />}
       {profile && (
         <Sheet title="Profilo dell'impresa" onClose={() => setProfile(false)}>
