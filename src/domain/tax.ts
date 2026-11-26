@@ -430,3 +430,98 @@ export function f24Schedule(db: Db, year: number, today = todayIso()): F24Item[]
 export function monthlyReserve(e: Estimate): number {
   return Math.round(e.total / 12);
 }
+
+// ---------- Salvadanaio delle tasse ----------
+// I soldi per gli F24 possono stare su un conto separato (l'app ne legge il saldo)
+// oppure restare sul conto dell'impresa come quota tenuta solo nell'app.
+
+export interface ReserveSettings {
+  account_id: number | null;
+  /** movimenti della quota tenuta nell'app: + messo da parte, − usato */
+  moves: { date: string; cents: number; note?: string }[];
+}
+
+const RKEY = 'tax_reserve';
+
+export function reserveSettings(db: Db): ReserveSettings {
+  try {
+    const r = JSON.parse(db.getMeta(RKEY) ?? '') as ReserveSettings;
+    return { account_id: r.account_id ?? null, moves: Array.isArray(r.moves) ? r.moves : [] };
+  } catch {
+    return { account_id: null, moves: [] };
+  }
+}
+
+export function saveReserveSettings(db: Db, s: ReserveSettings) {
+  db.setMeta(RKEY, JSON.stringify(s));
+}
+
+export function addReserveMove(db: Db, cents: number, date = todayIso(), note?: string) {
+  const s = reserveSettings(db);
+  saveReserveSettings(db, { ...s, moves: [...s.moves, { date, cents, ...(note ? { note } : {}) }] });
+}
+
+export interface ReserveStatus {
+  source: 'conto' | 'app';
+  account_name: string | null;
+  balance: number; // quanto c'è oggi nel salvadanaio
+  upcoming: F24Item[]; // F24 dei prossimi 12 mesi
+  needed_12m: number;
+  monthly: number; // quanto mettere da parte al mese per arrivare pronti a ogni scadenza
+  binding: F24Item | null; // la scadenza che decide la cifra mensile
+  next: F24Item | null;
+  shortfall_next: number; // quanto manca per la prossima scadenza
+  level: 'ok' | 'indietro' | 'scoperto';
+}
+
+const monthsBetween = (a: string, b: string) => Math.max(0, (Date.parse(b) - Date.parse(a)) / (86400000 * 30.44));
+
+export function reserveStatus(db: Db, today = todayIso()): ReserveStatus | null {
+  const p = businessProfile(db);
+  if (!p) return null;
+  const s = reserveSettings(db);
+  let balance: number;
+  let accountName: string | null = null;
+  if (s.account_id != null) {
+    const a = db.get<{ name: string; opening_balance_cents: number }>('SELECT name, opening_balance_cents FROM accounts WHERE id = ?', [s.account_id]);
+    const sum = db.get<{ s: number }>('SELECT COALESCE(SUM(amount_cents),0) AS s FROM transactions WHERE account_id = ? AND date <= ?', [s.account_id, today])!.s;
+    balance = (a?.opening_balance_cents ?? 0) + sum;
+    accountName = a?.name ?? null;
+  } else {
+    balance = s.moves.filter((m) => m.date <= today).reduce((t, m) => t + m.cents, 0);
+  }
+  const y = Number(today.slice(0, 4));
+  const horizon = addDays(today, 365);
+  const seen = new Set<string>();
+  const upcoming = [...f24Schedule(db, y, today), ...f24Schedule(db, y + 1, today)]
+    .filter((f) => f.date >= today && f.date <= horizon && !seen.has(f.date + f.title) && seen.add(f.date + f.title))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  // per ogni scadenza: (totale fino a lì − quanto c'è già) / mesi che mancano; vince la più stringente
+  let cum = 0, monthly = 0;
+  let binding: F24Item | null = null;
+  for (const f of upcoming) {
+    cum += f.cents;
+    const missing = cum - balance;
+    if (missing <= 0) continue;
+    const need = Math.round(missing / Math.max(1, monthsBetween(today, f.date)));
+    if (need > monthly) { monthly = need; binding = f; }
+  }
+  const next = upcoming[0] ?? null;
+  const nextDate = next?.date;
+  const dueNext = nextDate ? upcoming.filter((f) => f.date === nextDate).reduce((t, f) => t + f.cents, 0) : 0;
+  const shortfall = Math.max(0, dueNext - balance);
+  const daysToNext = nextDate ? Math.round((Date.parse(nextDate) - Date.parse(today)) / 86400000) : Infinity;
+  const level = shortfall > 0 && daysToNext <= 30 ? 'scoperto' : binding && monthsBetween(today, binding.date) < 3 ? 'indietro' : 'ok';
+  return {
+    source: s.account_id != null ? 'conto' : 'app',
+    account_name: accountName,
+    balance,
+    upcoming,
+    needed_12m: cum,
+    monthly,
+    binding,
+    next,
+    shortfall_next: shortfall,
+    level,
+  };
+}

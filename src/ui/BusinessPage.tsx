@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Empty, Field, Money, Picker, Segmented, Sheet, useApp, useQuery } from './common';
+import { Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
 import { WorkPage } from './Work';
 import { BusinessProfileForm } from './Business';
 import * as fpa from '../domain/fatturapa';
@@ -8,6 +8,7 @@ import * as tax from '../domain/tax';
 import * as work from '../domain/work';
 import { businessProfile, saveBusinessProfile, REGIMES } from '../domain/business';
 import { formatDate, todayIso } from '../domain/dates';
+import { listAccounts } from '../domain/repo';
 import { formatCents } from '../domain/money';
 
 type View = 'fatture' | 'iva' | 'tasse' | 'lavoro';
@@ -312,6 +313,7 @@ function Taxes({ openProfile }: { openProfile: () => void }) {
   const regime = REGIMES.find((r) => r.value === p.regime)?.label;
   return (
     <>
+      <ReserveCard />
       <YearNav year={year} setYear={setYear} />
       {current && flows.days < 366 && est.kind !== 'agricolo' && (
         <div className="plan-tabs">
@@ -355,5 +357,74 @@ function Taxes({ openProfile }: { openProfile: () => void }) {
         Stime con le regole 2026 per capire quanto accantonare, non sostituiscono la dichiarazione. Gli acconti seguono il metodo storico; il saldo dell&rsquo;anno prima dipende da quanto hai già versato. Le scadenze compaiono anche in Piano › Scadenze. <button className="link" onClick={openProfile}>Completa il profilo ›</button>
       </p>
     </>
+  );
+}
+
+// ---------- Salvadanaio delle tasse ----------
+
+function ReserveCard() {
+  const { db, toast } = useApp();
+  const today = todayIso();
+  const st = useQuery((d) => tax.reserveStatus(d, today), [today]);
+  const settings = useQuery((d) => tax.reserveSettings(d));
+  const accounts = useQuery((d) => listAccounts(d));
+  const [move, setMove] = useState<'in' | 'out' | null>(null);
+  const [amount, setAmount] = useState('');
+  const [setup, setSetup] = useState(false);
+  if (!st) return null;
+  const pct = st.needed_12m ? Math.min(100, Math.round((st.balance / st.needed_12m) * 100)) : 100;
+  function saveMove() {
+    const c = inputToCents(amount);
+    if (!c || c <= 0) return;
+    tax.addReserveMove(db, move === 'in' ? c : -c, today, move === 'in' ? 'accantonamento' : 'F24 pagato');
+    toast(move === 'in' ? 'Messo da parte.' : 'Tolto dal salvadanaio.');
+    setMove(null);
+  }
+  return (
+    <div className={`card reserve-card ${st.level}`}>
+      <div className="page-head">
+        <h3>🐷 Salvadanaio delle tasse</h3>
+        <button className="btn small" onClick={() => setSetup(true)} aria-label="Dove tengo i soldi delle tasse">⚙</button>
+      </div>
+      <div className="kpi-value"><Money cents={st.balance} /></div>
+      <p className="small muted">{st.source === 'conto' ? `Saldo del conto ${st.account_name ?? ''}` : 'Quota tenuta da parte nell’app'} · servono {formatCents(st.needed_12m)} nei prossimi 12 mesi</p>
+      <div className="meter"><div className={`meter-fill ${st.level === 'scoperto' ? 'm-over' : st.level === 'indietro' ? 'm-warn' : 'good'}`} style={{ width: `${pct}%` }} /></div>
+      {st.monthly > 0 ? (
+        <p className="reserve">Metti da parte <b>{formatCents(st.monthly)}</b> al mese{st.binding ? ` per avere i soldi per: ${st.binding.title} (${formatDate(st.binding.date)})` : ''}.</p>
+      ) : (
+        <p className="reserve">Ci sono già i soldi per tutti gli F24 dei prossimi 12 mesi. 👌</p>
+      )}
+      {st.next && (
+        <p className={`small ${st.shortfall_next > 0 && st.level === 'scoperto' ? 'neg' : ''}`}>
+          Prossimo: {st.next.title}, {formatDate(st.next.date)}{st.shortfall_next > 0 ? ` · mancano ${formatCents(st.shortfall_next)}` : ''}
+        </p>
+      )}
+      {st.source === 'app' && (
+        <div className="actions left">
+          <button className="btn primary" onClick={() => { setAmount(centsToInput(st.monthly || 10000)); setMove('in'); }}>+ Metti da parte</button>
+          <button className="btn" onClick={() => { setAmount(st.next ? centsToInput(st.next.cents) : ''); setMove('out'); }}>Pagato un F24</button>
+        </div>
+      )}
+      {move && (
+        <Sheet title={move === 'in' ? 'Metti da parte' : 'Pagato un F24'} onClose={() => setMove(null)}>
+          <Field label="Importo (€)"><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus /></Field>
+          <p className="muted small">{move === 'in' ? 'I soldi restano sul conto: l’app li considera impegnati per le tasse.' : 'L’importo esce dalla quota messa da parte.'}</p>
+          <div className="actions"><button className="btn primary" onClick={saveMove}>Salva</button></div>
+        </Sheet>
+      )}
+      {setup && (
+        <Sheet title="Dove tieni i soldi delle tasse?" onClose={() => setSetup(false)}>
+          <Field label="Conto o salvadanaio">
+            <Picker
+              value={settings.account_id}
+              onChange={(v) => { tax.saveReserveSettings(db, { ...settings, account_id: v }); setSetup(false); }}
+              title="Conto delle tasse"
+              options={[{ value: null as number | null, label: 'Nessun conto: tengo una quota nell’app' }, ...accounts.filter((a) => !a.archived).map((a) => ({ value: a.id as number | null, label: a.name }))]}
+            />
+          </Field>
+          <p className="muted small">Con un conto separato (anche un salvadanaio Revolut o un conto deposito) l&rsquo;app legge il saldo da sola. Senza, segni tu quanto metti da parte: i soldi restano dove sono.</p>
+        </Sheet>
+      )}
+    </div>
   );
 }

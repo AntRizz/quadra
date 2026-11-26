@@ -6,7 +6,7 @@ import { peopleAlerts, peopleTotals } from './peopleRepo';
 import { marketValue } from './investRepo';
 import { lastMonths, monthlyFlows } from './reports';
 import { openItems } from './invoices';
-import { f24Schedule, thresholds } from './tax';
+import { f24Schedule, reserveStatus, thresholds } from './tax';
 import { businessProfile } from './business';
 import {
   buildIcs,
@@ -349,6 +349,9 @@ export function alerts(db: Db, today = todayIso()): Alert[] {
       out.push({ level: 'arancio', text: `${late.length === 1 ? `Fattura a ${late[0].invoice.counterpart} scaduta da ${-late[0].days} giorni` : `${late.length} fatture scadute da incassare`} (${(sum / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })})`, target: 'impresa' });
     }
     for (const t of thresholds(db, today)) out.push({ ...t, target: 'impresa' });
+    const rs = reserveStatus(db, today);
+    if (rs?.level === 'scoperto' && rs.next) out.push({ level: 'rosso', text: `Salvadanaio tasse: per l’F24 del ${rs.next.date.slice(8, 10)}/${rs.next.date.slice(5, 7)} mancano ${(rs.shortfall_next / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })}`, target: 'impresa' });
+    else if (rs?.level === 'indietro') out.push({ level: 'arancio', text: `Salvadanaio tasse indietro: metti da parte ${(rs.monthly / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })} al mese`, target: 'impresa' });
   }
   const f = forecast(db, 3, today);
   const neg = f.months.find((m) => m.balance_cents < 0);

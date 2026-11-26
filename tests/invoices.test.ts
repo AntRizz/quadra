@@ -161,3 +161,27 @@ describe('fattura e nota di credito pagate insieme', () => {
     expect(inv.openItems(db, '2026-10-25')).toHaveLength(0);
   });
 });
+
+describe('salvadanaio delle tasse', () => {
+  it('quota nell’app: cifra mensile dalla scadenza più stringente', () => {
+    const { db } = setup({ regime: 'forfettario', inps: 'artigiani', coefficient: 0.67, start_year: 2015 });
+    const s0 = tax.reserveStatus(db, '2026-04-01')!;
+    expect(s0.source).toBe('app');
+    expect(s0.next!.title).toContain('1ª rata fissa');
+    // prima rata il 18/05: circa 1.130 € in 1,5 mesi
+    expect(s0.monthly).toBeGreaterThan(70000);
+    tax.addReserveMove(db, 200000, '2026-04-01');
+    const s1 = tax.reserveStatus(db, '2026-04-01')!;
+    expect(s1.balance).toBe(200000);
+    expect(s1.shortfall_next).toBe(0);
+    expect(s1.monthly).toBeLessThan(s0.monthly);
+  });
+
+  it('conto separato: legge il saldo', () => {
+    const { db } = setup({ regime: 'forfettario', inps: 'artigiani', coefficient: 0.67, start_year: 2015 });
+    const pot = repo.createAccount(db, { name: 'Salvadanaio tasse', kind: 'risparmio', opening_balance_cents: 500000, scope: 'impresa' });
+    tax.saveReserveSettings(db, { account_id: pot, moves: [] });
+    const s = tax.reserveStatus(db, '2026-05-10')!;
+    expect([s.source, s.balance, s.level]).toEqual(['conto', 500000, 'ok']);
+  });
+});

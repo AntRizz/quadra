@@ -557,3 +557,7 @@ body.has-report { overflow: hidden; }
 .notes { padding-left: 18px; margin: 0 0 14px; }
 .notes li { margin-bottom: 4px; }
 .kpi .small.neg { color: var(--neg); }
+.reserve-card h3 { margin: 0; }
+.reserve-card.scoperto { border-color: var(--neg); }
+.reserve-card.indietro { border-color: #e08a1e; }
+.reserve-card .neg { color: var(--neg); }
