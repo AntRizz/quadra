@@ -90,3 +90,12 @@ describe('dati da una versione più recente', () => {
     expect(() => Db.create(SQL, bytes)).toThrow(NewerSchemaError);
   });
 });
+
+describe('IMU nel fine settimana', () => {
+  it('il saldo del 16 dicembre 2028 (sabato) slitta a lunedì 18', async () => {
+    const fisco = await import('../src/domain/fisco');
+    const db = Db.create(SQL);
+    fisco.saveProperty(db, { name: 'Casa al mare', kind: 'fabbricato', cat_class: 'A/2', value_cents: 90000, rate_permille: 10.6, share_pct: 100, months: 12, exempt: 0, scope: 'casa', notes: null });
+    expect(fisco.imuSchedule(db, 2028).map((m) => m.date)).toEqual(['2028-06-16', '2028-12-18']);
+  });
+});

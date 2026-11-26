@@ -3,6 +3,7 @@
 // fabbricati rurali strumentali c. 750), scadenze 16 giugno e 16 dicembre.
 import type { Db } from '../db/database';
 import type { Scope } from './types';
+import { addDays } from './dates';
 
 // ---------- Corrispettivi ----------
 
@@ -142,6 +143,13 @@ export function deleteProperty(db: Db, id: number) {
   db.run('DELETE FROM properties WHERE id = ?', [id]);
 }
 
+/** Se la scadenza cade di sabato o domenica slitta al lunedì (come workingDay in tax.ts, qui per non creare un import circolare). */
+function weekdayOrMonday(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return dow === 6 ? addDays(iso, 2) : dow === 0 ? addDays(iso, 1) : iso;
+}
+
 /** Versamenti IMU dell'anno (16 giugno e 16 dicembre), per ambito. */
 export function imuSchedule(db: Db, year: number, scope?: Scope): { date: string; title: string; cents: number; scope: Scope }[] {
   const props = listProperties(db).filter((p) => !scope || p.scope === scope);
@@ -151,8 +159,8 @@ export function imuSchedule(db: Db, year: number, scope?: Scope): { date: string
     const acc = mine.reduce((s, p) => s + p.imu.acconto, 0);
     const sal = mine.reduce((s, p) => s + p.imu.saldo, 0);
     const label = sc === 'impresa' ? 'IMU immobili dell’impresa' : 'IMU';
-    if (acc > 0) out.push({ date: `${year}-06-16`, title: `${label}: acconto ${year}`, cents: acc, scope: sc });
-    if (sal > 0) out.push({ date: `${year}-12-16`, title: `${label}: saldo ${year}`, cents: sal, scope: sc });
+    if (acc > 0) out.push({ date: weekdayOrMonday(`${year}-06-16`), title: `${label}: acconto ${year}`, cents: acc, scope: sc });
+    if (sal > 0) out.push({ date: weekdayOrMonday(`${year}-12-16`), title: `${label}: saldo ${year}`, cents: sal, scope: sc });
   }
   return out;
 }
