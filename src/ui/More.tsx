@@ -6,21 +6,26 @@ import { exportTransactionsCsv } from '../domain/reports';
 import { downloadBytes, verifyPin } from './session';
 import { todayIso } from '../domain/dates';
 import type { Direction, MatchType } from '../domain/types';
+import { businessProfile } from '../domain/business';
+import { BusinessProfileForm } from './Business';
 
 export function More() {
-  const [view, setView] = useState<'menu' | 'regole' | 'categorie' | 'backup'>('menu');
+  const [view, setView] = useState<'menu' | 'regole' | 'categorie' | 'backup' | 'impresa'>('menu');
+  const profile = useQuery((d) => businessProfile(d));
   if (view === 'regole') return <Rules back={() => setView('menu')} />;
   if (view === 'categorie') return <Categories back={() => setView('menu')} />;
   if (view === 'backup') return <Backup back={() => setView('menu')} />;
+  if (view === 'impresa') return <section className="page"><Back onClick={() => setView('menu')} title="La tua impresa" /><BusinessProfileForm onSaved={() => setView('menu')} /></section>;
   return (
     <section className="page">
       <h1>Altro</h1>
       <ul className="list card">
         <li><button className="row" onClick={() => setView('backup')}><div><div className="row-title">Backup e sicurezza</div><div className="row-sub">Salva una copia cifrata, esporta in Excel, cambia PIN</div></div>›</button></li>
         <li><button className="row" onClick={() => setView('regole')}><div><div className="row-title">Regole automatiche</div><div className="row-sub">Assegna da solo le categorie ai movimenti importati</div></div>›</button></li>
+        <li><button className="row" onClick={() => setView('impresa')}><div><div className="row-title">{profile ? profile.name : 'La tua impresa'}</div><div className="row-sub">{profile ? 'Profilo fiscale e contributivo dell\u2019impresa' : 'Hai una partita IVA, agricola o no? Tieni separati i soldi dell\u2019impresa'}</div></div>›</button></li>
         <li><button className="row" onClick={() => setView('categorie')}><div><div className="row-title">Categorie</div><div className="row-sub">Aggiungi o rinomina le voci di spesa e di entrata</div></div>›</button></li>
       </ul>
-      <p className="muted small center">Versione 0.5 · calendario, abbonamenti, PDF, scontrini · i dati restano su questo dispositivo</p>
+      <p className="muted small center">Versione 0.6 · spazio Impresa e diario del lavoro · i dati restano su questo dispositivo</p>
     </section>
   );
 }

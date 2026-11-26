@@ -8,6 +8,8 @@ import { formatDate, todayIso } from '../domain/dates';
 import { lastMonths } from '../domain/reports';
 import { formatMonth } from '../domain/dates';
 import { CalendarView } from './Calendar';
+import * as work from '../domain/work';
+import { businessProfile } from '../domain/business';
 import { Receipts, PendingReceipts, saveReceipt } from './Receipts';
 
 const VKEY = 'quadra-tx-view';
@@ -131,6 +133,8 @@ export function TxEditor({ tx, defaultAccount, onClose }: { tx: repo.TxRow | nul
   const [error, setError] = useState<string | null>(null);
   const [personSheet, setPersonSheet] = useState<'nuovo' | 'restituzione' | null>(null);
   const [pending, setPending] = useState<Uint8Array[]>([]);
+  const jobs = useQuery((d) => (businessProfile(d) ? work.listJobs(d) : []));
+  const [jobId, setJobId] = useState<number | null>(tx?.job_id ?? null);
   const link = useQuery((d) => (tx ? people.loanOfTransaction(d, d.get<{ plan_ref: string | null }>('SELECT plan_ref FROM transactions WHERE id = ?', [tx.id])?.plan_ref) : null), [tx?.id]);
 
   function save() {
@@ -142,6 +146,7 @@ export function TxEditor({ tx, defaultAccount, onClose }: { tx: repo.TxRow | nul
       ? (repo.updateTransaction(db, tx.id, { date, amount_cents: cents, description, category_id: category, notes }), tx.id)
       : repo.addTransaction(db, { account_id: accountId, date, amount_cents: cents, description, category_id: category, notes });
     for (const b of pending) saveReceipt(db, id, b);
+    if (jobs.length && jobId !== (tx?.job_id ?? null)) work.setTransactionJob(db, id, jobId);
     const similar = category && !makeRule ? repo.applyToSimilar(db, id) : 0;
     if (similar) toast(`Stessa categoria proposta per altri ${similar} movimenti simili.`);
     if (makeRule && category) {
@@ -215,6 +220,11 @@ export function TxEditor({ tx, defaultAccount, onClose }: { tx: repo.TxRow | nul
           <input type="checkbox" checked={makeRule} onChange={(e) => setMakeRule(e.target.checked)} />
           Usa sempre questa categoria per &ldquo;{merchantKey(description) || description}&rdquo;
         </label>
+      )}
+      {jobs.length > 0 && !tx?.is_transfer && (
+        <Field label="Lavoro (appezzamento o commessa)">
+          <Picker value={jobId} onChange={setJobId} title="Lavoro" options={[{ value: null, label: 'Nessuno' }, ...jobs.map((j) => ({ value: j.id as number | null, label: j.name, sub: j.kind === 'appezzamento' ? j.crop ?? undefined : j.client ?? undefined }))]} />
+        </Field>
       )}
       <Field label="Note">
         <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />

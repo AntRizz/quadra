@@ -20,7 +20,11 @@ export interface Account {
   opening_date: string | null;
   archived: number;
   import_profile: string | null;
+  scope?: Scope;
 }
+
+/** Di casa (famiglia) o dell'impresa. */
+export type Scope = 'casa' | 'impresa';
 
 export interface Category {
   id: number;
@@ -46,6 +50,7 @@ export interface Transaction {
   import_hash: string | null;
   import_batch_id: number | null;
   plan_ref?: string | null;
+  job_id?: number | null;
 }
 
 export type MatchType = 'contiene' | 'inizia' | 'uguale';

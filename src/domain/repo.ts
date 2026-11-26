@@ -4,7 +4,7 @@ import { categorize, merchantKey, type DictionaryResolver, type HistoryEntry } f
 import { dictionaryMatches } from './dictionary';
 import { findTransferPairs, type TransferCandidate } from './transfers';
 import { addDays } from './dates';
-import type { Account, AccountKind, Category, CategorySource, Direction, MatchType, Rule, Transaction } from './types';
+import type { Account, AccountKind, Category, CategorySource, Direction, MatchType, Rule, Scope, Transaction } from './types';
 
 // ---------- Conti ----------
 
@@ -40,20 +40,21 @@ export interface AccountInput {
   currency?: string;
   opening_balance_cents?: number;
   opening_date?: string | null;
+  scope?: Scope;
 }
 
 export function createAccount(db: Db, a: AccountInput): number {
   return db.run(
-    'INSERT INTO accounts (name, kind, institution, currency, opening_balance_cents, opening_date) VALUES (?, ?, ?, ?, ?, ?)',
-    [a.name.trim(), a.kind, a.institution ?? null, a.currency ?? 'EUR', a.opening_balance_cents ?? 0, a.opening_date ?? null],
+    'INSERT INTO accounts (name, kind, institution, currency, opening_balance_cents, opening_date, scope) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [a.name.trim(), a.kind, a.institution ?? null, a.currency ?? 'EUR', a.opening_balance_cents ?? 0, a.opening_date ?? null, a.scope ?? 'casa'],
   );
 }
 
 export function updateAccount(db: Db, id: number, a: AccountInput & { archived?: boolean }) {
   db.run(
-    `UPDATE accounts SET name = ?, kind = ?, institution = ?, currency = ?, opening_balance_cents = ?, opening_date = ?, archived = ?
+    `UPDATE accounts SET name = ?, kind = ?, institution = ?, currency = ?, opening_balance_cents = ?, opening_date = ?, archived = ?, scope = ?
       WHERE id = ?`,
-    [a.name.trim(), a.kind, a.institution ?? null, a.currency ?? 'EUR', a.opening_balance_cents ?? 0, a.opening_date ?? null, a.archived ? 1 : 0, id],
+    [a.name.trim(), a.kind, a.institution ?? null, a.currency ?? 'EUR', a.opening_balance_cents ?? 0, a.opening_date ?? null, a.archived ? 1 : 0, a.scope ?? 'casa', id],
   );
 }
 

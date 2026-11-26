@@ -173,6 +173,49 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX idx_attachments_tx ON attachments(tx_id);
   `,
+  // v7: conti e categorie di casa o dell'impresa
+  `
+  ALTER TABLE accounts ADD COLUMN scope TEXT NOT NULL DEFAULT 'casa';
+  ALTER TABLE categories ADD COLUMN scope TEXT NOT NULL DEFAULT 'casa';
+  `,
+  // v8: gestione del lavoro (persone, lavori = appezzamenti o commesse, diario delle ore e giornate)
+  `
+  CREATE TABLE workers (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('titolare','familiare','otd','oti','loagri','dipendente','collaboratore')),
+    hourly_cost_cents INTEGER NOT NULL DEFAULT 0,
+    hours_per_day REAL NOT NULL DEFAULT 6.5,
+    active INTEGER NOT NULL DEFAULT 1,
+    notes TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE TABLE jobs (
+    id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('appezzamento','commessa')),
+    name TEXT NOT NULL,
+    client TEXT,
+    crop TEXT,
+    hectares REAL,
+    year INTEGER,
+    budget_cents INTEGER,
+    closed INTEGER NOT NULL DEFAULT 0,
+    notes TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE TABLE work_log (
+    id INTEGER PRIMARY KEY,
+    date TEXT NOT NULL,
+    worker_id INTEGER NOT NULL REFERENCES workers(id) ON DELETE CASCADE,
+    job_id INTEGER REFERENCES jobs(id) ON DELETE SET NULL,
+    activity TEXT NOT NULL DEFAULT '',
+    hours REAL NOT NULL CHECK (hours > 0),
+    cost_cents INTEGER NOT NULL DEFAULT 0,
+    notes TEXT
+  );
+  CREATE INDEX idx_work_date ON work_log(date);
+  ALTER TABLE transactions ADD COLUMN job_id INTEGER REFERENCES jobs(id) ON DELETE SET NULL;
+  `,
 ];
 
 /** SQL per caricare le categorie di partenza (solo al primo avvio). */

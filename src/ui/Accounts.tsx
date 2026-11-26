@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
 import * as repo from '../domain/repo';
-import { ACCOUNT_KINDS, type AccountKind } from '../domain/types';
+import { ACCOUNT_KINDS, type AccountKind, type Scope } from '../domain/types';
+import { businessProfile } from '../domain/business';
 import { GoalsSection, LoansSection } from './Wealth';
 import { PeopleSection } from './People';
 import { InvestmentsSection } from './Investments';
@@ -25,7 +26,7 @@ export function Accounts() {
             <button className={`row ${a.archived ? 'archived' : ''}`} onClick={() => setEditing(a)}>
               <div>
                 <div className="row-title">{a.name}{a.archived ? ' (archiviato)' : ''}</div>
-                <div className="row-sub">{ACCOUNT_KINDS.find((k) => k.value === a.kind)?.label}{a.institution ? ` · ${a.institution}` : ''} · {a.tx_count} movimenti</div>
+                <div className="row-sub">{a.scope === 'impresa' ? '🚜 Impresa · ' : ''}{ACCOUNT_KINDS.find((k) => k.value === a.kind)?.label}{a.institution ? ` · ${a.institution}` : ''} · {a.tx_count} movimenti</div>
               </div>
               <Money cents={a.balance_cents} currency={a.currency} />
             </button>
@@ -50,13 +51,15 @@ function AccountEditor({ account, onClose }: { account: repo.AccountWithBalance 
   const [opening, setOpening] = useState(account ? centsToInput(account.opening_balance_cents) : '0,00');
   const [openingDate, setOpeningDate] = useState(account?.opening_date ?? '');
   const [archived, setArchived] = useState(!!account?.archived);
+  const [scope, setScope] = useState<Scope>(account?.scope ?? 'casa');
+  const hasBiz = useQuery((d) => businessProfile(d) != null);
   const [error, setError] = useState<string | null>(null);
 
   function save() {
     if (!name.trim()) return setError('Dai un nome al conto.');
     const cents = inputToCents(opening);
     if (cents == null) return setError('Saldo iniziale non valido (es. 1250,00 oppure -30,00).');
-    const data = { name, kind, institution: institution || null, currency, opening_balance_cents: cents, opening_date: openingDate || null };
+    const data = { name, kind, institution: institution || null, currency, opening_balance_cents: cents, opening_date: openingDate || null, scope };
     if (account) repo.updateAccount(db, account.id, { ...data, archived });
     else repo.createAccount(db, data);
     onClose();
@@ -91,6 +94,11 @@ function AccountEditor({ account, onClose }: { account: repo.AccountWithBalance 
           <input type="date" value={openingDate} onChange={(e) => setOpeningDate(e.target.value)} />
         </Field>
       </div>
+      {(hasBiz || scope === 'impresa') && (
+        <Field label="Di chi è" group>
+          <Segmented label="Di chi è" value={scope} onChange={setScope} options={[{ value: 'casa', label: '🏠 Casa' }, { value: 'impresa', label: '🚜 Impresa' }]} />
+        </Field>
+      )}
       <Field label="Valuta" group>
         <Segmented label="Valuta" value={currency} onChange={setCurrency} options={['EUR', 'USD', 'GBP', 'CHF'].map((c) => ({ value: c, label: c }))} />
       </Field>

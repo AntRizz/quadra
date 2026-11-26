@@ -10,9 +10,11 @@ import { ImportPage } from './Import';
 import { Accounts } from './Accounts';
 import { More } from './More';
 import { PlanPage } from './Plan';
+import { WorkPage } from './Work';
+import { businessProfile } from '../domain/business';
 import { AUTO_LOCK_MS, downloadBytes, hasVault, resumeSession, type SaveState, type Session } from './session';
 
-export type Tab = 'cruscotto' | 'movimenti' | 'importa' | 'conti' | 'piano' | 'altro';
+export type Tab = 'cruscotto' | 'movimenti' | 'importa' | 'conti' | 'piano' | 'lavoro' | 'altro';
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'cruscotto', label: 'Cruscotto', icon: '◧' },
@@ -20,6 +22,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'importa', label: 'Importa', icon: '⇪' },
   { id: 'conti', label: 'Conti', icon: '▤' },
   { id: 'piano', label: 'Piano', icon: '◷' },
+  { id: 'lavoro', label: 'Lavoro', icon: '⚒' },
   { id: 'altro', label: 'Altro', icon: '⋯' },
 ];
 
@@ -136,6 +139,7 @@ export function App() {
         {tab === 'importa' && <ImportPage go={go} />}
         {tab === 'conti' && <Accounts />}
         {tab === 'piano' && <PlanPage />}
+        {tab === 'lavoro' && <WorkPage />}
         {tab === 'altro' && <More />}
       </main>
       {(tab === 'cruscotto' || tab === 'movimenti') && (
@@ -155,15 +159,23 @@ export function App() {
           </div>
         </div>
       )}
-      <nav className="tabbar">
-        {TABS.map((t) => (
+      <TabBar tab={tab} go={go} />
+    </AppProvider>
+  );
+}
+
+function TabBar({ tab, go }: { tab: Tab; go: (t: Tab) => void }) {
+  const hasBiz = useQuery((db) => businessProfile(db) != null);
+  const tabs = TABS.filter((t) => t.id !== 'lavoro' || hasBiz);
+  return (
+      <nav className={`tabbar ${tabs.length > 6 ? 'many' : ''}`}>
+        {tabs.map((t) => (
           <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => go(t.id)} aria-current={tab === t.id ? 'page' : undefined}>
             <span className="tab-icon" aria-hidden="true">{t.icon}</span>
             <span>{t.label}</span>
           </button>
         ))}
       </nav>
-    </AppProvider>
   );
 }
 

@@ -26,10 +26,10 @@ export function ReportOverlay({ range, onClose }: { range: st.Range; onClose: ()
       merchants: st.topMerchants(db, range, 10),
       big: st.largestExpenses(db, range, 10),
       nw: netWorth(db),
-      accounts: listAccounts(db).filter((a) => a.balance_cents !== 0 || a.tx_count > 0),
+      accounts: listAccounts(db).filter((a) => (a.balance_cents !== 0 || a.tx_count > 0) && (!range.scope || range.scope === 'tutto' || (a.scope ?? 'casa') === range.scope)),
       subs: detectSubscriptions(db, today).filter((s) => s.active && s.kind === 'abbonamento'),
     };
-  }, [range.from, range.to, today]);
+  }, [range.from, range.to, range.scope, today]);
   const { tot, totPrev } = data;
   const subTot = subscriptionTotals(data.subs);
 
@@ -58,7 +58,7 @@ export function ReportOverlay({ range, onClose }: { range: st.Range; onClose: ()
         <header className="rep-head">
           <div>
             <div className="rep-brand">Quadra</div>
-            <h1>Report {formatDate(range.from)} – {formatDate(range.to)}</h1>
+            <h1>Report{range.scope === 'impresa' ? ' impresa' : range.scope === 'casa' ? ' casa' : ''} {formatDate(range.from)} – {formatDate(range.to)}</h1>
           </div>
           <div className="rep-date">creato il {formatDate(today)}</div>
         </header>

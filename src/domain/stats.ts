@@ -21,7 +21,10 @@ export const PRESETS: { value: Preset; label: string }[] = [
 export interface Range {
   from: string;
   to: string;
+  /** solo i conti di casa o dell'impresa; assente o 'tutto' = tutti */
+  scope?: 'casa' | 'impresa' | 'tutto';
 }
+const scoped = (r: Range) => (r.scope && r.scope !== 'tutto' ? r.scope : null);
 export type Bucket = 'day' | 'week' | 'month';
 
 export function firstDate(db: Db): string | null {
@@ -43,7 +46,7 @@ export function presetRange(db: Db, p: Preset, today = todayIso(), custom?: Rang
 /** Il periodo di uguale durata subito prima (per i confronti). */
 export function previousRange(r: Range): Range {
   const len = daysBetween(r.from, r.to) + 1;
-  return { from: addDays(r.from, -len), to: addDays(r.from, -1) };
+  return { from: addDays(r.from, -len), to: addDays(r.from, -1), scope: r.scope };
 }
 
 export function bucketFor(r: Range): Bucket {
@@ -80,14 +83,29 @@ interface TxLite {
   kind: 'flow' | 'ext' | 'skip';
 }
 
+/**
+ * Movimenti del periodo. Con un ambito (casa o impresa) i giroconti verso l'altro ambito diventano "ext":
+ * per l'impresa sono i prelievi e gli apporti del titolare, per la casa i soldi presi dall'impresa.
+ */
 function txIn(db: Db, r: Range, accountId?: number | null): TxLite[] {
+  const sc = scoped(r);
+  const params: (string | number)[] = [];
+  if (sc) params.push(sc);
+  params.push(r.from, r.to);
+  if (accountId) params.push(accountId);
+  if (sc) params.push(sc);
   return db.all<TxLite>(
-    `SELECT id, account_id, date, amount_cents, description, category_id,
-            CASE WHEN is_transfer = 0 THEN 'flow'
-                 WHEN transfer_peer_id IS NULL AND plan_ref IS NULL THEN 'ext'
+    `SELECT t.id, t.account_id, t.date, t.amount_cents, t.description, t.category_id,
+            CASE WHEN t.is_transfer = 0 THEN 'flow'
+                 WHEN t.transfer_peer_id IS NULL AND t.plan_ref IS NULL THEN 'ext'
+                 ${sc ? "WHEN pa.scope IS NOT NULL AND pa.scope <> ? THEN 'ext'" : ''}
                  ELSE 'skip' END AS kind
-       FROM transactions WHERE date BETWEEN ? AND ? ${accountId ? 'AND account_id = ?' : ''}`,
-    accountId ? [r.from, r.to, accountId] : [r.from, r.to],
+       FROM transactions t
+       JOIN accounts a ON a.id = t.account_id
+       LEFT JOIN transactions p ON p.id = t.transfer_peer_id
+       LEFT JOIN accounts pa ON pa.id = p.account_id
+      WHERE t.date BETWEEN ? AND ? ${accountId ? 'AND t.account_id = ?' : ''} ${sc ? 'AND a.scope = ?' : ''}`,
+    params,
   );
 }
 
@@ -167,9 +185,9 @@ export function breakdown(db: Db, r: Range, dir: 'uscite' | 'entrate', parentId?
 }
 
 /** Dove sono i soldi oggi: saldo positivo di ogni conto (investimenti a valore di mercato). */
-export function accountShares(db: Db): Slice[] {
+export function accountShares(db: Db, scope?: Range['scope']): Slice[] {
   return listAccounts(db)
-    .filter((a) => a.currency === 'EUR')
+    .filter((a) => a.currency === 'EUR' && (!scope || scope === 'tutto' || (a.scope ?? 'casa') === scope))
     .map((a) => ({ id: a.id, label: a.name, cents: a.kind === 'investimenti' ? marketValue(db, a) : a.balance_cents, count: a.tx_count, hasChildren: false }))
     .filter((s) => s.cents > 0)
     .sort((a, b) => b.cents - a.cents);
@@ -185,7 +203,8 @@ export interface Point {
  * esclusi gli investimenti (che hanno un valore di mercato a parte).
  */
 export function balanceSeries(db: Db, r: Range, accountId?: number | null): Point[] {
-  const accounts = listAccounts(db).filter((a) => (accountId ? a.id === accountId : a.currency === 'EUR' && a.kind !== 'investimenti'));
+  const sc = scoped(r);
+  const accounts = listAccounts(db).filter((a) => (accountId ? a.id === accountId : a.currency === 'EUR' && a.kind !== 'investimenti' && (!sc || (a.scope ?? 'casa') === sc)));
   const ids = accounts.map((a) => a.id);
   if (!ids.length) return [];
   const ph = ids.map(() => '?').join(',');

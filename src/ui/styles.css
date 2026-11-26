@@ -542,3 +542,8 @@ body.has-report { overflow: hidden; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 .plan-tabs .segmented button { flex: 1 1 auto; padding-inline: 0.35rem; font-size: 0.86rem; }
+.scope-switch { margin-bottom: 10px; }
+.scope-switch .segmented button { flex: 1; }
+.tabbar.many { grid-template-columns: repeat(7, 1fr); }
+.tabbar.many button span:last-child { font-size: 0.66rem; letter-spacing: -0.01em; }
+.tabbar.many .tab-icon { font-size: 1.05rem; }
