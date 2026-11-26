@@ -571,6 +571,7 @@ body.has-report { overflow: hidden; }
 .quad-ko { color: var(--neg); font-weight: 600; }
 .cross-tag { display: inline-block; font-size: 0.72rem; padding: 1px 6px; border-radius: 999px; background: var(--surface-2); color: var(--muted); margin-left: 4px; }
 .share-opts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0 12px; }
+.kind-opts { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; }
 .acc-group { display: flex; justify-content: space-between; align-items: baseline; }
 /* Finanza dell'impresa */
 .ind-list .row { align-items: flex-start; gap: 10px; }

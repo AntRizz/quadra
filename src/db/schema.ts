@@ -284,6 +284,30 @@ export const MIGRATIONS: string[] = [
     notes TEXT
   );
   `,
+  // v11: fisco completo: corrispettivi giornalieri e immobili per l'IMU
+  `
+  CREATE TABLE receipts (
+    id INTEGER PRIMARY KEY,
+    date TEXT NOT NULL,
+    gross_cents INTEGER NOT NULL,
+    vat_rate REAL NOT NULL DEFAULT 10,
+    notes TEXT
+  );
+  CREATE INDEX receipts_date ON receipts(date);
+  CREATE TABLE properties (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    cat_class TEXT,
+    value_cents INTEGER NOT NULL DEFAULT 0,
+    rate_permille REAL NOT NULL,
+    share_pct REAL NOT NULL DEFAULT 100,
+    months INTEGER NOT NULL DEFAULT 12,
+    exempt INTEGER NOT NULL DEFAULT 0,
+    scope TEXT NOT NULL DEFAULT 'casa',
+    notes TEXT
+  );
+  `,
 ];
 
 /** SQL per caricare le categorie di partenza (solo al primo avvio). */

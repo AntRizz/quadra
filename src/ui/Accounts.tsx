@@ -4,6 +4,7 @@ import * as repo from '../domain/repo';
 import { ACCOUNT_KINDS, type AccountKind, type Scope } from '../domain/types';
 import { businessProfile } from '../domain/business';
 import { GoalsSection, LoansSection } from './Wealth';
+import { PropertiesSection } from './Fisco';
 import { PeopleSection } from './People';
 import { InvestmentsSection } from './Investments';
 import { marketValue } from '../domain/investRepo';
@@ -49,6 +50,7 @@ export function Accounts() {
       <InvestmentsSection />
       <LoansSection />
       <GoalsSection />
+      <PropertiesSection />
       <PeopleSection />
       {editing && <AccountEditor account={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
     </section>

@@ -53,6 +53,7 @@ export interface BusinessProfile {
   addizionali_pct?: number | null;
   /** imposta dell'anno scorso (per gli acconti); vuoto = la stima dall'app */
   prev_tax_cents?: number | null;
+  prev_acconti_cents?: number | null; // acconti IRPEF o sostitutiva versati per l'anno scorso
 }
 
 export const isAgricultural = (p: BusinessProfile | null) => !!p && REGIMES.find((r) => r.value === p.regime)?.agri === true;

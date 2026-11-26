@@ -24,6 +24,7 @@ export function BusinessProfileForm({ onSaved }: { onSaved?: () => void }) {
   const [other, setOther] = useState(cur?.other_income_cents != null ? centsToInput(cur.other_income_cents) : '');
   const [addiz, setAddiz] = useState(cur?.addizionali_pct != null ? String(cur.addizionali_pct).replace('.', ',') : '2');
   const [prevTax, setPrevTax] = useState(cur?.prev_tax_cents != null ? centsToInput(cur.prev_tax_cents) : '');
+  const [prevAcc, setPrevAcc] = useState(cur?.prev_acconti_cents != null ? centsToInput(cur.prev_acconti_cents) : '');
   const regimes = biz.REGIMES.filter((r) => r.agri === (agri === 'si'));
   const reg = regimes.some((r) => r.value === regime) ? regime : regimes[0].value;
   const hasVat = reg !== 'forfettario' && reg !== 'agri_esonero';
@@ -48,6 +49,7 @@ export function BusinessProfileForm({ onSaved }: { onSaved?: () => void }) {
       other_income_cents: inputToCents(other),
       addizionali_pct: num(addiz),
       prev_tax_cents: inputToCents(prevTax),
+      prev_acconti_cents: inputToCents(prevAcc),
     });
     toast(cur ? 'Profilo salvato.' : 'Impresa salvata. Ora segna come "dell\'impresa" i conti aziendali.');
     onSaved?.();
@@ -118,6 +120,9 @@ export function BusinessProfileForm({ onSaved }: { onSaved?: () => void }) {
         {reg === 'semplificato' && <Field label="Soggetto agli ISA?" hint="Se sì, gli acconti sono 50% e 50%." group>{yn('ISA', isa, setIsa)}</Field>}
         <Field label="Imposta dell'anno scorso (€)" hint="Facoltativa: dal modello Redditi. Serve a calcolare gli acconti; se vuota uso la stima dell'app.">
           <input inputMode="decimal" value={prevTax} onChange={(e) => setPrevTax(e.target.value)} />
+        </Field>
+        <Field label="Acconti già versati per l'anno scorso (€)" hint="Facoltativi: servono a calcolare il saldo di giugno (imposta meno acconti).">
+          <input inputMode="decimal" value={prevAcc} onChange={(e) => setPrevAcc(e.target.value)} />
         </Field>
       </div>
       <div className="actions"><button className="btn primary" onClick={save}>{cur ? 'Salva' : 'Attiva lo spazio Impresa'}</button></div>

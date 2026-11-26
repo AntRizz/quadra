@@ -7,6 +7,7 @@ import { marketValue } from './investRepo';
 import { lastMonths, monthlyFlows } from './reports';
 import { openItems } from './invoices';
 import { f24Schedule, reserveStatus, thresholds } from './tax';
+import { imuSchedule } from './fisco';
 import { businessProfile } from './business';
 import {
   buildIcs,
@@ -252,6 +253,13 @@ export function agenda(db: Db, from: string, to: string): AgendaItem[] {
         if (f.date < from || f.date > to) continue;
         items.push({ key: `t${f.date}-${f.title}`, date: f.date, title: `F24 · ${f.title}`, amount_cents: -f.cents, source: 'fisco', estimated: f.estimated });
       }
+    }
+  }
+  // IMU degli immobili di casa: vale anche senza impresa
+  for (const y of new Set([Number(from.slice(0, 4)), Number(to.slice(0, 4))])) {
+    for (const m of imuSchedule(db, y, 'casa')) {
+      if (m.date < from || m.date > to) continue;
+      items.push({ key: `imu${m.date}-${m.title}`, date: m.date, title: `F24 · ${m.title}`, amount_cents: -m.cents, source: 'fisco', estimated: false });
     }
   }
   return items.sort((a, b) => a.date.localeCompare(b.date));

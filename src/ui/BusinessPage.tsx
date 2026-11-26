@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
 import { WorkPage } from './Work';
 import { FinanceView } from './Finance';
+import { AccontoIvaCard, PropertiesSection, ReceiptsSection } from './Fisco';
 import { BusinessProfileForm } from './Business';
 import * as fpa from '../domain/fatturapa';
 import * as inv from '../domain/invoices';
@@ -283,6 +284,7 @@ function Vat() {
               <div className="row-title">{r.label}</div>
               <div className="row-sub">
                 vendite {formatCents(r.sales_vat)} · {mode === 'agricola' ? 'detrazione forfettaria' : 'acquisti'} {formatCents(r.purchase_vat)}
+                {r.receipts ? ` · ${r.receipts} giorni di corrispettivi` : ''}{r.acconto ? ` · meno acconto ${formatCents(r.acconto)}` : ''}
                 {r.carry_in > 0 ? ` · credito precedente ${formatCents(r.carry_in)}` : ''}{r.interest ? ` · interessi 1% ${formatCents(r.interest)}` : ''}
                 {r.pay ? ` · F24 entro il ${formatDate(r.due)}` : r.carry_out > 0 ? ' · a credito' : r.carry_out < 0 ? ' · sotto 25,82 €, si somma al periodo dopo' : ''}
               </div>
@@ -291,8 +293,10 @@ function Vat() {
           </li>
         ))}
       </ul>
+      <AccontoIvaCard year={year} />
+      <ReceiptsSection year={year} />
       <p className="muted small">
-        Calcolo dalle fatture caricate, per data della fattura. {mode === 'agricola' ? 'Regime speciale agricolo: l’IVA detraibile è forfettaria, pari all’imponibile venduto per la percentuale di compensazione; l’IVA sugli acquisti non si detrae.' : 'Tutta l’IVA sugli acquisti è considerata detraibile, salvo le fatture segnate come non detraibili.'} Non sono inclusi i corrispettivi (scontrini) né l&rsquo;acconto IVA di dicembre: verificali col consulente.
+        Calcolo dalle fatture caricate (per data della fattura) e dai corrispettivi. {mode === 'agricola' ? 'Regime speciale agricolo: l’IVA detraibile è forfettaria, pari all’imponibile venduto per la percentuale di compensazione; l’IVA sugli acquisti non si detrae.' : 'Tutta l’IVA sugli acquisti è considerata detraibile, salvo le fatture segnate come non detraibili.'} L&rsquo;acconto di dicembre è calcolato col metodo più conveniente tra storico e analitico: verificalo col consulente.
       </p>
     </>
   );
@@ -354,8 +358,9 @@ function Taxes({ openProfile }: { openProfile: () => void }) {
           ))}
         </ul>
       )}
+      <PropertiesSection scope="impresa" />
       <p className="muted small">
-        Stime con le regole 2026 per capire quanto accantonare, non sostituiscono la dichiarazione. Gli acconti seguono il metodo storico; il saldo dell&rsquo;anno prima dipende da quanto hai già versato. Le scadenze compaiono anche in Piano › Scadenze. <button className="link" onClick={openProfile}>Completa il profilo ›</button>
+        Stime con le regole 2026 per capire quanto accantonare, non sostituiscono la dichiarazione. Gli acconti seguono il metodo storico; il saldo dell&rsquo;anno prima è l&rsquo;imposta meno gli acconti già versati (inseriscili nel profilo). L&rsquo;IMU degli immobili di casa è in Conti. Le scadenze compaiono anche in Piano › Scadenze. <button className="link" onClick={openProfile}>Completa il profilo ›</button>
       </p>
     </>
   );

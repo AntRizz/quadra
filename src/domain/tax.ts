@@ -6,6 +6,7 @@ import { businessProfile, type BusinessProfile } from './business';
 import { REVERSE_TYPES } from './fatturapa';
 import type { InvDirection } from './invoices';
 import { legs } from './ambiti';
+import { imuSchedule, receiptsVat } from './fisco';
 
 // ---------- Regole 2026 ----------
 // Fonti: legge di bilancio 2026 (IRPEF 23/33/43), INPS circ. 14/2026 (artigiani e commercianti),
@@ -31,6 +32,7 @@ export const RULES_2026 = {
   interessiTrimestrali: 0.01,
   agrari: { rivalDominicale: 0.8, rivalAgrario: 0.7, rivalUlteriore: 0.3, esenteCdIap: 10000_00, metaCdIap: 15000_00 },
   acconti: { minimo: 51_65, unicaRata: 257_52 },
+  accontoIva: { percentuale: 0.88, minimo: 103_29 },
 };
 
 // ---------- Date e scadenze ----------
@@ -89,6 +91,9 @@ export interface VatRow extends VatPeriod {
   pay: number; // da versare (0 se a credito o sotto 25,82 €)
   carry_out: number;
   invoices: number;
+  receipts: number; // giorni con corrispettivi
+  gross_due: number; // IVA del periodo prima dell'acconto di dicembre (base del metodo storico)
+  acconto: number; // acconto IVA di dicembre scalato in questo periodo
 }
 
 interface VatAgg {
@@ -102,39 +107,24 @@ interface VatAgg {
 }
 
 /** Liquidazione IVA dell'anno, periodo per periodo, con il riporto di crediti e importi minimi. */
-export function vatLiquidation(db: Db, year: number, p = businessProfile(db)): VatRow[] | null {
+export function vatLiquidation(db: Db, year: number, p = businessProfile(db), withAcconto = true): VatRow[] | null {
   const mode = vatMode(p);
   if (mode === 'nessuna' || !p) return null;
   const periods = vatPeriods(year, p.vat_period ?? 'trimestrale');
   const quarterly = (p.vat_period ?? 'trimestrale') === 'trimestrale';
   let carry = 0; // + credito, − debito sotto soglia
   const rows: VatRow[] = [];
+  const acc = withAcconto ? (accontoIva(db, year, p)?.amount ?? 0) : 0;
   for (const per of periods) {
-    const lines = db.all<VatAgg>(
-      `SELECT i.direction, i.doc_type, v.vat_cents AS vat, v.taxable_cents AS taxable, i.comp_rate, i.vat_deductible, v.esigibilita AS esig
-       FROM invoice_vat v JOIN invoices i ON i.id = v.invoice_id WHERE i.date BETWEEN ? AND ?`,
-      [per.from, per.to],
-    );
-    const n = db.get<{ n: number }>('SELECT COUNT(*) AS n FROM invoices WHERE date BETWEEN ? AND ?', [per.from, per.to])?.n ?? 0;
-    let sales = 0, purchases = 0;
-    for (const l of lines) {
-      if (REVERSE_TYPES.has(l.doc_type)) {
-        // reverse charge: IVA a debito e a credito, effetto nullo (salvo detrazione parziale)
-        sales += l.vat;
-        purchases += mode === 'ordinaria' && l.vat_deductible ? l.vat : 0;
-        continue;
-      }
-      if (l.direction === 'emessa') {
-        if (l.esig !== 'S') sales += l.vat; // in scissione dei pagamenti l'IVA la versa l'ente pubblico
-        if (mode === 'agricola') purchases += Math.round((l.taxable * (l.comp_rate ?? p.comp_rate ?? 0)) / 100);
-      } else if (mode === 'ordinaria' && l.vat_deductible) purchases += l.vat;
-    }
-    let balance = sales - purchases - carry;
+    const { sales, purchases, invoices: n, receipts } = periodVat(db, p, per.from, per.to);
+    const isLast = per.key.endsWith('T4') || per.key.endsWith('-12');
+    const grossDue = Math.max(0, sales - purchases - carry);
+    let balance = sales - purchases - carry - (isLast ? acc : 0);
     const carryIn = carry;
     let interest = 0, pay = 0;
     if (balance > 0) {
-      if (quarterly) interest = Math.round(balance * RULES_2026.interessiTrimestrali);
-      if (balance + interest < RULES_2026.sogliaVersamentoIva && !per.key.endsWith('T4') && !per.key.endsWith('-12')) {
+      if (quarterly) interest = Math.round(balance * RULES_2026.interessiTrimestrali); // sull'ultimo trimestre: al netto dell'acconto
+      if (balance + interest < RULES_2026.sogliaVersamentoIva && !isLast) {
         carry = -balance; // si somma al periodo dopo
         balance = 0;
         interest = 0;
@@ -145,9 +135,86 @@ export function vatLiquidation(db: Db, year: number, p = businessProfile(db)): V
     } else {
       carry = -balance;
     }
-    rows.push({ ...per, sales_vat: sales, purchase_vat: purchases, carry_in: carryIn, interest, pay, carry_out: carry, invoices: n });
+    rows.push({ ...per, sales_vat: sales, purchase_vat: purchases, carry_in: carryIn, interest, pay, carry_out: carry, invoices: n, receipts, gross_due: grossDue, acconto: isLast ? acc : 0 });
   }
   return rows;
+}
+
+/** IVA a debito e a credito di un intervallo di date: fatture e corrispettivi. */
+export function periodVat(db: Db, p: BusinessProfile, from: string, to: string): { sales: number; purchases: number; invoices: number; receipts: number } {
+  const mode = vatMode(p);
+  const lines = db.all<VatAgg>(
+    `SELECT i.direction, i.doc_type, v.vat_cents AS vat, v.taxable_cents AS taxable, i.comp_rate, i.vat_deductible, v.esigibilita AS esig
+     FROM invoice_vat v JOIN invoices i ON i.id = v.invoice_id WHERE i.date BETWEEN ? AND ?`,
+    [from, to],
+  );
+  const n = db.get<{ n: number }>('SELECT COUNT(*) AS n FROM invoices WHERE date BETWEEN ? AND ?', [from, to])?.n ?? 0;
+  let sales = 0, purchases = 0;
+  for (const l of lines) {
+    if (REVERSE_TYPES.has(l.doc_type)) {
+      // reverse charge: IVA a debito e a credito, effetto nullo (salvo detrazione parziale)
+      sales += l.vat;
+      purchases += mode === 'ordinaria' && l.vat_deductible ? l.vat : 0;
+      continue;
+    }
+    if (l.direction === 'emessa') {
+      if (l.esig !== 'S') sales += l.vat; // in scissione dei pagamenti l'IVA la versa l'ente pubblico
+      if (mode === 'agricola') purchases += Math.round((l.taxable * (l.comp_rate ?? p.comp_rate ?? 0)) / 100);
+    } else if (mode === 'ordinaria' && l.vat_deductible) purchases += l.vat;
+  }
+  // corrispettivi: IVA scorporata dagli incassi; nel regime agricolo detrazione forfettaria con la percentuale di compensazione
+  let days = 0;
+  for (const r of receiptsVat(db, from, to)) {
+    sales += r.vat;
+    days += r.days;
+    if (mode === 'agricola') purchases += Math.round((r.taxable * (p.comp_rate ?? 0)) / 100);
+  }
+  return { sales, purchases, invoices: n, receipts: days };
+}
+
+// ---------- Acconto IVA di dicembre ----------
+// Art. 6 L. 405/1990: entro il 27 dicembre, il minore tra storico (88% dell'ultimo periodo dell'anno prima),
+// previsionale (88% di quanto si prevede per l'ultimo periodo) e analitico (100% dell'IVA dal 1° del periodo al 20 dicembre).
+// Non si versa sotto 103,29 €.
+
+export interface AccontoIva {
+  year: number;
+  due: string;
+  storico: number | null; // null = l'app non ha i dati dell'anno prima
+  storico_base: number | null;
+  analitico: number;
+  analitico_from: string;
+  amount: number; // quanto versare (il metodo più conveniente tra quelli calcolabili)
+  method: 'storico' | 'analitico' | null;
+  notes: string[];
+}
+
+export function accontoIva(db: Db, year: number, p = businessProfile(db)): AccontoIva | null {
+  if (!p || vatMode(p) === 'nessuna') return null;
+  const notes: string[] = [];
+  const quarterly = (p.vat_period ?? 'trimestrale') === 'trimestrale';
+  const due = workingDay(`${year}-12-27`);
+  const hasPrev = (db.get<{ n: number }>('SELECT (SELECT COUNT(*) FROM invoices WHERE date BETWEEN ? AND ?) + (SELECT COUNT(*) FROM receipts WHERE date BETWEEN ? AND ?) AS n',
+    [`${year - 1}-01-01`, `${year - 1}-12-31`, `${year - 1}-01-01`, `${year - 1}-12-31`])?.n ?? 0) > 0;
+  let storico: number | null = null, base: number | null = null;
+  if (hasPrev) {
+    const prev = vatLiquidation(db, year - 1, p, false);
+    base = prev?.at(-1)?.gross_due ?? 0;
+    storico = Math.round(base * RULES_2026.accontoIva.percentuale);
+  } else notes.push(`Non ho fatture o corrispettivi del ${year - 1}: per il metodo storico serve l'IVA dovuta per ${quarterly ? 'il 4° trimestre (dichiarazione annuale)' : 'dicembre'} ${year - 1}. Se era a credito o l'attività è iniziata quest'anno, l'acconto non è dovuto.`);
+  // analitico: dal 1° del mese (o del trimestre) al 20 dicembre, con il credito che arriva dal periodo prima
+  const cur = vatLiquidation(db, year, p, false);
+  const last = cur?.at(-1);
+  const aFrom = quarterly ? `${year}-10-01` : `${year}-12-01`;
+  const pv = periodVat(db, p, aFrom, `${year}-12-20`);
+  const analitico = Math.max(0, pv.sales - pv.purchases - (last?.carry_in ?? 0));
+  const options: ['storico' | 'analitico', number][] = [['analitico', analitico]];
+  if (storico != null) options.unshift(['storico', storico]);
+  const [method, best] = options.reduce((a, b) => (b[1] < a[1] ? b : a));
+  const amount = best >= RULES_2026.accontoIva.minimo ? best : 0;
+  if (best > 0 && amount === 0) notes.push('Sotto 103,29 €: non si versa.');
+  notes.push('Il metodo previsionale (88% di quanto prevedi per l’ultimo periodo) può convenire se dicembre sarà più leggero: se lo scegli e sbagli in difetto si pagano sanzioni.');
+  return { year, due, storico, storico_base: base, analitico, analitico_from: aFrom, amount, method: amount ? method : null, notes };
 }
 
 // ---------- Ricavi e costi (principio di cassa) ----------
@@ -196,13 +263,14 @@ export function yearFlows(db: Db, year: number, today = todayIso()): YearFlows {
     "SELECT COALESCE(SUM(taxable_cents),0) AS s FROM invoices WHERE direction = 'emessa' AND date BETWEEN ? AND ? AND doc_type NOT IN ('TD16','TD17','TD18','TD19','TD21')",
     [from, to],
   )!.s;
+  const volumeAll = volume + receiptsVat(db, from, to).reduce((t, r) => t + r.taxable, 0);
   // senza IVA (forfettario, esonero) i ricavi sono l'incasso pieno e l'IVA pagata è un costo
   const revenue = (noVat ? sales.gross : sales.net) + tx.inc;
   const costs = (noVat ? buys.gross : buys.net + buys.nd) + tx.exp;
   const yearDays = year % 4 === 0 ? 366 : 365;
   const days = today < from ? 0 : today > to ? yearDays : Math.max(1, Math.round((Date.parse(today) - Date.parse(from)) / 86400000) + 1);
   const k = days > 0 && days < yearDays ? yearDays / days : 1;
-  return { year, revenue, costs, to_collect: toCollect, volume, days, revenue_proj: Math.round(revenue * k), costs_proj: Math.round(costs * k) };
+  return { year, revenue, costs, to_collect: toCollect, volume: volumeAll, days, revenue_proj: Math.round(revenue * k), costs_proj: Math.round(costs * k) };
 }
 
 // ---------- Soglie ----------
@@ -393,17 +461,43 @@ export function f24Schedule(db: Db, year: number, today = todayIso()): F24Item[]
     if (r.due.slice(0, 4) !== String(year)) continue;
     add(r.due, `IVA ${r.label}`, r.pay, 'iva', r.to >= today);
   }
+  // acconto IVA di dicembre
+  const acc = accontoIva(db, year, p);
+  if (acc) add(acc.due, `IVA: acconto ${year}`, acc.amount, 'iva', true);
+  // IMU degli immobili dell'impresa (quelli di casa sono nell'agenda)
+  for (const m of imuSchedule(db, year, 'impresa')) add(m.date, m.title, m.cents, 'imposte', false);
   const est = estimateYear(db, year, today);
-  const prevFlows = yearFlows(db, year - 1, today);
-  const prevEst = prevFlows.revenue || prevFlows.costs ? estimate(p, year - 1, prevFlows.revenue, prevFlows.costs) : null;
-  if (!est) return out;
-  const base = prevEst ?? est;
-  // imposte: saldo dell'anno prima e acconti (metodo storico)
-  const prevTax = p.prev_tax_cents ?? base.tax;
+  if (!est) return out.sort((x, y) => x.date.localeCompare(y.date));
+  const thisYear = Number(today.slice(0, 4));
+  const estOf = (y: number): Estimate | null => {
+    if (y === thisYear) return estimateYear(db, y, today);
+    if (y > thisYear) return null;
+    const f = yearFlows(db, y, today);
+    return f.revenue || f.costs ? estimate(p, y, f.revenue, f.costs) : null;
+  };
+  const taxOf = (y: number): number | null => (y === thisYear - 1 && p.prev_tax_cents != null ? p.prev_tax_cents : estOf(y)?.tax ?? null);
+  const accontiPaid = (y: number): number | null => {
+    if (y === thisYear - 1 && p.prev_acconti_cents != null) return p.prev_acconti_cents;
+    const t = taxOf(y - 1);
+    return t == null ? null : accontiSplit(t, !!p.isa).reduce((x, z) => x + z, 0);
+  };
+  const prev = estOf(year - 1);
+  const base = prev ?? est;
+  // imposte: saldo dell'anno prima (30 giugno) e acconti dell'anno (metodo storico)
+  const prevTax = taxOf(year - 1) ?? est.tax;
+  const paid = accontiPaid(year - 1);
+  if (paid != null && taxOf(year - 1) != null) add(`${year}-06-30`, `Imposte: saldo ${year - 1}`, (taxOf(year - 1) ?? 0) - paid, 'imposte', true);
   const [a1, a2] = accontiSplit(prevTax, !!p.isa);
   add(`${year}-06-30`, `Imposte: 1° acconto ${year}`, a1, 'imposte', true);
   add(`${year}-11-30`, `Imposte: ${a1 ? '2°' : 'unico'} acconto ${year}`, a2, 'imposte', true);
   if (base.surtax) add(`${year}-06-30`, `Addizionali ${year - 1} (saldo)`, base.surtax, 'imposte', true);
+  // contributi sul reddito: saldo dell'anno prima meno gli acconti versati (calcolati sull'anno ancora prima)
+  const prevVar = prev?.contributions.variable ?? null;
+  const prev2Var = estOf(year - 2)?.contributions.variable ?? null;
+  if (prevVar != null && prev2Var != null && (p.inps === 'artigiani' || p.inps === 'commercianti' || p.inps === 'gestione_separata')) {
+    const paidVar = p.inps === 'gestione_separata' ? Math.round(prev2Var * 0.8) : prev2Var;
+    add(`${year}-06-30`, `INPS: saldo ${year - 1} sul reddito`, prevVar - paidVar, 'contributi', true);
+  }
   // contributi
   if (p.inps === 'artigiani' || p.inps === 'commercianti') {
     const q = Math.round(est.contributions.fixed / 4);
