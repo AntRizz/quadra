@@ -5,6 +5,9 @@ import { listAccounts } from './repo';
 import { peopleAlerts, peopleTotals } from './peopleRepo';
 import { marketValue } from './investRepo';
 import { lastMonths, monthlyFlows } from './reports';
+import { openItems } from './invoices';
+import { f24Schedule, thresholds } from './tax';
+import { businessProfile } from './business';
 import {
   buildIcs,
   daysUntil,
@@ -208,9 +211,11 @@ export interface AgendaItem {
   date: string;
   title: string;
   amount_cents: number | null;
-  source: 'scadenza' | 'rata';
+  source: 'scadenza' | 'rata' | 'fattura' | 'fisco';
   reminder?: Reminder;
   loan_id?: number;
+  invoice_id?: number;
+  estimated?: boolean;
 }
 
 export function agenda(db: Db, from: string, to: string): AgendaItem[] {
@@ -226,6 +231,27 @@ export function agenda(db: Db, from: string, to: string): AgendaItem[] {
     for (const rata of loanStatus(l, addDays(from, -1)).schedule) {
       if (rata.date < from || rata.date > to || paid.has(rata.n)) continue;
       items.push({ key: `l${l.id}-${rata.n}`, date: rata.date, title: `${l.name}: rata ${rata.n}/${l.months}`, amount_cents: -rata.payment_cents, source: 'rata', loan_id: l.id });
+    }
+  }
+  if (businessProfile(db)) {
+    for (const o of openItems(db, from)) {
+      if (o.due > to) continue;
+      const i = o.invoice;
+      items.push({
+        key: `f${i.id}`,
+        date: o.due,
+        title: `${i.doc_type === 'TD04' ? 'Nota di credito' : i.direction === 'emessa' ? 'Da incassare' : 'Da pagare'}: ${i.counterpart} (n. ${i.number})`,
+        amount_cents: o.amount_cents,
+        source: 'fattura',
+        invoice_id: i.id,
+      });
+    }
+    const years = new Set([Number(from.slice(0, 4)), Number(to.slice(0, 4))]);
+    for (const y of years) {
+      for (const f of f24Schedule(db, y)) {
+        if (f.date < from || f.date > to) continue;
+        items.push({ key: `t${f.date}-${f.title}`, date: f.date, title: `F24 · ${f.title}`, amount_cents: -f.cents, source: 'fisco', estimated: f.estimated });
+      }
     }
   }
   return items.sort((a, b) => a.date.localeCompare(b.date));
@@ -293,7 +319,7 @@ export function forecast(db: Db, n = 6, today = todayIso()): Forecast {
 export interface Alert {
   level: 'rosso' | 'arancio' | 'info';
   text: string;
-  target: 'piano' | 'movimenti' | 'conti' | 'altro';
+  target: 'piano' | 'movimenti' | 'conti' | 'altro' | 'impresa';
 }
 
 export function alerts(db: Db, today = todayIso()): Alert[] {
@@ -316,6 +342,14 @@ export function alerts(db: Db, today = todayIso()): Alert[] {
     else if (p >= 0.9) out.push({ level: 'arancio', text: `Budget ${b.label} quasi finito: ${Math.round(p * 100)}%`, target: 'piano' });
   }
   for (const a of peopleAlerts(db, today)) out.push({ ...a, target: 'conti' });
+  if (businessProfile(db)) {
+    const late = openItems(db, today).filter((o) => o.amount_cents > 0 && o.days < 0);
+    if (late.length) {
+      const sum = late.reduce((s, o) => s + o.amount_cents, 0);
+      out.push({ level: 'arancio', text: `${late.length === 1 ? `Fattura a ${late[0].invoice.counterpart} scaduta da ${-late[0].days} giorni` : `${late.length} fatture scadute da incassare`} (${(sum / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })})`, target: 'impresa' });
+    }
+    for (const t of thresholds(db, today)) out.push({ ...t, target: 'impresa' });
+  }
   const f = forecast(db, 3, today);
   const neg = f.months.find((m) => m.balance_cents < 0);
   if (neg && f.start_cents > 0) out.push({ level: 'arancio', text: `La previsione va sotto zero a fine ${neg.month.slice(5)}/${neg.month.slice(0, 4)}`, target: 'piano' });

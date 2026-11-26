@@ -216,6 +216,43 @@ export const MIGRATIONS: string[] = [
   CREATE INDEX idx_work_date ON work_log(date);
   ALTER TABLE transactions ADD COLUMN job_id INTEGER REFERENCES jobs(id) ON DELETE SET NULL;
   `,
+  // v9: fatture elettroniche emesse e ricevute, con il riepilogo IVA per aliquota
+  `
+  CREATE TABLE invoices (
+    id INTEGER PRIMARY KEY,
+    direction TEXT NOT NULL CHECK (direction IN ('emessa','ricevuta')),
+    doc_type TEXT NOT NULL DEFAULT 'TD01',
+    number TEXT NOT NULL,
+    date TEXT NOT NULL,
+    counterpart TEXT NOT NULL,
+    counterpart_vat TEXT,
+    description TEXT,
+    taxable_cents INTEGER NOT NULL,
+    vat_cents INTEGER NOT NULL,
+    total_cents INTEGER NOT NULL,
+    withholding_cents INTEGER NOT NULL DEFAULT 0,
+    due_date TEXT,
+    comp_rate REAL,
+    vat_deductible INTEGER NOT NULL DEFAULT 1,
+    paid_tx_id INTEGER REFERENCES transactions(id) ON DELETE SET NULL,
+    paid_date TEXT,
+    job_id INTEGER REFERENCES jobs(id) ON DELETE SET NULL,
+    source TEXT NOT NULL DEFAULT 'xml',
+    dedupe TEXT NOT NULL UNIQUE,
+    notes TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX idx_invoices_date ON invoices(date);
+  CREATE TABLE invoice_vat (
+    invoice_id INTEGER NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+    rate REAL NOT NULL,
+    nature TEXT,
+    taxable_cents INTEGER NOT NULL,
+    vat_cents INTEGER NOT NULL,
+    esigibilita TEXT
+  );
+  CREATE INDEX idx_invoice_vat ON invoice_vat(invoice_id);
+  `,
 ];
 
 /** SQL per caricare le categorie di partenza (solo al primo avvio). */

@@ -9,15 +9,15 @@ import { downloadBytes } from './session';
 type View = 'diario' | 'lavori' | 'persone' | 'mese';
 const VKEY = 'quadra-work-view';
 
-export function WorkPage() {
+export function WorkPage({ embedded }: { embedded?: boolean } = {}) {
   const [view, setViewS] = useState<View>(() => {
     try { return (localStorage.getItem(VKEY) as View) || 'diario'; } catch { return 'diario'; }
   });
   const setView = (v: View) => { setViewS(v); try { localStorage.setItem(VKEY, v); } catch { /* comodità */ } };
   const agri = useQuery((d) => isAgricultural(businessProfile(d)));
   return (
-    <section className="page">
-      <h1>Lavoro</h1>
+    <section className={embedded ? '' : 'page'}>
+      {!embedded && <h1>Lavoro</h1>}
       <div className="plan-tabs">
         <Segmented<View> label="Sezione" value={view} onChange={setView} options={[{ value: 'diario', label: 'Diario' }, { value: 'lavori', label: agri ? 'Appezzamenti' : 'Commesse' }, { value: 'persone', label: 'Persone' }, { value: 'mese', label: 'Mese' }]} />
       </div>

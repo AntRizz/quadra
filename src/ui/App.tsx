@@ -10,11 +10,11 @@ import { ImportPage } from './Import';
 import { Accounts } from './Accounts';
 import { More } from './More';
 import { PlanPage } from './Plan';
-import { WorkPage } from './Work';
+import { BusinessPage } from './BusinessPage';
 import { businessProfile } from '../domain/business';
 import { AUTO_LOCK_MS, downloadBytes, hasVault, resumeSession, type SaveState, type Session } from './session';
 
-export type Tab = 'cruscotto' | 'movimenti' | 'importa' | 'conti' | 'piano' | 'lavoro' | 'altro';
+export type Tab = 'cruscotto' | 'movimenti' | 'importa' | 'conti' | 'piano' | 'impresa' | 'altro';
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'cruscotto', label: 'Cruscotto', icon: '◧' },
@@ -22,7 +22,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'importa', label: 'Importa', icon: '⇪' },
   { id: 'conti', label: 'Conti', icon: '▤' },
   { id: 'piano', label: 'Piano', icon: '◷' },
-  { id: 'lavoro', label: 'Lavoro', icon: '⚒' },
+  { id: 'impresa', label: 'Impresa', icon: '⚒' },
   { id: 'altro', label: 'Altro', icon: '⋯' },
 ];
 
@@ -139,7 +139,7 @@ export function App() {
         {tab === 'importa' && <ImportPage go={go} />}
         {tab === 'conti' && <Accounts />}
         {tab === 'piano' && <PlanPage />}
-        {tab === 'lavoro' && <WorkPage />}
+        {tab === 'impresa' && <BusinessPage />}
         {tab === 'altro' && <More />}
       </main>
       {(tab === 'cruscotto' || tab === 'movimenti') && (
@@ -166,7 +166,7 @@ export function App() {
 
 function TabBar({ tab, go }: { tab: Tab; go: (t: Tab) => void }) {
   const hasBiz = useQuery((db) => businessProfile(db) != null);
-  const tabs = TABS.filter((t) => t.id !== 'lavoro' || hasBiz);
+  const tabs = TABS.filter((t) => t.id !== 'impresa' || hasBiz);
   return (
       <nav className={`tabbar ${tabs.length > 6 ? 'many' : ''}`}>
         {tabs.map((t) => (

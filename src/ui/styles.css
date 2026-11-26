@@ -547,3 +547,13 @@ body.has-report { overflow: hidden; }
 .tabbar.many { grid-template-columns: repeat(7, 1fr); }
 .tabbar.many button span:last-child { font-size: 0.66rem; letter-spacing: -0.01em; }
 .tabbar.many .tab-icon { font-size: 1.05rem; }
+/* Impresa: fatture, IVA, tasse */
+.mini-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; margin: 6px 0 12px; }
+.mini-table td { padding: 6px 4px; border-bottom: 1px solid var(--line); }
+.mini-table td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mini-table tr:last-child td { border-bottom: 0; }
+.reserve { margin: 4px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); }
+.row.past { opacity: 0.55; }
+.notes { padding-left: 18px; margin: 0 0 14px; }
+.notes li { margin-bottom: 4px; }
+.kpi .small.neg { color: var(--neg); }

@@ -88,7 +88,7 @@ function Deadlines() {
                     <div className="row-sub">
                       {formatDate(it.date)} · {d < 0 ? `scaduta da ${-d} gg` : d === 0 ? 'oggi' : `tra ${d} gg`}
                       {it.reminder && it.reminder.recurrence !== 'nessuna' ? ` · ${RECURRENCES.find((r) => r.value === it.reminder!.recurrence)?.label.toLowerCase()}` : ''}
-                      {it.source === 'rata' ? ' · rata automatica' : ''}
+                      {it.source === 'rata' ? ' · rata automatica' : it.source === 'fattura' ? ' · fattura' : it.source === 'fisco' ? (it.estimated ? ' · importo stimato' : ' · F24') : ''}
                     </div>
                   </button>
                   <div className="row-actions">

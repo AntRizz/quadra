@@ -30,6 +30,29 @@ export interface BusinessProfile {
   coefficient?: number | null;
   /** primo anno di attività (per il 5% del forfettario) */
   start_year?: number | null;
+  /** partita IVA dell'impresa: serve a capire se una fattura è emessa o ricevuta */
+  vat_number?: string | null;
+  /** liquidazione IVA */
+  vat_period?: 'mensile' | 'trimestrale';
+  /** percentuale di compensazione prevalente (regime speciale agricolo), es. 7.3 */
+  comp_rate?: number | null;
+  /** soggetto ISA: acconti 50% + 50% invece di 40% + 60% */
+  isa?: boolean;
+  /** riduzione contributiva del 35% per forfettari artigiani/commercianti */
+  riduzione35?: boolean;
+  /** gestione separata con aliquota ridotta (pensionati o già iscritti a un'altra cassa) */
+  gs_ridotta?: boolean;
+  /** contributi annui da avviso INPS o dalla cassa (CD/IAP, casse professionali) */
+  inps_annual_cents?: number | null;
+  /** redditi catastali dei terreni (non rivalutati), somma di tutte le particelle */
+  rendita_dominicale_cents?: number | null;
+  rendita_agraria_cents?: number | null;
+  /** altri redditi IRPEF dell'anno (stipendio, pensione…): servono a trovare lo scaglione giusto */
+  other_income_cents?: number | null;
+  /** addizionali regionale + comunale, in percentuale */
+  addizionali_pct?: number | null;
+  /** imposta dell'anno scorso (per gli acconti); vuoto = la stima dall'app */
+  prev_tax_cents?: number | null;
 }
 
 export const isAgricultural = (p: BusinessProfile | null) => !!p && REGIMES.find((r) => r.value === p.regime)?.agri === true;
