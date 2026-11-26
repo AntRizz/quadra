@@ -544,6 +544,10 @@ body.has-report { overflow: hidden; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 .plan-tabs .segmented button { flex: 1 1 auto; padding-inline: 0.35rem; font-size: 0.86rem; }
+/* su schermi stretti (360 px) le voci non si troncano ("I…" al posto di IVA): la barra scorre di lato */
+.plan-tabs .segmented { overflow-x: auto; scrollbar-width: none; }
+.plan-tabs .segmented::-webkit-scrollbar { display: none; }
+.plan-tabs .segmented button { flex-shrink: 0; overflow: visible; text-overflow: clip; }
 .scope-switch { margin-bottom: 10px; }
 .scope-switch .segmented button { flex: 1; }
 .tabbar.many { grid-template-columns: repeat(7, 1fr); }
@@ -578,6 +582,12 @@ body.has-report { overflow: hidden; }
 /* Finanza dell'impresa */
 .ind-list .row { align-items: flex-start; gap: 10px; }
 .ind-value { white-space: nowrap; font-family: var(--serif); }
+.ind-list .row-title { white-space: normal; }
+.actions .segmented, .actions .segmented button { flex: 0 0 auto; overflow: visible; }
+/* schermi stretti: le barre a pulsanti stanno in una riga senza troncare le voci */
+@media (max-width: 380px) {
+  .segmented button { font-size: 0.82rem; padding-inline: 0.25rem; }
+}
 .cf-bars { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; align-items: end; height: 120px; margin: 10px 0 4px; }
 .cf-bar { border: 0; background: none; padding: 0; display: flex; flex-direction: column; align-items: center; height: 100%; cursor: pointer; }
 .cf-track { flex: 1; width: 100%; display: flex; align-items: flex-end; }
