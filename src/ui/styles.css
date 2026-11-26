@@ -598,3 +598,5 @@ body.has-report { overflow: hidden; }
 .meter > .meter-fill { position: relative; }
 .scen-table tr.sel td { font-weight: 600; }
 .scen-table td:first-child { font-size: .82rem; }
+.print-report .rep-block { overflow-x: auto; }
+.print-report .notice ul { margin: 4px 0 0; }

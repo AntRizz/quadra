@@ -38,6 +38,7 @@ describe('pacchetto per il commercialista', () => {
     expect(mov).toContain('1200,00');
     expect(files.map((f) => f.name)).toContain('corrispettivi-2026.csv');
     const z = acc.buildPackageZip(db, 2026, '2026-11-26')!;
-    expect(z.html).toContain('Riepilogo per il commercialista');
+    expect(z.html).toContain('per il commercialista');
+    expect(acc.summaryBody(db, s, '2026-11-26')).toContain('Corrispettivi');
   });
 });

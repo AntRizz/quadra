@@ -159,29 +159,58 @@ export function packageFiles(db: Db, year: number, today = todayIso()): { name: 
   return out;
 }
 
-/** Riepilogo in HTML: si apre nel browser e si stampa o salva in PDF. */
-export function summaryHtml(s: PackageSummary, files: string[]): string {
-  const row = (k: string, v: string) => `<tr><td>${html(k)}</td><td class="n">${html(v)}</td></tr>`;
+/**
+ * Riepilogo per il commercialista (scelta di Anto del 26/11: solo il PDF, niente file di dettaglio).
+ * Restituisce il corpo HTML: l'app lo mostra a schermo e lo stampa o salva in PDF.
+ */
+export function summaryBody(db: Db, s: PackageSummary, today = todayIso()): string {
+  const y = s.year;
+  const from = `${y}-01-01`, to = `${y}-12-31`;
+  const td = (v: unknown) => `<td>${html(v == null ? '' : String(v))}</td>`;
+  const tr = (cells: unknown[]) => `<tr>${cells.map(td).join('')}</tr>`;
+  const table = (head: string[], rows: unknown[][]) => rows.length ? `<table><thead><tr>${head.map((h) => `<th>${html(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(tr).join('')}</tbody></table>` : '<p class="rep-note">Nessun dato.</p>';
+  const kv = (rows: [string, string][]) => `<table><tbody>${rows.map(([k, v]) => tr([k, v])).join('')}</tbody></table>`;
+  const c = (x: number | null | undefined) => (x == null ? '' : formatCents(x));
+  const d = (x: string | null | undefined) => (x ? x.split('-').reverse().join('/') : '');
   const e = s.estimate;
-  return `<!doctype html><html lang="it"><head><meta charset="utf-8"><title>${html(s.name)} · riepilogo ${s.year}</title>
-<style>body{font:14px/1.45 system-ui,sans-serif;color:#222;max-width:760px;margin:24px auto;padding:0 16px}h1{font-size:22px;margin:0}h2{font-size:16px;margin:22px 0 6px;border-bottom:1px solid #ccc}
-table{width:100%;border-collapse:collapse}td,th{padding:4px 6px;border-bottom:1px solid #eee;text-align:left}.n{text-align:right;white-space:nowrap}.muted{color:#777;font-size:12px}.warn{background:#fff4e5;padding:8px 12px;border-radius:6px}</style></head><body>
-<h1>${html(s.name)}</h1><p class="muted">Riepilogo per il commercialista · anno ${s.year} · ${html(s.regime)}${s.vat_number ? ` · P.IVA ${html(s.vat_number)}` : ''} · preparato con Quadra il ${todayIso()}</p>
-${s.checks.length ? `<div class="warn"><b>Da sistemare:</b><ul>${s.checks.map((c) => `<li>${html(c)}</li>`).join('')}</ul></div>` : ''}
-<h2>Ricavi e costi (per cassa)</h2><table>${row('Ricavi incassati', formatCents(s.revenue))}${row('Costi pagati', formatCents(s.costs))}${row('Differenza', formatCents(s.revenue - s.costs))}${row('Fatture emesse non ancora incassate', formatCents(s.to_collect))}${row('Prelievi netti del titolare', formatCents(s.owner_draws))}</table>
-<h2>IVA</h2><table>${row('Fatture emesse / ricevute', `${s.invoices_out} / ${s.invoices_in}`)}${row('Giorni con corrispettivi', String(s.receipts_days))}${row('IVA versata o da versare nell’anno', formatCents(s.vat_due))}${row('di cui acconto di dicembre', formatCents(s.acconto_iva))}</table>
-<h2>Beni, finanziamenti, immobili</h2><table>${row(`Beni strumentali (${s.assets}): ammortamenti ${s.year}`, formatCents(s.depreciation))}${row(`Interessi passivi dei finanziamenti ${s.year}`, formatCents(s.loan_interest))}${row('Debito residuo a fine anno', formatCents(s.loan_residual))}${row('IMU immobili dell’impresa', formatCents(s.imu))}</table>
-${e ? `<h2>Stima imposte e contributi</h2><table>${row('Reddito', formatCents(e.income))}${row('Contributi', formatCents(e.contributions.total))}${row(e.kind === 'forfettario' ? 'Imposta sostitutiva' : 'IRPEF per l’impresa', formatCents(e.tax))}${row('Addizionali', formatCents(e.surtax))}${row('Totale', formatCents(e.total))}</table>` : ''}
-<h2>Versamenti F24 dell’anno</h2><table>${s.f24.map((f) => row(`${f.date} · ${f.title}${f.estimated ? ' (stima)' : ''}`, formatCents(f.cents))).join('') || row('Nessuno', '')}</table>
-<h2>File nel pacchetto</h2><ul>${files.map((f) => `<li>${html(f)}</li>`).join('')}</ul>
-<p class="muted">Stime gestionali calcolate dai dati inseriti nell’app: non sostituiscono la contabilità né la dichiarazione. Gli XML originali delle fatture restano nel cassetto fiscale dell’Agenzia delle Entrate.</p>
-</body></html>`;
+  const vat = tax.vatLiquidation(db, y) ?? [];
+  const inv = listInvoices(db, { year: y }).sort((a, b) => a.date.localeCompare(b.date));
+  const assets = fin.listAssets(db, y);
+  const loans = fin.businessLoans(db, today);
+  const props = fisco.listProperties(db).filter((x) => x.scope === 'impresa');
+  const rec = fisco.receiptsVat(db, from, to);
+  const sec = (title: string, body: string) => `<section class="rep-block"><h2>${html(title)}</h2>${body}</section>`;
+  return [
+    `<header class="rep-head"><div><div class="rep-brand">Quadra · per il commercialista</div><h1>${html(s.name)} · anno ${y}</h1></div><div class="rep-date">${html(s.regime)}${s.vat_number ? `<br>P.IVA ${html(s.vat_number)}` : ''}<br>creato il ${d(today)}</div></header>`,
+    s.checks.length ? `<div class="notice warn"><b>Da sistemare:</b><ul>${s.checks.map((x) => `<li>${html(x)}</li>`).join('')}</ul></div>` : '',
+    sec('Ricavi e costi (per cassa)', kv([['Ricavi incassati', c(s.revenue)], ['Costi pagati', c(s.costs)], ['Differenza', c(s.revenue - s.costs)], ['Fatture emesse non ancora incassate', c(s.to_collect)], ['Prelievi netti del titolare', c(s.owner_draws)]])),
+    e ? sec('Stima di imposte e contributi', kv([['Reddito', c(e.income)], ['Contributi', c(e.contributions.total)], [e.kind === 'forfettario' ? 'Imposta sostitutiva' : 'IRPEF per l’impresa', c(e.tax)], ['Addizionali', c(e.surtax)], ['Totale', c(e.total)]])) : '',
+    vat.length ? sec('Liquidazioni IVA', table(['Periodo', 'IVA vendite', 'IVA detraibile', 'Credito prec.', 'Acconto', 'Interessi', 'Da versare', 'Scadenza'],
+      vat.map((r) => [r.label, c(r.sales_vat), c(r.purchase_vat), c(r.carry_in), c(r.acconto), c(r.interest), c(r.pay), d(r.due)]))) : '',
+    rec.length ? sec('Corrispettivi', table(['Aliquota', 'Giorni', 'Incassato', 'Imponibile', 'IVA'], rec.map((r) => [`${r.rate}%`, r.days, c(r.gross), c(r.taxable), c(r.vat)]))) : '',
+    sec(`Fatture emesse (${s.invoices_out})`, table(['Data', 'Numero', 'Cliente', 'Imponibile', 'IVA', 'Incassata il'],
+      inv.filter((i) => i.direction === 'emessa').map((i) => [d(i.date), i.number, i.counterpart, c(i.taxable_cents), c(i.vat_cents), d(i.paid_date)]))),
+    sec(`Fatture ricevute (${s.invoices_in})`, table(['Data', 'Numero', 'Fornitore', 'Imponibile', 'IVA', 'Pagata il'],
+      inv.filter((i) => i.direction === 'ricevuta').map((i) => [d(i.date), i.number, i.counterpart, c(i.taxable_cents), c(i.vat_cents), d(i.paid_date)]))),
+    assets.length ? sec('Beni strumentali e ammortamenti', table(['Bene', 'Acquisto', 'Costo', 'Aliquota', `Quota ${y}`, 'Residuo'],
+      assets.map((a) => [a.asset.name, d(a.asset.purchase_date), c(a.asset.cost_cents), `${a.asset.rate}%`, c(a.quota_year), c(a.residual)]))) : '',
+    loans.length ? sec('Finanziamenti', table(['Finanziamento', 'Banca', `Rate ${y}`, `Interessi ${y}`, 'Residuo a fine anno'],
+      loans.map(({ loan }) => {
+        const plan = amortization(loan);
+        const inY = plan.filter((r) => r.date.startsWith(String(y)));
+        return [loan.name, loan.lender, c(inY.reduce((t, r) => t + r.payment_cents, 0)), c(inY.reduce((t, r) => t + r.interest_cents, 0)), c(plan.filter((r) => r.date <= to).at(-1)?.residual_cents ?? loan.principal_cents)];
+      }))) : '',
+    props.length ? sec('Immobili dell’impresa e IMU', table(['Immobile', 'Categoria', 'Base imponibile', 'Aliquota', 'IMU annua'],
+      props.map((x) => [x.name, x.cat_class ?? fisco.PROPERTY_KINDS.find((k) => k.value === x.kind)?.label, c(x.imu.base), `${x.rate_permille}‰`, x.imu.reason ? 'esente' : c(x.imu.yearly)]))) : '',
+    sec('Versamenti F24 dell’anno', table(['Scadenza', 'Versamento', 'Importo'], s.f24.map((f) => [d(f.date), f.title + (f.estimated ? ' (stima)' : ''), c(f.cents)]))),
+    `<p class="rep-foot">Stime gestionali calcolate dai dati inseriti in Quadra: non sostituiscono la contabilità né la dichiarazione. Gli XML delle fatture sono nel cassetto fiscale dell’Agenzia delle Entrate.</p>`,
+  ].join('\n');
 }
 
 export function buildPackageZip(db: Db, year: number, today = todayIso()): { zip: Uint8Array; summary: PackageSummary; html: string } | null {
   const s = packageSummary(db, year, today);
   if (!s) return null;
   const files = packageFiles(db, year, today);
-  const h = summaryHtml(s, ['riepilogo.html', ...files.map((f) => f.name)]);
+  const h = `<!doctype html><html lang="it"><head><meta charset="utf-8"><title>${html(s.name)} · ${year}</title></head><body>${summaryBody(db, s, today)}</body></html>`;
   return { zip: makeZip([{ name: 'riepilogo.html', data: h }, ...files]), summary: s, html: h };
 }

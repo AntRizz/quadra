@@ -31,7 +31,7 @@ export function BusinessPage() {
       <div className="page-head">
         <h1>{p?.name || 'Impresa'}</h1>
         <div className="head-actions">
-          <button className="btn small" onClick={() => setPack(true)}>📦 Commercialista</button>
+          <button className="btn small" onClick={() => setPack(true)}>📄 Commercialista</button>
           <button className="btn small" onClick={() => setProfile(true)}>⚙ Profilo</button>
         </div>
       </div>
