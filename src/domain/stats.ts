@@ -6,6 +6,7 @@ import { addDays, addMonths, daysBetween, todayIso } from './dates';
 import { merchantKey } from './rules';
 import { listAccounts } from './repo';
 import { marketValue } from './investRepo';
+import { legs, type Leg } from './ambiti';
 
 export type Preset = '1M' | '3M' | '6M' | 'YTD' | '1A' | 'TUTTO' | 'CUSTOM';
 export const PRESETS: { value: Preset; label: string }[] = [
@@ -73,40 +74,14 @@ function bucketKeys(r: Range, b: Bucket): string[] {
   return out;
 }
 
-interface TxLite {
-  id: number;
-  account_id: number;
-  date: string;
-  amount_cents: number;
-  description: string;
-  category_id: number | null;
-  kind: 'flow' | 'ext' | 'skip';
-}
+type TxLite = Leg;
 
 /**
- * Movimenti del periodo. Con un ambito (casa o impresa) i giroconti verso l'altro ambito diventano "ext":
- * per l'impresa sono i prelievi e gli apporti del titolare, per la casa i soldi presi dall'impresa.
+ * Movimenti del periodo visti dall'ambito scelto (vedi ambiti.ts): la categoria decide di chi è il movimento,
+ * il conto da dove escono i soldi; i passaggi tra Casa e Impresa sono "ext" (prelievi e apporti del titolare).
  */
 function txIn(db: Db, r: Range, accountId?: number | null): TxLite[] {
-  const sc = scoped(r);
-  const params: (string | number)[] = [];
-  if (sc) params.push(sc);
-  params.push(r.from, r.to);
-  if (accountId) params.push(accountId);
-  if (sc) params.push(sc);
-  return db.all<TxLite>(
-    `SELECT t.id, t.account_id, t.date, t.amount_cents, t.description, t.category_id,
-            CASE WHEN t.is_transfer = 0 THEN 'flow'
-                 WHEN t.transfer_peer_id IS NULL AND t.plan_ref IS NULL THEN 'ext'
-                 ${sc ? "WHEN pa.scope IS NOT NULL AND pa.scope <> ? THEN 'ext'" : ''}
-                 ELSE 'skip' END AS kind
-       FROM transactions t
-       JOIN accounts a ON a.id = t.account_id
-       LEFT JOIN transactions p ON p.id = t.transfer_peer_id
-       LEFT JOIN accounts pa ON pa.id = p.account_id
-      WHERE t.date BETWEEN ? AND ? ${accountId ? 'AND t.account_id = ?' : ''} ${sc ? 'AND a.scope = ?' : ''}`,
-    params,
-  );
+  return legs(db, r.from, r.to, r.scope, accountId);
 }
 
 export interface Totals {

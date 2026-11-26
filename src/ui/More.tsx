@@ -1,3 +1,4 @@
+import { categoryShares, setCategoryShare } from '../domain/ambiti';
 import { useEffect, useState } from 'react';
 import { BiometricCancelledError, BiometricUnsupportedError, biometricAvailable, biometricEnabled, disableBiometric, enableBiometric } from '../crypto/biometric';
 import { AccountSelect, CategorySelect, Empty, Field, Segmented, Sheet, inputToCents, useApp, useQuery } from './common';
@@ -25,7 +26,7 @@ export function More() {
         <li><button className="row" onClick={() => setView('impresa')}><div><div className="row-title">{profile ? profile.name : 'La tua impresa'}</div><div className="row-sub">{profile ? 'Profilo fiscale e contributivo dell\u2019impresa' : 'Hai una partita IVA, agricola o no? Tieni separati i soldi dell\u2019impresa'}</div></div>›</button></li>
         <li><button className="row" onClick={() => setView('categorie')}><div><div className="row-title">Categorie</div><div className="row-sub">Aggiungi o rinomina le voci di spesa e di entrata</div></div>›</button></li>
       </ul>
-      <p className="muted small center">Versione 0.7.1 · fatture elettroniche, IVA, tasse e salvadanaio delle tasse · i dati restano su questo dispositivo</p>
+      <p className="muted small center">Versione 0.8 · Casa, Impresa e Insieme, fatture, IVA, tasse · i dati restano su questo dispositivo</p>
     </section>
   );
 }
@@ -158,6 +159,14 @@ function Categories({ back }: { back: () => void }) {
   const { db } = useApp();
   const cats = useQuery((d) => repo.listCategories(d));
   const groups = cats.filter((c) => c.parent_id == null);
+  const hasBiz = useQuery((d) => d.getMeta('business_profile') != null);
+  const shares = useQuery((d) => categoryShares(d));
+  const scopes = useQuery((d) => new Map(d.all<{ id: number; scope: string }>('SELECT id, scope FROM categories').map((c) => [c.id, c.scope])));
+  function share(id: number, name: string) {
+    const v = window.prompt(`${name}: quanta parte è dell'impresa? (0-100, vuoto = nessuna divisione)`, shares[id] != null ? String(shares[id]) : '');
+    if (v == null) return;
+    setCategoryShare(db, id, v.trim() === '' ? null : Number(v.replace(',', '.').replace('%', '')) || 0);
+  }
   function add(parentId: number, kind: 'uscita' | 'entrata') {
     const name = window.prompt('Nome della nuova voce');
     if (name?.trim()) repo.createCategory(db, name, parentId, kind);
@@ -191,8 +200,10 @@ function Categories({ back }: { back: () => void }) {
                 <div>
                   <div className="row-title">{c.name}</div>
                   {c.tax_tag && <div className="row-sub">possibile detrazione 730: {c.tax_tag}</div>}
+                  {hasBiz && shares[c.id] != null && <div className="row-sub">🚜 {shares[c.id].toLocaleString('it-IT')}% all&rsquo;impresa</div>}
                 </div>
                 <div className="row-actions">
+                  {hasBiz && g.kind === 'uscita' && scopes.get(c.id) !== 'impresa' && <button className="btn small" onClick={() => share(c.id, c.name)}>Quota impresa</button>}
                   <button className="btn small" onClick={() => rename(c.id, c.name)}>Rinomina</button>
                   <button className="btn small danger" onClick={() => remove(c.id, c.name)}>Elimina</button>
                 </div>

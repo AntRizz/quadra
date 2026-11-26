@@ -11,6 +11,7 @@ import { Accounts } from './Accounts';
 import { More } from './More';
 import { PlanPage } from './Plan';
 import { BusinessPage } from './BusinessPage';
+import { GlobalScopeSwitch, ScopeProvider } from './Business';
 import { businessProfile } from '../domain/business';
 import { AUTO_LOCK_MS, downloadBytes, hasVault, resumeSession, type SaveState, type Session } from './session';
 
@@ -124,6 +125,7 @@ export function App() {
 
   return (
     <AppProvider session={session} lock={lock} toast={toast}>
+      <ScopeProvider>
       <header className="topbar">
         <span className="brand">Quadra</span>
         <StatusLamp state={exiting || saveState === 'errore' ? 'rosso' : dirty || saveState === 'in salvataggio' ? 'arancio' : 'verde'} error={saveState === 'errore'} />
@@ -133,6 +135,7 @@ export function App() {
         <button className="icon-btn" onClick={askLock} aria-label="Blocca">🔒</button>
         <ThemeButton />
       </header>
+      <GlobalScopeSwitch />
       <main className="content">
         {tab === 'cruscotto' && <Dashboard go={go} />}
         {tab === 'movimenti' && <Transactions key={txKey} initialUncategorized={uncat} />}
@@ -160,6 +163,7 @@ export function App() {
         </div>
       )}
       <TabBar tab={tab} go={go} />
+      </ScopeProvider>
     </AppProvider>
   );
 }

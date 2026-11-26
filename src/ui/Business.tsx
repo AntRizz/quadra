@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { createContext, useContext, useState, type ReactNode } from 'react';
 import { Field, Picker, Segmented, centsToInput, inputToCents, useApp, useQuery } from './common';
 import * as biz from '../domain/business';
 
@@ -125,21 +125,26 @@ export function BusinessProfileForm({ onSaved }: { onSaved?: () => void }) {
   );
 }
 
-/** Interruttore Tutto / Casa / Impresa (compare solo se c'è almeno un conto dell'impresa). */
-export function ScopeSwitch({ value, onChange }: { value: biz.ScopeFilter; onChange: (v: biz.ScopeFilter) => void }) {
-  const has = useQuery((d) => biz.hasBusinessAccounts(d));
-  if (!has) return null;
-  return (
-    <div className="scope-switch">
-      <Segmented label="Ambito" value={value} onChange={onChange} options={[{ value: 'tutto', label: 'Tutto' }, { value: 'casa', label: '🏠 Casa' }, { value: 'impresa', label: '🚜 Impresa' }]} />
-    </div>
-  );
+/** Ambito scelto in alto: vale per tutte le schede. All'apertura è sempre "Insieme" (decisione di Anto). */
+const ScopeCtx = createContext<[biz.ScopeFilter, (v: biz.ScopeFilter) => void]>(['tutto', () => {}]);
+
+export function ScopeProvider({ children }: { children: ReactNode }) {
+  const [v, setV] = useState<biz.ScopeFilter>('tutto');
+  return <ScopeCtx.Provider value={[v, setV]}>{children}</ScopeCtx.Provider>;
 }
 
-const SKEY = 'quadra-scope';
 export function useScope(): [biz.ScopeFilter, (v: biz.ScopeFilter) => void] {
-  const [v, setV] = useState<biz.ScopeFilter>(() => {
-    try { return (localStorage.getItem(SKEY) as biz.ScopeFilter) || 'tutto'; } catch { return 'tutto'; }
-  });
-  return [v, (x) => { setV(x); try { localStorage.setItem(SKEY, x); } catch { /* comodità */ } }];
+  return useContext(ScopeCtx);
+}
+
+/** Selettore Insieme / Casa / Impresa sotto la barra in alto (compare solo se c'è almeno un conto dell'impresa). */
+export function GlobalScopeSwitch() {
+  const has = useQuery((d) => biz.hasBusinessAccounts(d));
+  const [value, onChange] = useScope();
+  if (!has) return null;
+  return (
+    <div className={`scope-strip scope-${value}`}>
+      <Segmented label="Ambito" value={value} onChange={onChange} options={[{ value: 'tutto', label: 'Insieme' }, { value: 'casa', label: '🏠 Casa' }, { value: 'impresa', label: '🚜 Impresa' }]} />
+    </div>
+  );
 }

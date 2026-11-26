@@ -4,7 +4,7 @@ import * as st from '../domain/stats';
 import { formatDate, todayIso } from '../domain/dates';
 import { formatCents } from '../domain/money';
 import { PaceCard } from './Pace';
-import { ScopeSwitch, useScope } from './Business';
+import { useScope } from './Business';
 import { hasBusinessAccounts } from '../domain/business';
 import { ReportOverlay } from './Report';
 import { Bars, Donut, LineChart, ShareList, bucketLabel, compactEuro, shortDate, topWithOther, type DonutItem } from './charts';
@@ -27,7 +27,7 @@ export function StatsPage() {
   const [preset, setPreset] = useState<st.Preset>(loadPreset);
   const today = todayIso();
   const [custom, setCustom] = useState<st.Range>({ from: `${today.slice(0, 4)}-01-01`, to: today });
-  const [scope, setScope] = useScope();
+  const [scope] = useScope();
   const base = useQuery((db) => st.presetRange(db, preset, today, custom), [preset, custom.from, custom.to]);
   const hasBiz = useQuery((db) => hasBusinessAccounts(db));
   const range: st.Range = useMemo(() => ({ ...base, scope: hasBiz ? scope : 'tutto' }), [base.from, base.to, scope, hasBiz]);
@@ -51,7 +51,6 @@ export function StatsPage() {
 
   return (
     <>
-      <ScopeSwitch value={scope} onChange={setScope} />
       <div className="period-bar" role="radiogroup" aria-label="Periodo">
         {st.PRESETS.map((p) => (
           <button key={p.value} role="radio" aria-checked={preset === p.value} className={preset === p.value ? 'on' : ''} onClick={() => choose(p.value)} aria-label={p.value === 'CUSTOM' ? 'Periodo personalizzato' : undefined}>
@@ -77,7 +76,7 @@ export function StatsPage() {
         <div className="summary-grid">
           <Kpi label="Entrate" value={tot.income_cents} before={totPrev.income_cents} good="up" />
           <Kpi label="Uscite" value={tot.expense_cents} before={totPrev.expense_cents} good="down" />
-          <Kpi label="Risparmio" value={tot.net_cents} before={totPrev.net_cents} good="up" signed extra={tot.savings_rate == null ? undefined : `${Math.round(tot.savings_rate * 100)}% delle entrate`} />
+          <Kpi label={range.scope === 'impresa' ? 'Margine' : 'Risparmio'} value={tot.net_cents} before={totPrev.net_cents} good="up" signed extra={tot.savings_rate == null ? undefined : `${Math.round(tot.savings_rate * 100)}% delle entrate`} />
         </div>
         <p className="summary-foot">
           Spesa media {formatCents(tot.avg_month_expense_cents)}/mese · {formatCents(tot.avg_day_expense_cents)}/giorno

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { AccountSelect, CategorySelect, Empty, Field, Money, Picker, Segmented, Sheet, type PickOption, centsToInput, inputToCents, useApp, useQuery } from './common';
 import * as repo from '../domain/repo';
+import { setCategoryShare, shouldAskShare } from '../domain/ambiti';
 import * as people from '../domain/peopleRepo';
 import { LinkRepayment, PersonEditor } from './People';
 import { merchantKey } from '../domain/rules';
@@ -85,9 +86,11 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
                         <span className={`chip ${t.category_source === 'storico' || t.category_source === 'dizionario' ? 'guess' : ''}`} title={t.category_source === 'storico' ? 'Proposta da movimenti simili' : t.category_source === 'dizionario' ? 'Proposta automatica: tocca per confermare' : undefined}>
                           {t.category_label}
                         </span>
-                      ) : (
-                        <span className="chip todo">Da categorizzare</span>
-                      )}
+                      ) : null}
+                      {!t.is_transfer && t.category_label && t.cat_scope && t.acc_scope && t.cat_scope !== t.acc_scope ? (
+                        <span className="cross-tag">{t.cat_scope === 'impresa' ? 'dell’impresa, pagato da casa' : 'di casa, pagato dall’impresa'}</span>
+                      ) : null}
+                      {t.is_transfer || t.category_label ? null : <span className="chip todo">Da categorizzare</span>}
                     </div>
                   </div>
                   <Money cents={t.amount_cents} signed />
@@ -133,6 +136,7 @@ export function TxEditor({ tx, defaultAccount, onClose }: { tx: repo.TxRow | nul
   const [error, setError] = useState<string | null>(null);
   const [personSheet, setPersonSheet] = useState<'nuovo' | 'restituzione' | null>(null);
   const [pending, setPending] = useState<Uint8Array[]>([]);
+  const [askShare, setAskShare] = useState<{ id: number; name: string } | null>(null);
   const jobs = useQuery((d) => (businessProfile(d) ? work.listJobs(d) : []));
   const [jobId, setJobId] = useState<number | null>(tx?.job_id ?? null);
   const link = useQuery((d) => (tx ? people.loanOfTransaction(d, d.get<{ plan_ref: string | null }>('SELECT plan_ref FROM transactions WHERE id = ?', [tx.id])?.plan_ref) : null), [tx?.id]);
@@ -157,6 +161,8 @@ export function TxEditor({ tx, defaultAccount, onClose }: { tx: repo.TxRow | nul
         toast(`Regola creata per "${pattern}". ${n ? `${n} movimenti categorizzati.` : ''}`);
       }
     }
+    const ask = shouldAskShare(db, category);
+    if (ask && isExpense) return setAskShare(ask);
     onClose();
   }
 
@@ -166,6 +172,7 @@ export function TxEditor({ tx, defaultAccount, onClose }: { tx: repo.TxRow | nul
     onClose();
   }
 
+  if (askShare) return <SharePrompt category={askShare} onClose={onClose} />;
   // il foglio del prestito sostituisce quello del movimento (niente fogli sovrapposti)
   if (tx && personSheet === 'nuovo') return <PersonEditor loan={null} fromTx={tx} onClose={onClose} />;
   if (tx && personSheet === 'restituzione') return <LinkRepayment tx={tx} onClose={onClose} />;
@@ -286,5 +293,30 @@ function GroupCategorizer({ accountId }: { accountId: number | null }) {
       </ul>
       {!all && groups.some((g) => g.count === 1) && <button className="btn small" onClick={() => setAll(true)}>Mostra anche i movimenti singoli</button>}
     </div>
+  );
+}
+
+/** Spesa promiscua: alla prima volta chiede quanta parte è dell'azienda e la ricorda per la categoria. */
+function SharePrompt({ category, onClose }: { category: { id: number; name: string }; onClose: () => void }) {
+  const { db, toast } = useApp();
+  const [free, setFree] = useState('');
+  const pick = (pct: number) => {
+    setCategoryShare(db, category.id, pct);
+    toast(pct ? `${category.name}: ${pct.toLocaleString('it-IT')}% all’impresa, da ora in automatico.` : `${category.name}: tutto di casa.`);
+    onClose();
+  };
+  return (
+    <Sheet title="Quanto è per l’azienda?" onClose={onClose}>
+      <p><b>{category.name}</b> spesso serve sia alla casa sia all&rsquo;impresa. Che parte di queste spese è dell&rsquo;azienda?</p>
+      <div className="share-opts">
+        {[0, 25, 50, 100].map((p) => <button key={p} className="btn" onClick={() => pick(p)}>{p}%</button>)}
+      </div>
+      <Field label="Altra percentuale"><input inputMode="decimal" value={free} onChange={(e) => setFree(e.target.value)} placeholder="es. 30" /></Field>
+      <div className="actions">
+        <button className="btn" onClick={onClose}>Decido dopo</button>
+        <button className="btn primary" disabled={!free.trim()} onClick={() => pick(Number(free.replace(',', '.')) || 0)}>Usa questa</button>
+      </div>
+      <p className="muted small">Vale per tutte le spese di questa categoria, anche quelle già registrate. Si cambia in Altro › Categorie.</p>
+    </Sheet>
   );
 }

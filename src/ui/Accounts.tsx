@@ -13,6 +13,7 @@ const INSTITUTIONS = ['Revolut', 'Satispay', 'BBVA', 'Poste Italiane', 'Scalable
 export function Accounts() {
   const accounts = useQuery((db) => repo.listAccounts(db, true).map((a) => (a.kind === 'investimenti' ? { ...a, balance_cents: marketValue(db, a) } : a)));
   const [editing, setEditing] = useState<repo.AccountWithBalance | 'new' | null>(null);
+  const hasImpresa = accounts.some((a) => a.scope === 'impresa');
   return (
     <section className="page">
       <div className="page-head">
@@ -20,19 +21,31 @@ export function Accounts() {
         <button className="btn primary" onClick={() => setEditing('new')}>+ Nuovo conto</button>
       </div>
       {!accounts.length && <Empty>Aggiungi il primo conto: conto corrente, carta, Revolut, PayPal, contanti…</Empty>}
-      <ul className="list card">
-        {accounts.map((a) => (
-          <li key={a.id}>
-            <button className={`row ${a.archived ? 'archived' : ''}`} onClick={() => setEditing(a)}>
-              <div>
-                <div className="row-title">{a.name}{a.archived ? ' (archiviato)' : ''}</div>
-                <div className="row-sub">{a.scope === 'impresa' ? '🚜 Impresa · ' : ''}{ACCOUNT_KINDS.find((k) => k.value === a.kind)?.label}{a.institution ? ` · ${a.institution}` : ''} · {a.tx_count} movimenti</div>
-              </div>
-              <Money cents={a.balance_cents} currency={a.currency} />
-            </button>
-          </li>
-        ))}
-      </ul>
+      {(hasImpresa ? (['casa', 'impresa'] as const) : (['casa'] as const)).map((sc) => {
+        const list = accounts.filter((a) => !hasImpresa || (a.scope ?? 'casa') === sc);
+        const total = list.filter((a) => !a.archived && a.currency === 'EUR').reduce((t, a) => t + a.balance_cents, 0);
+        return (
+          <div key={sc}>
+            {hasImpresa && <div className="day-head acc-group"><span>{sc === 'casa' ? '🏠 Casa' : '🚜 Impresa'}</span><Money cents={total} /></div>}
+            <ul className="list card">
+              {list.map((a) => (
+                <li key={a.id}>
+                  <button className={`row ${a.archived ? 'archived' : ''}`} onClick={() => setEditing(a)}>
+                    <div>
+                      <div className="row-title">{a.name}{a.archived ? ' (archiviato)' : ''}</div>
+                      <div className="row-sub">{ACCOUNT_KINDS.find((k) => k.value === a.kind)?.label}{a.institution ? ` · ${a.institution}` : ''} · {a.tx_count} movimenti</div>
+                    </div>
+                    <Money cents={a.balance_cents} currency={a.currency} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })}
+      {hasImpresa && (
+        <div className="day-head acc-group"><span>Insieme</span><Money cents={accounts.filter((a) => !a.archived && a.currency === 'EUR').reduce((t, a) => t + a.balance_cents, 0)} /></div>
+      )}
       <InvestmentsSection />
       <LoansSection />
       <GoalsSection />

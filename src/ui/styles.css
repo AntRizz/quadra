@@ -561,3 +561,14 @@ body.has-report { overflow: hidden; }
 .reserve-card.scoperto { border-color: var(--neg); }
 .reserve-card.indietro { border-color: #e08a1e; }
 .reserve-card .neg { color: var(--neg); }
+/* Ambito globale: Insieme / Casa / Impresa */
+.scope-strip { max-width: 760px; margin: 0 auto; padding: 8px 16px 6px; border-bottom: 3px solid var(--line); }
+.scope-strip .segmented button { flex: 1; }
+.scope-strip.scope-casa { border-bottom-color: var(--accent); }
+.scope-strip.scope-impresa { border-bottom-color: #7d8c4f; }
+.quad-table td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.quad-ok { color: var(--pos); font-weight: 600; }
+.quad-ko { color: var(--neg); font-weight: 600; }
+.cross-tag { display: inline-block; font-size: 0.72rem; padding: 1px 6px; border-radius: 999px; background: var(--surface-2); color: var(--muted); margin-left: 4px; }
+.share-opts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0 12px; }
+.acc-group { display: flex; justify-content: space-between; align-items: baseline; }

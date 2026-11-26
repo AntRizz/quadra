@@ -1,3 +1,4 @@
+import { ScopeMonthCard } from './Ambiti';
 import { useState } from 'react';
 import { Empty, Money, Segmented, useQuery } from './common';
 import { PaceCard } from './Pace';
@@ -63,6 +64,7 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: { uncategorized?: boolea
           {d.lastBackupDays == null ? 'Non hai ancora fatto un backup.' : `Ultimo backup ${d.lastBackupDays} giorni fa.`} Salvalo ora →
         </button>
       )}
+      <ScopeMonthCard />
       {al.length > 0 && (
         <div className="card alerts">
           <h2>Avvisi</h2>

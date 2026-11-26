@@ -5,6 +5,7 @@ import { addDays, todayIso } from './dates';
 import { businessProfile, type BusinessProfile } from './business';
 import { REVERSE_TYPES } from './fatturapa';
 import type { InvDirection } from './invoices';
+import { legs } from './ambiti';
 
 // ---------- Regole 2026 ----------
 // Fonti: legge di bilancio 2026 (IRPEF 23/33/43), INPS circ. 14/2026 (artigiani e commercianti),
@@ -162,7 +163,7 @@ export interface YearFlows {
   costs_proj: number;
 }
 
-const EXCLUDED_COSTS = ['Imposte e contributi', 'Investimenti (macchine, impianti)'];
+const EXCLUDED_COSTS = ['Imposte e contributi', 'Investimenti (macchine, impianti)', 'IVA versata'];
 
 export function yearFlows(db: Db, year: number, today = todayIso()): YearFlows {
   const from = `${year}-01-01`, to = `${year}-12-31`;
@@ -178,14 +179,15 @@ export function yearFlows(db: Db, year: number, today = todayIso()): YearFlows {
   const sales = inv('emessa');
   const buys = inv('ricevuta');
   // movimenti dell'impresa non legati a fatture (vendite al banco, spese senza fattura elettronica, stipendi…)
-  const tx = db.get<{ inc: number; exp: number }>(
-    `SELECT COALESCE(SUM(CASE WHEN t.amount_cents > 0 THEN t.amount_cents ELSE 0 END),0) AS inc,
-            COALESCE(SUM(CASE WHEN t.amount_cents < 0 AND (c.name IS NULL OR c.name NOT IN (${EXCLUDED_COSTS.map(() => '?').join(',')})) THEN -t.amount_cents ELSE 0 END),0) AS exp
-     FROM transactions t JOIN accounts a ON a.id = t.account_id LEFT JOIN categories c ON c.id = t.category_id
-     WHERE t.is_transfer = 0 AND t.date BETWEEN ? AND ? AND (a.scope = 'impresa' OR c.scope = 'impresa')
-       AND t.id NOT IN (SELECT paid_tx_id FROM invoices WHERE paid_tx_id IS NOT NULL)`,
-    [...EXCLUDED_COSTS, from, to],
-  )!;
+  // stessa regola delle statistiche (ambiti.ts): conta la quota d'impresa di ogni movimento, da qualunque conto sia pagato
+  const linked = new Set(db.all<{ id: number }>('SELECT paid_tx_id AS id FROM invoices WHERE paid_tx_id IS NOT NULL').map((r) => r.id));
+  const catNames = new Map(db.all<{ id: number; name: string }>('SELECT id, name FROM categories').map((c) => [c.id, c.name]));
+  const tx = { inc: 0, exp: 0 };
+  for (const l of legs(db, from, to, 'impresa')) {
+    if (l.kind !== 'flow' || linked.has(l.id)) continue;
+    if (l.amount_cents > 0) tx.inc += l.amount_cents;
+    else if (!EXCLUDED_COSTS.includes(catNames.get(l.category_id ?? -1) ?? '')) tx.exp -= l.amount_cents;
+  }
   const toCollect = db.get<{ s: number }>(
     "SELECT COALESCE(SUM(total_cents - withholding_cents),0) AS s FROM invoices WHERE direction = 'emessa' AND paid_date IS NULL AND date <= ?",
     [to],
