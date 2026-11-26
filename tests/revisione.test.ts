@@ -135,3 +135,21 @@ describe('rate dei finanziamenti dell’impresa', () => {
     expect(repo.upgradeData(db)).toBe(false);
   });
 });
+
+describe('aggiornamento da v1.0', () => {
+  it('un archivio con lo schema 13 passa al 14 senza perdere dati', async () => {
+    const { seedCategoriesSql } = await import('../src/db/schema');
+    const raw = new SQL.Database();
+    for (const m of MIGRATIONS.slice(0, 13)) raw.exec(m);
+    for (const s of seedCategoriesSql()) raw.run(s.sql, s.params);
+    raw.run("INSERT INTO meta (key, value) VALUES ('schema_version', '13')");
+    raw.run("INSERT INTO accounts (name, kind, opening_balance_cents) VALUES ('Vecchio', 'conto', 500)");
+    raw.run("INSERT INTO import_batches (account_id, file_name, rows_total, rows_new, rows_duplicate) VALUES (1, 'a.csv', 1, 1, 0)");
+    raw.run("INSERT INTO transactions (account_id, date, amount_cents, description, import_batch_id) VALUES (1, '2026-01-02', -100, 'x', 1)");
+    const db = Db.create(SQL, raw.export());
+    expect(db.getMeta('schema_version')).toBe(String(MIGRATIONS.length));
+    expect(repo.balanceAt(db, 1, '2026-12-31')).toBe(400);
+    repo.undoImport(db, 1); // i batch vecchi hanno correzione 0: il saldo iniziale non cambia
+    expect(repo.getAccount(db, 1)!.opening_balance_cents).toBe(500);
+  });
+});
