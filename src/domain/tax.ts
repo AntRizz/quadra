@@ -432,11 +432,9 @@ export function monthlyReserve(e: Estimate): number {
 }
 
 // ---------- Salvadanaio delle tasse ----------
-// I soldi per gli F24 possono stare su un conto separato (l'app ne legge il saldo)
-// oppure restare sul conto dell'impresa come quota tenuta solo nell'app.
+// I soldi per gli F24 restano sul conto dell'impresa: l'app tiene la quota "impegnata per le tasse".
 
 export interface ReserveSettings {
-  account_id: number | null;
   /** movimenti della quota tenuta nell'app: + messo da parte, − usato */
   moves: { date: string; cents: number; note?: string }[];
 }
@@ -446,9 +444,9 @@ const RKEY = 'tax_reserve';
 export function reserveSettings(db: Db): ReserveSettings {
   try {
     const r = JSON.parse(db.getMeta(RKEY) ?? '') as ReserveSettings;
-    return { account_id: r.account_id ?? null, moves: Array.isArray(r.moves) ? r.moves : [] };
+    return { moves: Array.isArray(r.moves) ? r.moves : [] };
   } catch {
-    return { account_id: null, moves: [] };
+    return { moves: [] };
   }
 }
 
@@ -462,9 +460,9 @@ export function addReserveMove(db: Db, cents: number, date = todayIso(), note?: 
 }
 
 export interface ReserveStatus {
-  source: 'conto' | 'app';
-  account_name: string | null;
-  balance: number; // quanto c'è oggi nel salvadanaio
+  balance: number; // quota messa da parte oggi
+  business_liquid: number; // saldo dei conti dell'impresa
+  free: number; // saldo dei conti dell'impresa meno la quota per le tasse
   upcoming: F24Item[]; // F24 dei prossimi 12 mesi
   needed_12m: number;
   monthly: number; // quanto mettere da parte al mese per arrivare pronti a ogni scadenza
@@ -480,16 +478,14 @@ export function reserveStatus(db: Db, today = todayIso()): ReserveStatus | null 
   const p = businessProfile(db);
   if (!p) return null;
   const s = reserveSettings(db);
-  let balance: number;
-  let accountName: string | null = null;
-  if (s.account_id != null) {
-    const a = db.get<{ name: string; opening_balance_cents: number }>('SELECT name, opening_balance_cents FROM accounts WHERE id = ?', [s.account_id]);
-    const sum = db.get<{ s: number }>('SELECT COALESCE(SUM(amount_cents),0) AS s FROM transactions WHERE account_id = ? AND date <= ?', [s.account_id, today])!.s;
-    balance = (a?.opening_balance_cents ?? 0) + sum;
-    accountName = a?.name ?? null;
-  } else {
-    balance = s.moves.filter((m) => m.date <= today).reduce((t, m) => t + m.cents, 0);
-  }
+  // scelta di Anto (26/11): i soldi restano sul conto dell'impresa, la quota è tenuta solo nell'app
+  const balance = s.moves.filter((m) => m.date <= today).reduce((t, m) => t + m.cents, 0);
+  const liquid = db.get<{ s: number }>(
+    `SELECT COALESCE(SUM(a.opening_balance_cents),0) + COALESCE((SELECT SUM(t.amount_cents) FROM transactions t JOIN accounts b ON b.id = t.account_id
+       WHERE b.scope = 'impresa' AND b.archived = 0 AND b.kind <> 'investimenti' AND t.date <= ?),0) AS s
+     FROM accounts a WHERE a.scope = 'impresa' AND a.archived = 0 AND a.kind <> 'investimenti'`,
+    [today],
+  )!.s;
   const y = Number(today.slice(0, 4));
   const horizon = addDays(today, 365);
   const seen = new Set<string>();
@@ -513,9 +509,9 @@ export function reserveStatus(db: Db, today = todayIso()): ReserveStatus | null 
   const daysToNext = nextDate ? Math.round((Date.parse(nextDate) - Date.parse(today)) / 86400000) : Infinity;
   const level = shortfall > 0 && daysToNext <= 30 ? 'scoperto' : binding && monthsBetween(today, binding.date) < 3 ? 'indietro' : 'ok';
   return {
-    source: s.account_id != null ? 'conto' : 'app',
-    account_name: accountName,
     balance,
+    business_liquid: liquid,
+    free: liquid - balance,
     upcoming,
     needed_12m: cum,
     monthly,

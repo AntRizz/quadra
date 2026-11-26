@@ -166,7 +166,6 @@ describe('salvadanaio delle tasse', () => {
   it('quota nell’app: cifra mensile dalla scadenza più stringente', () => {
     const { db } = setup({ regime: 'forfettario', inps: 'artigiani', coefficient: 0.67, start_year: 2015 });
     const s0 = tax.reserveStatus(db, '2026-04-01')!;
-    expect(s0.source).toBe('app');
     expect(s0.next!.title).toContain('1ª rata fissa');
     // prima rata il 18/05: circa 1.130 € in 1,5 mesi
     expect(s0.monthly).toBeGreaterThan(70000);
@@ -177,11 +176,11 @@ describe('salvadanaio delle tasse', () => {
     expect(s1.monthly).toBeLessThan(s0.monthly);
   });
 
-  it('conto separato: legge il saldo', () => {
-    const { db } = setup({ regime: 'forfettario', inps: 'artigiani', coefficient: 0.67, start_year: 2015 });
-    const pot = repo.createAccount(db, { name: 'Salvadanaio tasse', kind: 'risparmio', opening_balance_cents: 500000, scope: 'impresa' });
-    tax.saveReserveSettings(db, { account_id: pot, moves: [] });
+  it('quota impegnata sul conto dell’impresa', () => {
+    const { db, acc } = setup({ regime: 'forfettario', inps: 'artigiani', coefficient: 0.67, start_year: 2015 });
+    repo.addTransaction(db, { account_id: acc, date: '2026-05-01', amount_cents: 500000, description: 'Incasso', category_id: null, notes: null });
+    tax.addReserveMove(db, 150000, '2026-05-02');
     const s = tax.reserveStatus(db, '2026-05-10')!;
-    expect([s.source, s.balance, s.level]).toEqual(['conto', 500000, 'ok']);
+    expect([s.balance, s.business_liquid, s.free, s.level]).toEqual([150000, 500000, 350000, 'ok']);
   });
 });
