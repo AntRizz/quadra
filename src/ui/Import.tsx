@@ -13,7 +13,8 @@ export function ImportPage({ go }: { go: (t: Tab) => void }) {
   const { db, toast } = useApp();
   const accounts = useQuery((d) => repo.listAccounts(d));
   const batches = useQuery((d) => repo.listImportBatches(d));
-  const [accountId, setAccountId] = useState<number | null>(null);
+  // con un solo conto non c'è niente da scegliere
+  const [accountId, setAccountId] = useState<number | null>(() => (accounts.length === 1 ? accounts[0].id : null));
   const [fileName, setFileName] = useState('');
   const [grid, setGrid] = useState<Grid | null>(null);
   const [mapping, setMapping] = useState<ColumnMapping | null>(null);
