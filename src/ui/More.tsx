@@ -49,7 +49,7 @@ function Legal({ back }: { back: () => void }) {
       <Back onClick={back} title="Privacy e note legali" />
       <div className="card">
         <h2>I tuoi dati</h2>
-        <p className="small">Tutto quello che inserisci resta su questo dispositivo, cifrato con il tuo PIN (AES-GCM 256). L&rsquo;app non invia dati a nessun server, non usa statistiche d&rsquo;uso, pubblicità o cookie di profilazione. Nessuno, nemmeno chi ha creato l&rsquo;app, può leggerli o recuperarli: fai backup regolari.</p>
+        <p className="small">Tutto quello che inserisci resta su questo dispositivo, cifrato con il tuo PIN (AES-GCM 256). L&rsquo;app non invia dati a nessun server, non usa statistiche d&rsquo;uso, pubblicità o cookie di profilazione. Nessuno, nemmeno chi ha creato l&rsquo;app, può leggerli o recuperarli: fai backup regolari. Il backup è protetto solo dal PIN: più è lungo, più è sicuro se il file finisce in mani sbagliate.</p>
       </div>
       <div className="card">
         <h2>Stime fiscali</h2>
