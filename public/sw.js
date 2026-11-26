@@ -1,10 +1,12 @@
 // Service worker: conserva in cache i file dell'app per usarla senza rete.
 // Non vede né conserva i dati dell'utente (stanno in IndexedDB, cifrati).
-const CACHE = 'quadra-v28';
+// CACHE e PRECACHE vengono riscritti alla build (vite.config.ts) con la versione e l'elenco completo dei file.
+const CACHE = 'quadra-dev';
+const PRECACHE = ['./', './index.html', './manifest.webmanifest', './icon-192.png'];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html', './manifest.webmanifest', './icon-192.png'])));
-  self.skipWaiting();
+  // la nuova versione si attiva solo quando tutti i suoi file sono in cache
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
@@ -26,6 +28,7 @@ self.addEventListener('fetch', (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(req).then((hit) => hit || caches.match('./index.html'))),
+      // senza rete: il file dalla cache; la pagina di riserva solo per le navigazioni (mai al posto di JS o CSS)
+      .catch(() => caches.match(req).then((hit) => hit || (req.mode === 'navigate' ? caches.match('./index.html') : Response.error()))),
   );
 });
