@@ -308,6 +308,46 @@ export const MIGRATIONS: string[] = [
     notes TEXT
   );
   `,
+  // v12: quaderno di campagna: appezzamenti e operazioni colturali (trattamenti, concimazioni, lavori, raccolte)
+  `
+  CREATE TABLE fields (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    crop TEXT NOT NULL,
+    variety TEXT,
+    area_ha REAL NOT NULL DEFAULT 0,
+    cadastre TEXT,
+    notes TEXT,
+    archived INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE field_ops (
+    id INTEGER PRIMARY KEY,
+    field_id INTEGER NOT NULL REFERENCES fields(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    time TEXT,
+    kind TEXT NOT NULL,
+    product TEXT,
+    reg_number TEXT,
+    target TEXT,
+    dose REAL,
+    dose_unit TEXT,
+    quantity REAL,
+    unit TEXT,
+    area_ha REAL,
+    wait_days INTEGER,
+    operator TEXT,
+    cost_cents INTEGER,
+    notes TEXT
+  );
+  CREATE INDEX idx_field_ops ON field_ops(field_id, date);
+  `,
+  // v13: ambito su salvadanai e scadenze, coda "Da rivedere" dopo l'import
+  `
+  ALTER TABLE goals ADD COLUMN scope TEXT NOT NULL DEFAULT 'casa';
+  ALTER TABLE reminders ADD COLUMN scope TEXT;
+  ALTER TABLE transactions ADD COLUMN review TEXT;
+  CREATE INDEX idx_tx_review ON transactions(review) WHERE review IS NOT NULL;
+  `,
 ];
 
 /** SQL per caricare le categorie di partenza (solo al primo avvio). */

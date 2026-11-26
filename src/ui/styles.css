@@ -585,3 +585,16 @@ body.has-report { overflow: hidden; }
 .reserve.warn { background: #f6e3c6; }
 .reserve.neg { background: #f4d6d0; color: var(--neg); }
 .num-col { text-align: right; white-space: nowrap; }
+.head-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.notice { border-radius: 12px; padding: 10px 14px; margin: 10px 0; background: var(--surface-2, rgba(0,0,0,.04)); }
+.notice.warn { background: var(--warn-bg); color: var(--warn-ink); }
+.notice ul { margin: 4px 0 0; padding-left: 18px; }
+/* Coda Da rivedere */
+.review-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.review-row { display: flex; align-items: center; gap: 6px; }
+.review-row > .row { flex: 1; min-width: 0; }
+.review-actions { display: flex; gap: 4px; padding-right: 4px; }
+.meter-proj { position: absolute; left: 0; top: 0; height: 100%; border-radius: 999px; background: var(--bar-in); opacity: .28; }
+.meter > .meter-fill { position: relative; }
+.scen-table tr.sel td { font-weight: 600; }
+.scen-table td:first-child { font-size: .82rem; }

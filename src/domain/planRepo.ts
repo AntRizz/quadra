@@ -9,6 +9,7 @@ import { openItems } from './invoices';
 import { f24Schedule, reserveStatus, thresholds } from './tax';
 import { imuSchedule } from './fisco';
 import { businessProfile } from './business';
+import type { Scope } from './types';
 import {
   buildIcs,
   daysUntil,
@@ -70,14 +71,31 @@ export interface NetWorth {
   credits_cents: number; // soldi prestati a persone, ancora da riavere
 }
 
-export function netWorth(db: Db, today = todayIso()): NetWorth {
-  const accounts = listAccounts(db).filter((a) => a.currency === 'EUR');
+/** Ambito di un finanziamento: esplicito, altrimenti dal conto di addebito. */
+export function loanScopeOf(db: Db, l: Loan): Scope {
+  if (l.scope) return l.scope;
+  if (l.account_id == null) return 'casa';
+  return (db.get<{ scope: string }>('SELECT scope FROM accounts WHERE id = ?', [l.account_id])?.scope as Scope) ?? 'casa';
+}
+
+/** Ambito di una scadenza: esplicito, altrimenti dalla categoria o dal conto. */
+export function reminderScope(db: Db, r: Reminder): Scope {
+  if (r.scope) return r.scope;
+  const c = r.category_id != null ? db.get<{ scope: string | null }>('SELECT scope FROM categories WHERE id = ?', [r.category_id])?.scope : null;
+  if (c) return c as Scope;
+  const a = r.account_id != null ? db.get<{ scope: string | null }>('SELECT scope FROM accounts WHERE id = ?', [r.account_id])?.scope : null;
+  return (a as Scope) ?? 'casa';
+}
+
+export function netWorth(db: Db, today = todayIso(), scope?: Scope | 'tutto' | null): NetWorth {
+  const sc = scope && scope !== 'tutto' ? scope : null;
+  const accounts = listAccounts(db).filter((a) => a.currency === 'EUR' && (!sc || (a.scope ?? 'casa') === sc));
   const liquidity = accounts.filter((a) => LIQUID.has(a.kind)).reduce((s, a) => s + a.balance_cents, 0);
   const investments = accounts.filter((a) => a.kind === 'investimenti').reduce((s, a) => s + marketValue(db, a), 0);
   const otherDebts = accounts.filter((a) => !LIQUID.has(a.kind) && a.kind !== 'investimenti' && a.balance_cents < 0).reduce((s, a) => s - a.balance_cents, 0);
-  const loans = loansWithStatus(db, today).reduce((s, l) => s + l.status.residual_cents, 0);
-  const goals = listGoals(db).reduce((s, g) => s + g.saved_cents, 0);
-  const people = peopleTotals(db);
+  const loans = loansWithStatus(db, today).filter((l) => !sc || loanScopeOf(db, l) === sc).reduce((s, l) => s + l.status.residual_cents, 0);
+  const goals = listGoals(db, sc).reduce((s, g) => s + g.saved_cents, 0);
+  const people = sc === 'impresa' ? { debts_cents: 0, credits_cents: 0 } : peopleTotals(db);
   const debts = loans + otherDebts + people.debts_cents;
   return { liquidity_cents: liquidity, investments_cents: investments, goals_cents: goals, credits_cents: people.credits_cents, debts_cents: debts, net_cents: liquidity + investments + people.credits_cents - debts };
 }
@@ -121,6 +139,40 @@ export function averageSpend(db: Db, categoryId: number, today = todayIso()): nu
   return Math.round(Number(r?.s ?? 0) / 3);
 }
 
+export interface BudgetForecast extends BudgetRow {
+  projected_cents: number; // previsione a fine mese
+  upcoming_cents: number; // scadenze già note da qui a fine mese
+  level: 'verde' | 'arancio' | 'rosso';
+}
+
+/**
+ * Budget con previsione a fine mese: speso finora + scadenze note della categoria + ritmo medio
+ * degli ultimi 3 mesi per i giorni che restano. Semaforo: rosso se già superato o se la previsione
+ * supera il tetto di oltre il 10%, arancio se lo supera di poco o si arriva oltre il 90%.
+ */
+export function budgetForecast(db: Db, month: string, today = todayIso()): BudgetForecast[] {
+  const [y, m] = month.split('-').map(Number);
+  const dim = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const end = `${month}-${String(dim).padStart(2, '0')}`;
+  const isCurrent = today.slice(0, 7) === month;
+  const left = isCurrent ? Math.max(0, dim - Number(today.slice(8, 10))) : month > today.slice(0, 7) ? dim : 0;
+  const reminders = listReminders(db);
+  return budgetStatus(db, month).map((b) => {
+    const kids = new Set(db.all<{ id: number }>('SELECT id FROM categories WHERE id = ? OR parent_id = ?', [b.category_id, b.category_id]).map((r) => r.id));
+    let upcoming = 0;
+    for (const r of reminders) {
+      if (r.amount_cents == null || r.amount_cents >= 0 || r.category_id == null || !kids.has(r.category_id)) continue;
+      for (const d of occurrences(r, isCurrent ? addDays(today, 1) : `${month}-01`, end)) if (d.slice(0, 7) === month) upcoming += -r.amount_cents;
+    }
+    const daily = averageSpend(db, b.category_id, today) / 30.44;
+    const pace = Math.round(daily * left);
+    const projected = b.spent_cents + Math.max(upcoming, pace);
+    const ratio = projected / b.budget_cents;
+    const level: BudgetForecast['level'] = b.spent_cents >= b.budget_cents || ratio > 1.1 ? 'rosso' : ratio > 1 || b.spent_cents >= b.budget_cents * 0.9 ? 'arancio' : 'verde';
+    return { ...b, projected_cents: projected, upcoming_cents: upcoming, level };
+  });
+}
+
 // ---------- Salvadanai ----------
 
 export interface Goal {
@@ -130,21 +182,24 @@ export interface Goal {
   target_date: string | null;
   archived: number;
   saved_cents: number;
+  scope: Scope;
 }
 
-export function listGoals(db: Db): Goal[] {
+export function listGoals(db: Db, scope?: Scope | 'tutto' | null): Goal[] {
+  const sc = scope && scope !== 'tutto' ? scope : null;
   return db.all<Goal>(
     `SELECT g.*, COALESCE((SELECT SUM(amount_cents) FROM goal_moves m WHERE m.goal_id = g.id), 0) AS saved_cents
-       FROM goals g WHERE g.archived = 0 ORDER BY g.target_date IS NULL, g.target_date, g.name`,
+       FROM goals g WHERE g.archived = 0 ${sc ? 'AND g.scope = ?' : ''} ORDER BY g.target_date IS NULL, g.target_date, g.name`,
+    sc ? [sc] : [],
   );
 }
 
-export function saveGoal(db: Db, g: { name: string; target_cents: number; target_date: string | null }, id?: number): number {
+export function saveGoal(db: Db, g: { name: string; target_cents: number; target_date: string | null; scope?: Scope }, id?: number): number {
   if (id) {
-    db.run('UPDATE goals SET name = ?, target_cents = ?, target_date = ? WHERE id = ?', [g.name.trim(), g.target_cents, g.target_date, id]);
+    db.run('UPDATE goals SET name = ?, target_cents = ?, target_date = ?, scope = ? WHERE id = ?', [g.name.trim(), g.target_cents, g.target_date, g.scope ?? 'casa', id]);
     return id;
   }
-  return db.run('INSERT INTO goals (name, target_cents, target_date) VALUES (?, ?, ?)', [g.name.trim(), g.target_cents, g.target_date]);
+  return db.run('INSERT INTO goals (name, target_cents, target_date, scope) VALUES (?, ?, ?, ?)', [g.name.trim(), g.target_cents, g.target_date, g.scope ?? 'casa']);
 }
 
 export function deleteGoal(db: Db, id: number) {
@@ -175,12 +230,12 @@ export function listReminders(db: Db): Reminder[] {
 }
 
 export function saveReminder(db: Db, r: ReminderInput, id?: number): number {
-  const p = [r.title.trim(), r.amount_cents, r.due_date, r.recurrence, r.category_id, r.account_id, r.notice_days, r.notes || null];
+  const p = [r.title.trim(), r.amount_cents, r.due_date, r.recurrence, r.category_id, r.account_id, r.notice_days, r.notes || null, r.scope ?? null];
   if (id) {
-    db.run('UPDATE reminders SET title=?, amount_cents=?, due_date=?, recurrence=?, category_id=?, account_id=?, notice_days=?, notes=? WHERE id=?', [...p, id]);
+    db.run('UPDATE reminders SET title=?, amount_cents=?, due_date=?, recurrence=?, category_id=?, account_id=?, notice_days=?, notes=?, scope=? WHERE id=?', [...p, id]);
     return id;
   }
-  return db.run('INSERT INTO reminders (title, amount_cents, due_date, recurrence, category_id, account_id, notice_days, notes) VALUES (?,?,?,?,?,?,?,?)', p);
+  return db.run('INSERT INTO reminders (title, amount_cents, due_date, recurrence, category_id, account_id, notice_days, notes, scope) VALUES (?,?,?,?,?,?,?,?,?)', p);
 }
 
 export function deleteReminder(db: Db, id: number) {
@@ -217,21 +272,24 @@ export interface AgendaItem {
   loan_id?: number;
   invoice_id?: number;
   estimated?: boolean;
+  scope: Scope;
 }
 
 export function agenda(db: Db, from: string, to: string): AgendaItem[] {
   const items: AgendaItem[] = [];
   for (const r of listReminders(db)) {
+    const rs = reminderScope(db, r);
     for (const d of occurrences(r, '0000-01-01', to)) {
       if (d < from && d !== r.due_date) continue; // le scadute restano solo come prossima scadenza
-      items.push({ key: `r${r.id}-${d}`, date: d, title: r.title, amount_cents: r.amount_cents, source: 'scadenza', reminder: r });
+      items.push({ key: `r${r.id}-${d}`, date: d, title: r.title, amount_cents: r.amount_cents, source: 'scadenza', reminder: r, scope: rs });
     }
   }
   for (const l of listLoans(db)) {
+    const ls = loanScopeOf(db, l);
     const paid = paidInstallments(db, l.id);
     for (const rata of loanStatus(l, addDays(from, -1)).schedule) {
       if (rata.date < from || rata.date > to || paid.has(rata.n)) continue;
-      items.push({ key: `l${l.id}-${rata.n}`, date: rata.date, title: `${l.name}: rata ${rata.n}/${l.months}`, amount_cents: -rata.payment_cents, source: 'rata', loan_id: l.id });
+      items.push({ key: `l${l.id}-${rata.n}`, date: rata.date, title: `${l.name}: rata ${rata.n}/${l.months}`, amount_cents: -rata.payment_cents, source: 'rata', loan_id: l.id, scope: ls });
     }
   }
   if (businessProfile(db)) {
@@ -245,13 +303,14 @@ export function agenda(db: Db, from: string, to: string): AgendaItem[] {
         amount_cents: o.amount_cents,
         source: 'fattura',
         invoice_id: i.id,
+        scope: 'impresa',
       });
     }
     const years = new Set([Number(from.slice(0, 4)), Number(to.slice(0, 4))]);
     for (const y of years) {
       for (const f of f24Schedule(db, y)) {
         if (f.date < from || f.date > to) continue;
-        items.push({ key: `t${f.date}-${f.title}`, date: f.date, title: `F24 · ${f.title}`, amount_cents: -f.cents, source: 'fisco', estimated: f.estimated });
+        items.push({ key: `t${f.date}-${f.title}`, date: f.date, title: `F24 · ${f.title}`, amount_cents: -f.cents, source: 'fisco', estimated: f.estimated, scope: 'impresa' });
       }
     }
   }
@@ -259,7 +318,7 @@ export function agenda(db: Db, from: string, to: string): AgendaItem[] {
   for (const y of new Set([Number(from.slice(0, 4)), Number(to.slice(0, 4))])) {
     for (const m of imuSchedule(db, y, 'casa')) {
       if (m.date < from || m.date > to) continue;
-      items.push({ key: `imu${m.date}-${m.title}`, date: m.date, title: `F24 · ${m.title}`, amount_cents: -m.cents, source: 'fisco', estimated: false });
+      items.push({ key: `imu${m.date}-${m.title}`, date: m.date, title: `F24 · ${m.title}`, amount_cents: -m.cents, source: 'fisco', estimated: false, scope: 'casa' });
     }
   }
   return items.sort((a, b) => a.date.localeCompare(b.date));
@@ -328,6 +387,7 @@ export interface Alert {
   level: 'rosso' | 'arancio' | 'info';
   text: string;
   target: 'piano' | 'movimenti' | 'conti' | 'altro' | 'impresa';
+  scope?: Scope; // assente = vale per tutti e due
 }
 
 export function alerts(db: Db, today = todayIso()): Alert[] {
@@ -335,31 +395,31 @@ export function alerts(db: Db, today = todayIso()): Alert[] {
   for (const r of listReminders(db)) {
     const d = daysUntil(r.due_date, today);
     const amount = r.amount_cents ? ` (${(Math.abs(r.amount_cents) / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })})` : '';
-    if (d < 0) out.push({ level: 'rosso', text: `${r.title}${amount}: scaduta da ${-d} ${-d === 1 ? 'giorno' : 'giorni'}`, target: 'piano' });
-    else if (d <= r.notice_days) out.push({ level: 'arancio', text: `${r.title}${amount}: ${d === 0 ? 'scade oggi' : d === 1 ? 'scade domani' : `scade tra ${d} giorni`}`, target: 'piano' });
+    if (d < 0) out.push({ level: 'rosso', text: `${r.title}${amount}: scaduta da ${-d} ${-d === 1 ? 'giorno' : 'giorni'}`, target: 'piano', scope: reminderScope(db, r) });
+    else if (d <= r.notice_days) out.push({ level: 'arancio', text: `${r.title}${amount}: ${d === 0 ? 'scade oggi' : d === 1 ? 'scade domani' : `scade tra ${d} giorni`}`, target: 'piano', scope: reminderScope(db, r) });
   }
   for (const l of loansWithStatus(db, today)) {
     const next = l.status.next;
     if (!next) continue;
     const d = daysUntil(next.date, today);
-    if (d <= 5) out.push({ level: 'info', text: `${l.name}: rata di ${(next.payment_cents / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })} ${d === 0 ? 'oggi' : `tra ${d} giorni`}`, target: 'piano' });
+    if (d <= 5) out.push({ level: 'info', text: `${l.name}: rata di ${(next.payment_cents / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })} ${d === 0 ? 'oggi' : `tra ${d} giorni`}`, target: 'piano', scope: loanScopeOf(db, l) });
   }
-  for (const b of budgetStatus(db, today.slice(0, 7))) {
-    const p = b.spent_cents / b.budget_cents;
-    if (p >= 1) out.push({ level: 'rosso', text: `Budget ${b.label} superato: ${Math.round(p * 100)}%`, target: 'piano' });
-    else if (p >= 0.9) out.push({ level: 'arancio', text: `Budget ${b.label} quasi finito: ${Math.round(p * 100)}%`, target: 'piano' });
+  for (const b of budgetForecast(db, today.slice(0, 7), today)) {
+    const eur = (c: number) => (c / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
+    if (b.spent_cents >= b.budget_cents) out.push({ level: 'rosso', text: `Budget ${b.label} superato: ${Math.round((b.spent_cents / b.budget_cents) * 100)}%`, target: 'piano' });
+    else if (b.level !== 'verde') out.push({ level: b.level === 'rosso' ? 'rosso' : 'arancio', text: `Budget ${b.label}${b.spent_cents >= b.budget_cents * 0.9 ? ` quasi finito (${Math.round((b.spent_cents / b.budget_cents) * 100)}%)` : ''}: a questo ritmo arrivi a ${eur(b.projected_cents)} su ${eur(b.budget_cents)}`, target: 'piano' });
   }
-  for (const a of peopleAlerts(db, today)) out.push({ ...a, target: 'conti' });
+  for (const a of peopleAlerts(db, today)) out.push({ ...a, target: 'conti', scope: 'casa' });
   if (businessProfile(db)) {
     const late = openItems(db, today).filter((o) => o.amount_cents > 0 && o.days < 0);
     if (late.length) {
       const sum = late.reduce((s, o) => s + o.amount_cents, 0);
-      out.push({ level: 'arancio', text: `${late.length === 1 ? `Fattura a ${late[0].invoice.counterpart} scaduta da ${-late[0].days} giorni` : `${late.length} fatture scadute da incassare`} (${(sum / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })})`, target: 'impresa' });
+      out.push({ level: 'arancio', text: `${late.length === 1 ? `Fattura a ${late[0].invoice.counterpart} scaduta da ${-late[0].days} giorni` : `${late.length} fatture scadute da incassare`} (${(sum / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })})`, target: 'impresa', scope: 'impresa' });
     }
-    for (const t of thresholds(db, today)) out.push({ ...t, target: 'impresa' });
+    for (const t of thresholds(db, today)) out.push({ ...t, target: 'impresa', scope: 'impresa' });
     const rs = reserveStatus(db, today);
-    if (rs?.level === 'scoperto' && rs.next) out.push({ level: 'rosso', text: `Salvadanaio tasse: per l’F24 del ${rs.next.date.slice(8, 10)}/${rs.next.date.slice(5, 7)} mancano ${(rs.shortfall_next / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })}`, target: 'impresa' });
-    else if (rs?.level === 'indietro') out.push({ level: 'arancio', text: `Salvadanaio tasse indietro: metti da parte ${(rs.monthly / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })} al mese`, target: 'impresa' });
+    if (rs?.level === 'scoperto' && rs.next) out.push({ level: 'rosso', text: `Salvadanaio tasse: per l’F24 del ${rs.next.date.slice(8, 10)}/${rs.next.date.slice(5, 7)} mancano ${(rs.shortfall_next / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })}`, target: 'impresa', scope: 'impresa' });
+    else if (rs?.level === 'indietro') out.push({ level: 'arancio', text: `Salvadanaio tasse indietro: metti da parte ${(rs.monthly / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })} al mese`, target: 'impresa', scope: 'impresa' });
   }
   const f = forecast(db, 3, today);
   const neg = f.months.find((m) => m.balance_cents < 0);

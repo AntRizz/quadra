@@ -6,6 +6,7 @@ import { addDays, addMonths, formatDate, formatMonth, todayIso } from '../domain
 import { formatCents } from '../domain/money';
 import { downloadBytes } from './session';
 import { SubscriptionsView } from './Subscriptions';
+import { ScopeField, useScopeValue } from './Business';
 
 type View = 'scadenze' | 'abbonamenti' | 'budget' | 'previsione';
 
@@ -36,7 +37,8 @@ export function PlanPage() {
 function Deadlines() {
   const { db, toast } = useApp();
   const today = todayIso();
-  const items = useQuery((d) => plan.agenda(d, today, addDays(today, 120)), [today]);
+  const sc = useScopeValue();
+  const items = useQuery((d) => plan.agenda(d, today, addDays(today, 120)).filter((i) => !sc || i.scope === sc), [today, sc]);
   const reminderCount = useQuery((d) => plan.listReminders(d).length);
   const [editing, setEditing] = useState<Reminder | 'new' | null>(null);
   const [preset, setPreset] = useState<{ title: string; recurrence: Recurrence } | null>(null);
@@ -147,6 +149,7 @@ function ReminderEditor({ reminder, preset, onClose }: { reminder: Reminder | nu
   const [account, setAccount] = useState<number | null>(reminder?.account_id ?? null);
   const [notice, setNotice] = useState(String(reminder?.notice_days ?? 3));
   const [notes, setNotes] = useState(reminder?.notes ?? '');
+  const [scope, setScope] = useState<'casa' | 'impresa' | null>(reminder?.scope ?? null);
   const [error, setError] = useState<string | null>(null);
   const hint = SUGGESTED_REMINDERS.find((s) => s.title === title)?.hint;
 
@@ -158,7 +161,7 @@ function ReminderEditor({ reminder, preset, onClose }: { reminder: Reminder | nu
       if (c == null || c === 0) return setError('Importo non valido (es. 180,00), oppure scegli "Solo promemoria".');
       cents = dir === 'uscita' ? -Math.abs(c) : Math.abs(c);
     }
-    plan.saveReminder(db, { title, amount_cents: cents, due_date: date, recurrence: rec, category_id: dir === 'memo' ? null : category, account_id: account, notice_days: Math.max(0, Number(notice) || 0), notes }, reminder?.id);
+    plan.saveReminder(db, { title, amount_cents: cents, due_date: date, recurrence: rec, category_id: dir === 'memo' ? null : category, account_id: account, notice_days: Math.max(0, Number(notice) || 0), notes, scope }, reminder?.id);
     onClose();
   }
 
@@ -196,6 +199,7 @@ function ReminderEditor({ reminder, preset, onClose }: { reminder: Reminder | nu
           </Field>
         </>
       )}
+      <ScopeField value={scope} onChange={setScope} allowAuto />
       <Field label="Note">
         <input value={notes} onChange={(e) => setNotes(e.target.value)} />
       </Field>
@@ -213,9 +217,9 @@ function ReminderEditor({ reminder, preset, onClose }: { reminder: Reminder | nu
 function Budgets() {
   const { db } = useApp();
   const month = todayIso().slice(0, 7);
-  const rows = useQuery((d) => plan.budgetStatus(d, month), [month]);
+  const rows = useQuery((d) => plan.budgetForecast(d, month), [month]);
   const [adding, setAdding] = useState<plan.BudgetRow | 'new' | null>(null);
-  const tot = rows.reduce((s, r) => ({ b: s.b + r.budget_cents, s: s.s + r.spent_cents }), { b: 0, s: 0 });
+  const tot = rows.reduce((s, r) => ({ b: s.b + r.budget_cents, s: s.s + r.spent_cents, p: s.p + r.projected_cents }), { b: 0, s: 0, p: 0 });
   const dayShare = Number(todayIso().slice(8, 10)) / 30;
   return (
     <>
@@ -223,11 +227,11 @@ function Budgets() {
         <button className="btn primary" onClick={() => setAdding('new')}>+ Budget per categoria</button>
       </div>
       {!rows.length ? (
-        <Empty>Un budget è un tetto di spesa mensile per una categoria (es. Alimentari 500 €). Ti avviso quando arrivi al 90%.</Empty>
+        <Empty>Un budget è un tetto di spesa mensile per una categoria (es. Alimentari 500 €). Ti dico come finirai il mese al ritmo attuale, con un semaforo, e ti avviso prima di sforare.</Empty>
       ) : (
         <div className="card">
           <h2>{formatMonth(month)}</h2>
-          <p className="muted small">Speso {formatCents(tot.s)} su {formatCents(tot.b)} · la linea verticale indica a che punto del mese siamo.</p>
+          <p className="muted small">Speso {formatCents(tot.s)} su {formatCents(tot.b)} · previsione a fine mese <b>{formatCents(tot.p)}</b>. La barra chiara è la previsione, la linea verticale indica a che punto del mese siamo.</p>
           <ul className="list">
             {rows.map((r) => {
               const p = r.spent_cents / r.budget_cents;
@@ -235,12 +239,13 @@ function Budgets() {
                 <li key={r.category_id}>
                   <button className="row budget-row" onClick={() => setAdding(r)}>
                     <div>
-                      <div className="row-title">{r.label}</div>
+                      <div className="row-title"><span className={`lamp small ${r.level}`} aria-label={r.level === 'verde' ? 'In linea' : r.level === 'arancio' ? 'Attenzione' : 'Fuori budget'} /> {r.label}</div>
                       <div className="meter">
-                        <div className={`meter-fill ${p >= 1 ? 'm-over' : p >= 0.9 ? 'm-warn' : ''}`} style={{ width: `${Math.min(100, p * 100)}%` }} />
+                        <div className="meter-proj" style={{ width: `${Math.min(100, (r.projected_cents / r.budget_cents) * 100)}%` }} />
+                        <div className={`meter-fill ${p >= 1 ? 'm-over' : r.level === 'rosso' ? 'm-over' : r.level === 'arancio' ? 'm-warn' : ''}`} style={{ width: `${Math.min(100, p * 100)}%` }} />
                         <div className="meter-today" style={{ left: `${Math.min(100, dayShare * 100)}%` }} />
                       </div>
-                      <div className="row-sub">{formatCents(r.spent_cents)} di {formatCents(r.budget_cents)} · {p >= 1 ? `superato di ${formatCents(r.spent_cents - r.budget_cents)}` : `restano ${formatCents(r.budget_cents - r.spent_cents)}`}</div>
+                      <div className="row-sub">{formatCents(r.spent_cents)} di {formatCents(r.budget_cents)} · {p >= 1 ? `superato di ${formatCents(r.spent_cents - r.budget_cents)}` : `restano ${formatCents(r.budget_cents - r.spent_cents)}`} · a fine mese circa {formatCents(r.projected_cents)}{r.upcoming_cents ? ` (con ${formatCents(r.upcoming_cents)} di scadenze)` : ''}</div>
                     </div>
                   </button>
                 </li>

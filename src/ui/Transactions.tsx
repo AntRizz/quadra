@@ -21,6 +21,9 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
   const [cat, setCat] = useState<number | 'nessuna' | null>(initialUncategorized ? 'nessuna' : null);
   const [search, setSearch] = useState('');
   const [limit, setLimit] = useState(100);
+  const [review, setReview] = useState(false);
+  const { db } = useApp();
+  const toReview = useQuery((d) => repo.reviewCount(d));
   const [editing, setEditing] = useState<repo.TxRow | 'new' | null>(null);
   const [view, setViewState] = useState<'lista' | 'calendario'>(() => {
     try { return localStorage.getItem(VKEY) === 'calendario' && !initialUncategorized ? 'calendario' : 'lista'; } catch { return 'lista'; }
@@ -30,8 +33,8 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
     try { localStorage.setItem(VKEY, v); } catch { /* comodità */ }
   };
   const rows = useQuery(
-    (db) => repo.listTransactions(db, { accountId: accountId ?? undefined, month: month || undefined, categoryId: cat ?? undefined, search, limit }),
-    [accountId, month, cat, search, limit],
+    (db) => repo.listTransactions(db, { accountId: accountId ?? undefined, month: month || undefined, categoryId: cat ?? undefined, search, limit, review: review && toReview > 0 }),
+    [accountId, month, cat, search, limit, review, toReview],
   );
   const hasAccounts = useQuery((db) => repo.listAccounts(db).length > 0);
   const months = lastMonths(24).reverse();
@@ -65,6 +68,19 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
         <CategoryFilter value={cat} onChange={setCat} />
       </div>
 
+      {toReview > 0 && (
+        review ? (
+          <div className="notice small review-bar">
+            <span>🔎 <b>{toReview}</b> da rivedere: tocca per correggere, ✓ se va bene.</span>
+            <span className="head-actions">
+              <button className="btn small" onClick={() => repo.confirmReview(db, rows.filter((r) => r.review === 'proposta').map((r) => r.id))}>✓ Conferma i proposti</button>
+              <button className="btn small" onClick={() => setReview(false)}>Chiudi</button>
+            </span>
+          </div>
+        ) : (
+          <button className="banner soft" onClick={() => setReview(true)}>🔎 {toReview} movimenti importati da rivedere →</button>
+        )
+      )}
       {cat === 'nessuna' && <GroupCategorizer accountId={accountId} />}
 
       {!rows.length && <Empty>{hasAccounts ? 'Nessun movimento con questi filtri.' : 'Aggiungi un conto e importa i movimenti.'}</Empty>}
@@ -74,7 +90,7 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
           <div className="day-head">{formatDate(g.date)}</div>
           <ul className="list">
             {g.items.map((t) => (
-              <li key={t.id}>
+              <li key={t.id} className={t.review ? 'review-row' : undefined}>
                 <button className="row tx" onClick={() => setEditing(t)}>
                   <div className="tx-main">
                     <div className="row-title">{t.att_count ? <span aria-label="con scontrino">📎 </span> : null}{t.description || '(senza descrizione)'}</div>
@@ -91,10 +107,17 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
                         <span className="cross-tag">{t.cat_scope === 'impresa' ? 'dell’impresa, pagato da casa' : 'di casa, pagato dall’impresa'}</span>
                       ) : null}
                       {t.is_transfer || t.category_label ? null : <span className="chip todo">Da categorizzare</span>}
+                      {t.review ? <span className="chip todo">{repo.REVIEW_LABEL[t.review as repo.ReviewReason]}</span> : null}
                     </div>
                   </div>
                   <Money cents={t.amount_cents} signed />
                 </button>
+                {t.review && (
+                  <span className="review-actions">
+                    {t.review === 'doppione' && <button className="btn small danger" onClick={() => repo.deleteTransaction(db, t.id)} aria-label="Elimina il doppione">Elimina</button>}
+                    <button className="btn small" onClick={() => repo.confirmReview(db, [t.id])} aria-label="Va bene">✓</button>
+                  </span>
+                )}
               </li>
             ))}
           </ul>
@@ -156,9 +179,9 @@ export function TxEditor({ tx, defaultAccount, onClose }: { tx: repo.TxRow | nul
     if (makeRule && category) {
       const pattern = merchantKey(description);
       if (pattern) {
-        repo.createRule(db, { match_type: 'contiene', pattern, category_id: category, direction: isExpense ? 'uscite' : 'entrate' });
-        const n = repo.categorizeUncategorized(db);
-        toast(`Regola creata per "${pattern}". ${n ? `${n} movimenti categorizzati.` : ''}`);
+        const rid = repo.createRule(db, { match_type: 'contiene', pattern, category_id: category, direction: isExpense ? 'uscite' : 'entrate' });
+        const n = repo.applyRuleToExisting(db, rid);
+        toast(`Regola creata per "${pattern}". ${n ? `Applicata a ${n} movimenti già presenti.` : ''}`);
       }
     }
     const ask = shouldAskShare(db, category);

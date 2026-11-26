@@ -153,3 +153,25 @@ export function GlobalScopeSwitch() {
     </div>
   );
 }
+
+/** Scelta Casa/Impresa negli editor (piani, salvadanai, scadenze): compare solo se c'è un'impresa. */
+export function ScopeField({ value, onChange, label = 'Di chi è', allowAuto }: { value: 'casa' | 'impresa' | null; onChange: (v: 'casa' | 'impresa' | null) => void; label?: string; allowAuto?: boolean }) {
+  const has = useQuery((d) => !!biz.businessProfile(d));
+  if (!has) return null;
+  const opts: { value: 'auto' | 'casa' | 'impresa'; label: string }[] = [
+    ...(allowAuto ? [{ value: 'auto' as const, label: 'Dal conto' }] : []),
+    { value: 'casa', label: '🏠 Casa' },
+    { value: 'impresa', label: '🚜 Impresa' },
+  ];
+  return (
+    <Field label={label} group>
+      <Segmented label={label} value={value ?? (allowAuto ? 'auto' : 'casa')} onChange={(v) => onChange(v === 'auto' ? null : v)} options={opts} />
+    </Field>
+  );
+}
+
+/** Ambito scelto in alto, come 'casa' | 'impresa' | null (null = Insieme). */
+export function useScopeValue(): 'casa' | 'impresa' | null {
+  const [s] = useScope();
+  return s === 'tutto' ? null : s;
+}

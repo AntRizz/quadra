@@ -8,6 +8,8 @@ import { formatMonth } from '../domain/dates';
 import { formatCents } from '../domain/money';
 import type { Tab } from './App';
 import { alerts, netWorth } from '../domain/planRepo';
+import { useScopeValue } from './Business';
+import { todayIso } from '../domain/dates';
 
 type View = 'home' | 'stat';
 const VKEY = 'quadra-dash-view';
@@ -28,14 +30,16 @@ function ViewSwitch({ view, onChange }: { view: View; onChange: (v: View) => voi
 }
 
 export function Dashboard({ go }: { go: (t: Tab, opts?: { uncategorized?: boolean }) => void }) {
-  const d = useQuery((db) => buildDashboard(db));
-  const nw = useQuery((db) => netWorth(db));
-  const al = useQuery((db) => alerts(db));
+  const sc = useScopeValue();
+  const d = useQuery((db) => buildDashboard(db, todayIso(), sc), [sc]);
+  const nw = useQuery((db) => netWorth(db, todayIso(), sc), [sc]);
+  const al = useQuery((db) => alerts(db).filter((a) => !sc || !a.scope || a.scope === sc), [sc]);
   const cur = d.months.at(-1)!;
   const backupOld = d.lastBackupDays == null || d.lastBackupDays >= 7;
   const [view, setView] = useState<View>(loadView);
 
-  if (!d.accounts.length) {
+  const anyAccount = useQuery((db) => (db.get<{ n: number }>('SELECT COUNT(*) AS n FROM accounts')?.n ?? 0) > 0);
+  if (!anyAccount) {
     return (
       <section className="page">
         <h1>Benvenuto</h1>
@@ -82,7 +86,7 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: { uncategorized?: boolea
       )}
 
       <div className="networth card">
-        <span className="kpi-label">Patrimonio netto</span>
+        <span className="kpi-label">Patrimonio netto{sc ? (sc === 'casa' ? ' · Casa' : ' · Impresa') : ''}</span>
         <span className="nw-value"><Money cents={nw.net_cents} /></span>
         <span className="row-sub">
           Liquidità {formatCents(nw.liquidity_cents)} + investimenti {formatCents(nw.investments_cents)}{nw.credits_cents ? ` + crediti verso persone ${formatCents(nw.credits_cents)}` : ''} − debiti {formatCents(nw.debts_cents)}

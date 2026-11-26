@@ -1,6 +1,6 @@
 // Service worker: conserva in cache i file dell'app per usarla senza rete.
 // Non vede né conserva i dati dell'utente (stanno in IndexedDB, cifrati).
-const CACHE = 'quadra-v26';
+const CACHE = 'quadra-v27';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html', './manifest.webmanifest', './icon-192.png'])));

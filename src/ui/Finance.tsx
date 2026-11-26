@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AccountSelect, Empty, Field, Money, Picker, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
+import { AccountSelect, Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
 import { LoanEditor } from './Wealth';
 import * as fin from '../domain/finance';
 import * as plan from '../domain/planRepo';
@@ -41,12 +41,28 @@ function Indicators() {
 }
 
 function CashFlow() {
-  const f = useQuery((d) => fin.cashForecast(d));
+  const [sc, setSc] = useState<fin.ScenarioKey>('previsto');
+  const f = useQuery((d) => fin.cashForecast(d, 12, undefined, fin.scenarioOf(d, sc)), [sc]);
+  const mins = useQuery((d) => (['peggiore', 'previsto', 'migliore'] as fin.ScenarioKey[]).map((k) => ({ k, min: fin.cashForecast(d, 12, undefined, fin.scenarioOf(d, k)).min })));
+  const set = useQuery((d) => fin.scenarios(d));
+  const [editSc, setEditSc] = useState(false);
   const [open, setOpen] = useState<fin.CashMonth | null>(null);
   const max = Math.max(1, ...f.months.map((m) => Math.abs(m.end)), Math.abs(f.start));
   return (
     <div className="card">
       <h3>Cash flow dei prossimi 12 mesi</h3>
+      <Segmented<fin.ScenarioKey> label="Scenario" value={sc} onChange={setSc} options={[{ value: 'peggiore', label: 'Peggiore' }, { value: 'previsto', label: 'Previsto' }, { value: 'migliore', label: 'Migliore' }]} />
+      <table className="mini-table scen-table">
+        <tbody>
+          {mins.map(({ k, min }) => (
+            <tr key={k} className={k === sc ? 'sel' : ''}>
+              <td>{k === 'peggiore' ? `Peggiore (incassi ${set.peggiore.in_pct}%, spese +${set.peggiore.out_pct}%, clienti +${set.peggiore.delay_days} gg)` : k === 'migliore' ? `Migliore (incassi +${set.migliore.in_pct}%, spese ${set.migliore.out_pct}%)` : 'Previsto'}</td>
+              <td className="num">{min ? <>min <Money cents={min.end} /> a {formatMonth(min.month).split(' ')[0]}</> : '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <button className="link small" onClick={() => setEditSc(true)}>Cambia le ipotesi degli scenari ›</button>
       <p className="small muted">
         Oggi sui conti dell&rsquo;impresa {formatCents(f.start)}{f.credit_available ? ` · fidi disponibili ${formatCents(f.credit_available)}` : ''}. Medie degli ultimi 3 mesi: incassi {formatCents(f.avg_in)}, spese {formatCents(f.avg_out)}, prelievi {formatCents(f.owner_draw)} al mese.
       </p>
@@ -68,6 +84,7 @@ function CashFlow() {
         ))}
       </div>
       <p className="small muted">Tocca un mese per il dettaglio.</p>
+      {editSc && <ScenarioEditor onClose={() => setEditSc(false)} />}
       {open && (
         <Sheet title={`Cash flow · ${formatMonth(open.month)}`} onClose={() => setOpen(null)}>
           <table className="mini-table">
@@ -262,6 +279,38 @@ function AssetEditor({ asset, onClose }: { asset: fin.Asset | null; onClose: () 
       {error && <p className="error">{error}</p>}
       <div className="actions">
         {asset && <button className="btn danger" onClick={() => { fin.deleteAsset(db, asset.id); onClose(); }}>Elimina</button>}
+        <button className="btn primary" onClick={save}>Salva</button>
+      </div>
+    </Sheet>
+  );
+}
+
+function ScenarioEditor({ onClose }: { onClose: () => void }) {
+  const { db } = useApp();
+  const cur = fin.scenarios(db);
+  const [v, setV] = useState({
+    pIn: String(cur.peggiore.in_pct), pOut: String(cur.peggiore.out_pct), pDel: String(cur.peggiore.delay_days),
+    mIn: String(cur.migliore.in_pct), mOut: String(cur.migliore.out_pct),
+  });
+  const n = (s: string) => Number(s.replace(',', '.')) || 0;
+  const f = (k: keyof typeof v, label: string, hint?: string) => (
+    <Field label={label} hint={hint}><input inputMode="decimal" value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} /></Field>
+  );
+  function save() {
+    fin.saveScenario(db, 'peggiore', { in_pct: n(v.pIn), out_pct: n(v.pOut), delay_days: Math.max(0, Math.round(n(v.pDel))) });
+    fin.saveScenario(db, 'migliore', { in_pct: n(v.mIn), out_pct: n(v.mOut), delay_days: 0 });
+    onClose();
+  }
+  return (
+    <Sheet title="Ipotesi degli scenari" onClose={onClose}>
+      <h3>Peggiore</h3>
+      <div className="grid2">{f('pIn', 'Incassi (%)', 'es. -20')}{f('pOut', 'Spese (%)', 'es. 10')}</div>
+      {f('pDel', 'Ritardo dei clienti (giorni)')}
+      <h3>Migliore</h3>
+      <div className="grid2">{f('mIn', 'Incassi (%)', 'es. 10')}{f('mOut', 'Spese (%)', 'es. -5')}</div>
+      <p className="small muted">F24 e rate dei finanziamenti restano fissi in tutti gli scenari.</p>
+      <div className="actions">
+        <button className="btn" onClick={() => { fin.saveScenario(db, 'peggiore', fin.DEFAULT_SCENARIOS.peggiore); fin.saveScenario(db, 'migliore', fin.DEFAULT_SCENARIOS.migliore); onClose(); }}>Valori di partenza</button>
         <button className="btn primary" onClick={save}>Salva</button>
       </div>
     </Sheet>

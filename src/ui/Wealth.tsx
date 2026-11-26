@@ -4,11 +4,13 @@ import * as plan from '../domain/planRepo';
 import { LOAN_FREQS, LOAN_KINDS, amortization, type AmortMethod, type LoanKind } from '../domain/plans';
 import { addMonths, formatDate, todayIso } from '../domain/dates';
 import { formatCents } from '../domain/money';
+import { ScopeField, useScopeValue } from './Business';
 
 // ---------- Mutui e prestiti ----------
 
 export function LoansSection() {
-  const loans = useQuery((d) => plan.loansWithStatus(d));
+  const sc = useScopeValue();
+  const loans = useQuery((d) => plan.loansWithStatus(d).filter((l) => !sc || plan.loanScopeOf(d, l) === sc), [sc]);
   const [editing, setEditing] = useState<plan.LoanWithStatus | 'new' | null>(null);
   const [detail, setDetail] = useState<plan.LoanWithStatus | null>(null);
   const total = loans.reduce((s, l) => s + l.status.residual_cents, 0);
@@ -170,7 +172,8 @@ export function LoanEditor({ loan, onClose, defaultScope }: { loan: plan.LoanWit
 // ---------- Salvadanai ----------
 
 export function GoalsSection() {
-  const goals = useQuery((d) => plan.listGoals(d));
+  const sc = useScopeValue();
+  const goals = useQuery((d) => plan.listGoals(d, sc), [sc]);
   const [editing, setEditing] = useState<plan.Goal | 'new' | null>(null);
   const [moving, setMoving] = useState<plan.Goal | null>(null);
   return (
@@ -203,14 +206,15 @@ export function GoalsSection() {
           })}
         </ul>
       )}
-      {editing && <GoalEditor goal={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
+      {editing && <GoalEditor goal={editing === 'new' ? null : editing} defaultScope={sc ?? 'casa'} onClose={() => setEditing(null)} />}
       {moving && <GoalMove goal={moving} onClose={() => setMoving(null)} />}
     </>
   );
 }
 
-function GoalEditor({ goal, onClose }: { goal: plan.Goal | null; onClose: () => void }) {
+function GoalEditor({ goal, onClose, defaultScope }: { goal: plan.Goal | null; onClose: () => void; defaultScope: 'casa' | 'impresa' }) {
   const { db } = useApp();
+  const [scope, setScope] = useState<'casa' | 'impresa'>(goal?.scope ?? defaultScope);
   const [name, setName] = useState(goal?.name ?? '');
   const [target, setTarget] = useState(goal ? centsToInput(goal.target_cents) : '');
   const [date, setDate] = useState(goal?.target_date ?? '');
@@ -219,7 +223,7 @@ function GoalEditor({ goal, onClose }: { goal: plan.Goal | null; onClose: () => 
     const c = inputToCents(target);
     if (!name.trim()) return setError('Dai un nome al salvadanaio.');
     if (c == null || c <= 0) return setError('Obiettivo non valido.');
-    plan.saveGoal(db, { name, target_cents: c, target_date: date || null }, goal?.id);
+    plan.saveGoal(db, { name, target_cents: c, target_date: date || null, scope }, goal?.id);
     onClose();
   }
   return (
@@ -229,6 +233,7 @@ function GoalEditor({ goal, onClose }: { goal: plan.Goal | null; onClose: () => 
         <Field label="Obiettivo (€)"><input inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="3000,00" /></Field>
         <Field label="Entro (facoltativo)"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
       </div>
+      <ScopeField value={scope} onChange={(v) => setScope(v ?? 'casa')} />
       <p className="muted small">Consiglio diffuso: un fondo emergenze pari a 3–6 mesi di spese.</p>
       {error && <p className="error">{error}</p>}
       <div className="actions">

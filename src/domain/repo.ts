@@ -1,6 +1,6 @@
 import type { Db, Param } from '../db/database';
 import type { ParsedRow } from '../import/mapping';
-import { categorize, merchantKey, type DictionaryResolver, type HistoryEntry } from './rules';
+import { categorize, merchantKey, ruleMatches, type DictionaryResolver, type HistoryEntry } from './rules';
 import { dictionaryMatches } from './dictionary';
 import { findTransferPairs, type TransferCandidate } from './transfers';
 import { addDays } from './dates';
@@ -123,6 +123,7 @@ export interface TxFilter {
   accountId?: number;
   month?: string; // AAAA-MM
   categoryId?: number | 'nessuna';
+  review?: boolean;
   search?: string;
   limit?: number;
   offset?: number;
@@ -144,6 +145,7 @@ export function listTransactions(db: Db, f: TxFilter = {}): TxRow[] {
     where.push('(t.category_id = ? OR c.parent_id = ?)');
     params.push(f.categoryId, f.categoryId);
   }
+  if (f.review) where.push('t.review IS NOT NULL');
   if (f.search?.trim()) {
     where.push('(t.description LIKE ? OR t.notes LIKE ?)');
     const q = `%${f.search.trim()}%`;
@@ -188,14 +190,14 @@ export function addTransaction(db: Db, t: ManualTxInput): number {
 export function updateTransaction(db: Db, id: number, t: Omit<ManualTxInput, 'account_id'>) {
   db.run(
     `UPDATE transactions SET date = ?, amount_cents = ?, description = ?, category_id = ?,
-            category_source = CASE WHEN ? IS NULL THEN NULL ELSE 'manuale' END, notes = ?
+            category_source = CASE WHEN ? IS NULL THEN NULL ELSE 'manuale' END, notes = ?, review = NULL
       WHERE id = ?`,
     [t.date, t.amount_cents, t.description.trim(), t.category_id, t.category_id, t.notes ?? null, id],
   );
 }
 
 export function setCategory(db: Db, id: number, categoryId: number | null) {
-  db.run("UPDATE transactions SET category_id = ?, category_source = CASE WHEN ? IS NULL THEN NULL ELSE 'manuale' END WHERE id = ?", [
+  db.run("UPDATE transactions SET category_id = ?, category_source = CASE WHEN ? IS NULL THEN NULL ELSE 'manuale' END, review = NULL WHERE id = ?", [
     categoryId,
     categoryId,
     id,
@@ -443,6 +445,7 @@ export function importRows(
       }
     }
     const transfers = detectTransfers(db, newIds);
+    markReview(db, newIds, batchId);
     db.run('UPDATE import_batches SET rows_new = ?, rows_duplicate = ? WHERE id = ?', [newIds.length, rows.length - newIds.length, batchId], false);
     // Se il file riporta il saldo, il saldo del conto deve coincidere: la differenza è il saldo
     // di partenza (movimenti precedenti al file), quindi si corregge il saldo iniziale del conto.
@@ -552,4 +555,88 @@ export function categorizeGroup(db: Db, ids: number[], target: number | 'girocon
       else db.run("UPDATE transactions SET category_id = ?, category_source = 'manuale' WHERE id = ?", [target, id], false);
     }
   });
+}
+
+// ---------- Coda "Da rivedere" dopo l'import ----------
+// Entrano i movimenti nuovi senza categoria, quelli categorizzati solo dal dizionario (proposta meno sicura)
+// e i possibili doppioni (stesso conto e importo, data entro 3 giorni, già presenti da un altro import o a mano).
+
+export type ReviewReason = 'senza_categoria' | 'proposta' | 'doppione';
+export const REVIEW_LABEL: Record<ReviewReason, string> = {
+  senza_categoria: 'Senza categoria',
+  proposta: 'Categoria proposta, da confermare',
+  doppione: 'Possibile doppione',
+};
+
+export function markReview(db: Db, ids: number[], batchId?: number) {
+  if (!ids.length) return;
+  const rows = db.all<{ id: number; account_id: number; date: string; amount_cents: number; category_id: number | null; category_source: string | null; is_transfer: number }>(
+    `SELECT id, account_id, date, amount_cents, category_id, category_source, is_transfer FROM transactions WHERE id IN (${ids.map(() => '?').join(',')})`,
+    ids,
+  );
+  for (const r of rows) {
+    const dup = db.get<{ id: number }>(
+      `SELECT id FROM transactions WHERE account_id = ? AND amount_cents = ? AND id <> ? AND (import_batch_id IS NULL OR import_batch_id <> ?)
+         AND julianday(date) BETWEEN julianday(?) - 3 AND julianday(?) + 3 LIMIT 1`,
+      [r.account_id, r.amount_cents, r.id, batchId ?? -1, r.date, r.date],
+    );
+    const reason: ReviewReason | null = dup ? 'doppione' : r.is_transfer ? null : r.category_id == null ? 'senza_categoria' : r.category_source === 'dizionario' ? 'proposta' : null;
+    if (reason) db.run('UPDATE transactions SET review = ? WHERE id = ?', [reason, r.id], false);
+  }
+}
+
+export function reviewCount(db: Db): number {
+  return db.get<{ n: number }>('SELECT COUNT(*) AS n FROM transactions WHERE review IS NOT NULL')?.n ?? 0;
+}
+
+/** Conferma: il movimento esce dalla coda; una categoria proposta diventa una scelta dell'utente. */
+export function confirmReview(db: Db, ids: number[]) {
+  if (!ids.length) return;
+  db.transaction(() => {
+    for (const id of ids) {
+      db.run("UPDATE transactions SET review = NULL, category_source = CASE WHEN category_source = 'dizionario' THEN 'manuale' ELSE category_source END WHERE id = ?", [id], false);
+    }
+  });
+}
+
+// ---------- Regole sui movimenti già presenti ----------
+
+export interface RuleReach {
+  ids_free: number[]; // senza categoria o con categoria automatica (dizionario, storico, altra regola)
+  ids_manual: number[]; // categoria scelta a mano: si cambiano solo se richiesto
+  uncategorized: number;
+  same: number; // hanno già la categoria della regola
+}
+
+/** Movimenti già presenti a cui si applicherebbe la regola (vale anche per una regola non ancora salvata). */
+export function ruleReach(db: Db, r: Omit<Rule, 'id' | 'priority' | 'enabled'> & { enabled?: number }): RuleReach {
+  const rule = { id: 0, priority: 0, enabled: 1, ...r } as Rule;
+  const out: RuleReach = { ids_free: [], ids_manual: [], uncategorized: 0, same: 0 };
+  if (!rule.pattern.trim()) return out;
+  const txs = db.all<Transaction>('SELECT * FROM transactions WHERE transfer_peer_id IS NULL AND plan_ref IS NULL');
+  const kind = rule.category_id != null ? db.get<{ kind: string }>('SELECT kind FROM categories WHERE id = ?', [rule.category_id])?.kind : null;
+  for (const t of txs) {
+    if (!ruleMatches(rule, t)) continue;
+    if (!rule.mark_transfer && ((kind === 'uscita' && t.amount_cents > 0) || (kind === 'entrata' && t.amount_cents < 0))) continue; // segno diverso dalla categoria
+    if (rule.mark_transfer ? t.is_transfer : t.category_id === rule.category_id && !t.is_transfer) { out.same++; continue; }
+    if (t.is_transfer && !rule.mark_transfer) continue; // i giroconti si sciolgono a mano
+    if (t.category_id == null) out.uncategorized++;
+    (t.category_source === 'manuale' ? out.ids_manual : out.ids_free).push(t.id);
+  }
+  return out;
+}
+
+/** Applica la regola ai movimenti vecchi; le scelte manuali solo con includeManual. Restituisce quanti ha cambiato. */
+export function applyRuleToExisting(db: Db, ruleId: number, includeManual = false): number {
+  const rule = db.get<Rule>('SELECT * FROM rules WHERE id = ?', [ruleId]);
+  if (!rule) return 0;
+  const reach = ruleReach(db, { ...rule, enabled: 1 });
+  const ids = includeManual ? [...reach.ids_free, ...reach.ids_manual] : reach.ids_free;
+  db.transaction(() => {
+    for (const id of ids) {
+      if (rule.mark_transfer) db.run('UPDATE transactions SET is_transfer = 1, category_id = NULL, category_source = NULL, review = NULL WHERE id = ?', [id], false);
+      else db.run("UPDATE transactions SET category_id = ?, category_source = 'regola', review = NULL WHERE id = ?", [rule.category_id, id], false);
+    }
+  });
+  return ids.length;
 }

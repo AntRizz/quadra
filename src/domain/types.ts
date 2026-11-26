@@ -51,6 +51,7 @@ export interface Transaction {
   import_batch_id: number | null;
   plan_ref?: string | null;
   job_id?: number | null;
+  review?: string | null; // motivo per cui è nella coda "Da rivedere"
 }
 
 export type MatchType = 'contiene' | 'inizia' | 'uguale';

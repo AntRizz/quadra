@@ -223,11 +223,47 @@ function averages(db: Db, today: string) {
   return { avg_in: Math.round(inc / 3), avg_out: Math.round(out / 3), owner_draw: Math.max(0, Math.round(-ext / 3)) };
 }
 
-export function cashForecast(db: Db, n = 12, today = todayIso()): CashForecast {
+// ---------- Scenari ----------
+// Stress test semplice, come per la banca: incassi e spese variano di una percentuale e i clienti possono pagare in ritardo.
+// F24 e rate restano fisse.
+
+export interface Scenario {
+  in_pct: number; // variazione degli incassi, es. -20
+  out_pct: number; // variazione delle spese, es. +10
+  delay_days: number; // ritardo degli incassi delle fatture
+}
+export type ScenarioKey = 'previsto' | 'peggiore' | 'migliore';
+export const DEFAULT_SCENARIOS: Record<Exclude<ScenarioKey, 'previsto'>, Scenario> = {
+  peggiore: { in_pct: -20, out_pct: 10, delay_days: 30 },
+  migliore: { in_pct: 10, out_pct: -5, delay_days: 0 },
+};
+const SCKEY = 'cf_scenarios';
+
+export function scenarios(db: Db): Record<Exclude<ScenarioKey, 'previsto'>, Scenario> {
+  try {
+    const s = JSON.parse(db.getMeta(SCKEY) ?? '{}');
+    return { peggiore: { ...DEFAULT_SCENARIOS.peggiore, ...s.peggiore }, migliore: { ...DEFAULT_SCENARIOS.migliore, ...s.migliore } };
+  } catch {
+    return DEFAULT_SCENARIOS;
+  }
+}
+
+export function saveScenario(db: Db, key: Exclude<ScenarioKey, 'previsto'>, sc: Scenario) {
+  db.setMeta(SCKEY, JSON.stringify({ ...scenarios(db), [key]: sc }));
+}
+
+export function scenarioOf(db: Db, key: ScenarioKey): Scenario | undefined {
+  return key === 'previsto' ? undefined : scenarios(db)[key];
+}
+
+export function cashForecast(db: Db, n = 12, today = todayIso(), sc?: Scenario): CashForecast {
+  const kIn = 1 + (sc?.in_pct ?? 0) / 100;
+  const kOut = 1 + (sc?.out_pct ?? 0) / 100;
+  const delay = sc?.delay_days ?? 0;
   const start = businessLiquidity(db, today);
   const credit = listCredit(db, today).reduce((s, c) => s + c.available, 0);
   const avg = averages(db, today);
-  const items = openItems(db, today);
+  const items = openItems(db, today).map((o) => (o.amount_cents > 0 && delay ? { ...o, due: addDays(o.due < today ? today : o.due, delay) } : o));
   const y = Number(today.slice(0, 4));
   const f24 = [...f24Schedule(db, y, today), ...f24Schedule(db, y + 1, today)];
   const seen = new Set<string>();
@@ -243,10 +279,10 @@ export function cashForecast(db: Db, n = 12, today = todayIso()): CashForecast {
     const add = (label: string, cents: number) => { if (cents) detail.push({ label, cents }); };
     // le fatture scadute si considerano incassate o pagate nel primo mese
     const inv = items.filter((o) => (k === 0 ? o.due <= to : o.due >= from && o.due <= to));
-    add('Fatture da incassare', inv.filter((o) => o.amount_cents > 0).reduce((s, o) => s + o.amount_cents, 0));
-    add('Fatture da pagare', inv.filter((o) => o.amount_cents < 0).reduce((s, o) => s + o.amount_cents, 0));
-    add('Altri incassi (media)', Math.round(avg.avg_in * share));
-    add('Altre spese (media)', -Math.round(avg.avg_out * share));
+    add('Fatture da incassare', Math.round(inv.filter((o) => o.amount_cents > 0).reduce((s, o) => s + o.amount_cents, 0) * kIn));
+    add('Fatture da pagare', Math.round(inv.filter((o) => o.amount_cents < 0).reduce((s, o) => s + o.amount_cents, 0) * kOut));
+    add('Altri incassi (media)', Math.round(avg.avg_in * share * kIn));
+    add('Altre spese (media)', -Math.round(avg.avg_out * share * kOut));
     add('Prelievi del titolare (media)', -Math.round(avg.owner_draw * share));
     let tax = 0;
     for (const f of f24) {

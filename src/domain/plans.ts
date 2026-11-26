@@ -139,6 +139,7 @@ export interface Reminder {
   notice_days: number;
   notes: string | null;
   done: number; // 1 = scadenza singola già sbrigata
+  scope?: 'casa' | 'impresa' | null; // vuoto = dal conto o dalla categoria
 }
 
 /** Date in cui scade il promemoria nell'intervallo [from, to]. */

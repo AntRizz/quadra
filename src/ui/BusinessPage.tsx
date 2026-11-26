@@ -2,6 +2,8 @@ import { useRef, useState } from 'react';
 import { Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
 import { WorkPage } from './Work';
 import { FinanceView } from './Finance';
+import { AccountantSheet } from './Accountant';
+import { CampaignView } from './Campaign';
 import { AccontoIvaCard, PropertiesSection, ReceiptsSection } from './Fisco';
 import { BusinessProfileForm } from './Business';
 import * as fpa from '../domain/fatturapa';
@@ -12,7 +14,7 @@ import { businessProfile, saveBusinessProfile, REGIMES } from '../domain/busines
 import { formatDate, todayIso } from '../domain/dates';
 import { formatCents } from '../domain/money';
 
-type View = 'fatture' | 'iva' | 'tasse' | 'finanza' | 'lavoro';
+type View = 'fatture' | 'iva' | 'tasse' | 'finanza' | 'campo' | 'lavoro';
 const VKEY = 'quadra-biz-view';
 
 export function BusinessPage() {
@@ -21,22 +23,29 @@ export function BusinessPage() {
   });
   const setView = (v: View) => { setViewS(v); try { localStorage.setItem(VKEY, v); } catch { /* comodità */ } };
   const [profile, setProfile] = useState(false);
+  const [pack, setPack] = useState(false);
   const p = useQuery((d) => businessProfile(d));
+  const agri = !!p && (p.regime.startsWith('agri') || p.inps === 'cd_iap');
   return (
     <section className="page">
       <div className="page-head">
         <h1>{p?.name || 'Impresa'}</h1>
-        <button className="btn small" onClick={() => setProfile(true)}>⚙ Profilo</button>
+        <div className="head-actions">
+          <button className="btn small" onClick={() => setPack(true)}>📦 Commercialista</button>
+          <button className="btn small" onClick={() => setProfile(true)}>⚙ Profilo</button>
+        </div>
       </div>
       <div className="plan-tabs">
-        <Segmented<View> label="Sezione" value={view} onChange={setView} options={[{ value: 'fatture', label: 'Fatture' }, { value: 'iva', label: 'IVA' }, { value: 'tasse', label: 'Tasse' }, { value: 'finanza', label: 'Finanza' }, { value: 'lavoro', label: 'Lavoro' }]} />
+        <Segmented<View> label="Sezione" value={view} onChange={setView} options={[{ value: 'fatture', label: 'Fatture' }, { value: 'iva', label: 'IVA' }, { value: 'tasse', label: 'Tasse' }, { value: 'finanza', label: 'Finanza' }, ...(agri ? [{ value: 'campo' as View, label: 'Campo' }] : []), { value: 'lavoro', label: 'Lavoro' }]} />
       </div>
       <div className="spacer" />
       {view === 'fatture' && <Invoices />}
       {view === 'iva' && <Vat />}
       {view === 'tasse' && <Taxes openProfile={() => setProfile(true)} />}
       {view === 'finanza' && <FinanceView />}
+      {view === 'campo' && <CampaignView />}
       {view === 'lavoro' && <WorkPage embedded />}
+      {pack && <AccountantSheet onClose={() => setPack(false)} />}
       {profile && (
         <Sheet title="Profilo dell'impresa" onClose={() => setProfile(false)}>
           <BusinessProfileForm onSaved={() => setProfile(false)} />

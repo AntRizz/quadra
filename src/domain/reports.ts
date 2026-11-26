@@ -2,6 +2,8 @@ import type { Db } from '../db/database';
 import { listAccounts, type AccountWithBalance } from './repo';
 import { daysBetween, todayIso } from './dates';
 import { marketValue } from './investRepo';
+import * as st from './stats';
+import type { Scope } from './types';
 
 export interface MonthFlow {
   month: string;
@@ -73,8 +75,22 @@ export function spendByGroup(db: Db, month: string): CategorySpend[] {
   );
 }
 
-export function buildDashboard(db: Db, today = todayIso()): Dashboard {
-  const accounts = listAccounts(db);
+const monthRange = (m: string, scope: Scope): st.Range => {
+  const [y, mm] = m.split('-').map(Number);
+  return { from: `${m}-01`, to: `${m}-${String(new Date(Date.UTC(y, mm, 0)).getUTCDate()).padStart(2, '0')}`, scope };
+};
+
+/** Flussi mensili visti da un ambito (stessa regola delle statistiche: categoria prima del conto). */
+export function scopedFlows(db: Db, months: string[], scope: Scope): MonthFlow[] {
+  return months.map((m) => {
+    const t = st.totals(db, monthRange(m, scope));
+    return { month: m, income_cents: t.income_cents, expense_cents: t.expense_cents, ext_in_cents: t.ext_in_cents, ext_out_cents: t.ext_out_cents };
+  });
+}
+
+export function buildDashboard(db: Db, today = todayIso(), scope?: Scope | 'tutto' | null): Dashboard {
+  const sc = scope && scope !== 'tutto' ? scope : null;
+  const accounts = listAccounts(db).filter((a) => !sc || (a.scope ?? 'casa') === sc);
   // Se nel mese in corso non c'è ancora nulla (es. estratto conto di mesi passati), mostra l'ultimo mese con dati.
   const latest = db.get<{ d: string | null }>('SELECT MAX(date) AS d FROM transactions')?.d ?? null;
   const anchor = latest && latest.slice(0, 7) < today.slice(0, 7) ? latest : today;
@@ -90,8 +106,8 @@ export function buildDashboard(db: Db, today = todayIso()): Dashboard {
     accounts,
     liquidity_cents: liquidity,
     investments_cents: investments,
-    months: monthlyFlows(db, months),
-    topCategories: spendByGroup(db, currentMonth),
+    months: sc ? scopedFlows(db, months, sc) : monthlyFlows(db, months),
+    topCategories: sc ? st.breakdown(db, monthRange(currentMonth, sc), 'uscite').map((x) => ({ category_id: x.id, label: x.label, cents: x.cents })) : spendByGroup(db, currentMonth),
     uncategorized,
     lastBackupDays: lastBackup ? daysBetween(lastBackup.slice(0, 10), today) : null,
     currentMonth,

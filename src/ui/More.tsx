@@ -26,7 +26,7 @@ export function More() {
         <li><button className="row" onClick={() => setView('impresa')}><div><div className="row-title">{profile ? profile.name : 'La tua impresa'}</div><div className="row-sub">{profile ? 'Profilo fiscale e contributivo dell\u2019impresa' : 'Hai una partita IVA, agricola o no? Tieni separati i soldi dell\u2019impresa'}</div></div>›</button></li>
         <li><button className="row" onClick={() => setView('categorie')}><div><div className="row-title">Categorie</div><div className="row-sub">Aggiungi o rinomina le voci di spesa e di entrata</div></div>›</button></li>
       </ul>
-      <p className="muted small center">Versione 0.10 · Fisco completo, finanza impresa, Casa, Impresa e Insieme, fatture, IVA, tasse · i dati restano su questo dispositivo</p>
+      <p className="muted small center">Versione 1.0 · Commercialista, quaderno di campagna, fisco, finanza impresa, Casa, Impresa e Insieme, fatture, IVA, tasse · i dati restano su questo dispositivo</p>
     </section>
   );
 }
@@ -68,6 +68,7 @@ function Rules({ back }: { back: () => void }) {
               </div>
             </div>
             <div className="row-actions">
+              {r.enabled ? <button className="btn small" onClick={() => toast(`Applicata a ${repo.applyRuleToExisting(db, r.id)} movimenti già presenti (le scelte fatte a mano restano).`)}>Applica ai vecchi</button> : null}
               <button className="btn small" onClick={() => repo.toggleRule(db, r.id, !r.enabled)}>{r.enabled ? 'Disattiva' : 'Attiva'}</button>
               <button className="btn small danger" onClick={() => window.confirm('Eliminare la regola?') && repo.deleteRule(db, r.id)}>Elimina</button>
             </div>
@@ -90,11 +91,16 @@ function RuleEditor({ onClose }: { onClose: () => void }) {
   const [min, setMin] = useState('');
   const [max, setMax] = useState('');
   const [priority, setPriority] = useState('100');
+  const [manual, setManual] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const reach = useQuery((d) => repo.ruleReach(d, {
+    match_type: matchType, pattern, direction, category_id: transfer ? null : category, mark_transfer: transfer ? 1 : 0, account_id: accountId,
+    amount_min_cents: min ? inputToCents(min) : null, amount_max_cents: max ? inputToCents(max) : null,
+  }), [matchType, pattern, direction, category, transfer, accountId, min, max]);
 
   function save() {
     try {
-      repo.createRule(db, {
+      const id = repo.createRule(db, {
         match_type: matchType,
         pattern,
         direction,
@@ -105,8 +111,8 @@ function RuleEditor({ onClose }: { onClose: () => void }) {
         amount_max_cents: max ? inputToCents(max) : null,
         priority: Number(priority) || 100,
       });
-      const n = repo.categorizeUncategorized(db);
-      toast(`Regola salvata. ${n} movimenti categorizzati.`);
+      const n = repo.applyRuleToExisting(db, id, manual);
+      toast(`Regola salvata e applicata a ${n} movimenti già presenti.`);
       onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -147,9 +153,19 @@ function RuleEditor({ onClose }: { onClose: () => void }) {
           <input inputMode="numeric" value={priority} onChange={(e) => setPriority(e.target.value)} />
         </Field>
       </details>
+      {pattern.trim() && (transfer || category) ? (
+        <div className="notice small">
+          Vale anche per <b>{reach.ids_free.length + reach.ids_manual.length}</b> movimenti già presenti
+          {reach.ids_free.length + reach.ids_manual.length ? ` (${reach.uncategorized} senza categoria, ${reach.ids_free.length - reach.uncategorized} con categoria automatica, ${reach.ids_manual.length} scelti a mano)` : ''}
+          {reach.same ? `; ${reach.same} sono già giusti` : ''}.
+          {reach.ids_manual.length > 0 && (
+            <label className="check"><input type="checkbox" checked={manual} onChange={(e) => setManual(e.target.checked)} /> Cambia anche quelli che avevo scelto a mano ({reach.ids_manual.length})</label>
+          )}
+        </div>
+      ) : null}
       {error && <p className="error">{error}</p>}
       <div className="actions">
-        <button className="btn primary" onClick={save}>Salva regola</button>
+        <button className="btn primary" onClick={save}>Salva e applica</button>
       </div>
     </Sheet>
   );

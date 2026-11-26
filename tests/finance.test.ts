@@ -71,5 +71,13 @@ describe('finanza dell’impresa', () => {
     const dscr = ind.find((i) => i.key === 'dscr')!;
     expect(dscr.value).toBe('0,75'); // margine 900 / rate 12 mesi 1.200
     expect(dscr.level).toBe('critico');
+    const worst = fin.cashForecast(db, 12, '2026-11-26', fin.scenarioOf(db, 'peggiore'));
+    const best = fin.cashForecast(db, 12, '2026-11-26', fin.scenarioOf(db, 'migliore'));
+    expect(worst.months[1].detail.find((d) => d.label === 'Altri incassi (media)')!.cents).toBe(400000);
+    expect(worst.months[1].detail.find((d) => d.label === 'Altre spese (media)')!.cents).toBe(-220000);
+    expect(worst.months[1].detail.find((d) => d.label === 'Rate dei finanziamenti')!.cents).toBe(-100000);
+    expect(best.months.at(-1)!.end).toBeGreaterThan(f.months.at(-1)!.end);
+    fin.saveScenario(db, 'peggiore', { in_pct: -50, out_pct: 0, delay_days: 0 });
+    expect(fin.cashForecast(db, 12, '2026-11-26', fin.scenarioOf(db, 'peggiore')).months[1].detail.find((d) => d.label === 'Altri incassi (media)')!.cents).toBe(250000);
   });
 });
