@@ -327,6 +327,7 @@ function Taxes({ openProfile }: { openProfile: () => void }) {
   const regime = REGIMES.find((r) => r.value === p.regime)?.label;
   return (
     <>
+      <div className="notice small">Stime indicative con le regole fiscali 2026: servono a mettere da parte i soldi giusti, non sono consulenza fiscale e non sostituiscono il commercialista.</div>
       <ReserveCard />
       <YearNav year={year} setYear={setYear} />
       {current && flows.days < 366 && est.kind !== 'agricolo' && (
