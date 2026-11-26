@@ -113,6 +113,7 @@ export interface TxRow extends Transaction {
   account_name: string;
   category_label: string | null;
   peer_account_name: string | null;
+  att_count?: number;
 }
 
 export interface TxFilter {
@@ -149,7 +150,8 @@ export function listTransactions(db: Db, f: TxFilter = {}): TxRow[] {
   return db.all<TxRow>(
     `SELECT t.*, a.name AS account_name,
             CASE WHEN c.id IS NULL THEN NULL WHEN p.id IS NULL THEN c.name ELSE p.name || ' › ' || c.name END AS category_label,
-            pa.name AS peer_account_name
+            pa.name AS peer_account_name,
+            (SELECT COUNT(*) FROM attachments x WHERE x.tx_id = t.id) AS att_count
        FROM transactions t
        JOIN accounts a ON a.id = t.account_id
        LEFT JOIN categories c ON c.id = t.category_id

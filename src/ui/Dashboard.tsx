@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Empty, Money, Segmented, useQuery } from './common';
+import { PaceCard } from './Pace';
 import { StatsPage } from './Stats';
 import { buildDashboard, type MonthFlow, type CategorySpend } from '../domain/reports';
 import { formatMonth } from '../domain/dates';
@@ -113,6 +114,8 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: { uncategorized?: boolea
           {d.uncategorized} movimenti da categorizzare →
         </button>
       )}
+
+      <PaceCard />
 
       <div className="card">
         <h2>Entrate e uscite, ultimi 6 mesi</h2>

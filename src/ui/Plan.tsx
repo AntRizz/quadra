@@ -5,22 +5,26 @@ import { RECURRENCES, SUGGESTED_REMINDERS, daysUntil, type Recurrence, type Remi
 import { addDays, addMonths, formatDate, formatMonth, todayIso } from '../domain/dates';
 import { formatCents } from '../domain/money';
 import { downloadBytes } from './session';
+import { SubscriptionsView } from './Subscriptions';
 
-type View = 'scadenze' | 'budget' | 'previsione';
+type View = 'scadenze' | 'abbonamenti' | 'budget' | 'previsione';
 
 export function PlanPage() {
   const [view, setView] = useState<View>('scadenze');
   return (
     <section className="page">
       <h1>Piano</h1>
+      <div className="plan-tabs">
       <Segmented<View>
         label="Sezione"
         value={view}
         onChange={setView}
-        options={[{ value: 'scadenze', label: 'Scadenze' }, { value: 'budget', label: 'Budget' }, { value: 'previsione', label: 'Previsione' }]}
+        options={[{ value: 'scadenze', label: 'Scadenze' }, { value: 'abbonamenti', label: 'Abbonamenti' }, { value: 'budget', label: 'Budget' }, { value: 'previsione', label: 'Previsione' }]}
       />
+      </div>
       <div className="spacer" />
       {view === 'scadenze' && <Deadlines />}
+      {view === 'abbonamenti' && <SubscriptionsView />}
       {view === 'budget' && <Budgets />}
       {view === 'previsione' && <ForecastView />}
     </section>

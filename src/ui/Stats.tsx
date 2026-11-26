@@ -3,6 +3,8 @@ import { AccountSelect, Empty, Field, Segmented, useQuery } from './common';
 import * as st from '../domain/stats';
 import { formatDate, todayIso } from '../domain/dates';
 import { formatCents } from '../domain/money';
+import { PaceCard } from './Pace';
+import { ReportOverlay } from './Report';
 import { Bars, Donut, LineChart, ShareList, bucketLabel, compactEuro, shortDate, topWithOther, type DonutItem } from './charts';
 
 const PKEY = 'quadra-stats-period';
@@ -28,6 +30,7 @@ export function StatsPage() {
   const tot = useQuery((db) => st.totals(db, range), [range.from, range.to]);
   const totPrev = useQuery((db) => st.totals(db, prev), [prev.from, prev.to]);
 
+  const [report, setReport] = useState(false);
   const [section, setSection] = useState<Section>(() => {
     try { return (localStorage.getItem(SKEY) as Section) || 'andamento'; } catch { return 'andamento'; }
   });
@@ -56,9 +59,13 @@ export function StatsPage() {
           <Field label="Al"><input type="date" value={custom.to} min={custom.from} onChange={(e) => e.target.value && setCustom({ ...custom, to: e.target.value })} /></Field>
         </div>
       )}
-      <p className="muted small period-note">
-        {formatDate(range.from)} – {formatDate(range.to)} · confronto con i {tot.days} giorni prima
-      </p>
+      <div className="period-row">
+        <p className="muted small period-note">
+          {formatDate(range.from)} – {formatDate(range.to)} · confronto con i {tot.days} giorni prima
+        </p>
+        <button className="btn small" onClick={() => setReport(true)} aria-label="Report PDF del periodo">📄 PDF</button>
+      </div>
+      {report && <ReportOverlay range={range} onClose={() => setReport(false)} />}
 
       <div className="card summary">
         <div className="summary-grid">
@@ -100,10 +107,10 @@ function Kpi({ label, value, before, good, extra, signed }: { label: string; val
 
 // ---------- Andamento ----------
 
-type TrendView = 'saldo' | 'flussi' | 'categoria';
+type TrendView = 'mese' | 'saldo' | 'flussi' | 'categoria';
 
 function Trend({ range }: { range: st.Range }) {
-  const [view, setView] = useState<TrendView>('saldo');
+  const [view, setView] = useState<TrendView>('mese');
   const [account, setAccount] = useState<number | null>(null);
   const [group, setGroup] = useState<number | null | 'none'>('none');
   const bucket = st.bucketFor(range);
@@ -118,7 +125,13 @@ function Trend({ range }: { range: st.Range }) {
 
   return (
     <div className="card">
-      <Segmented label="Grafico" value={view} onChange={setView} options={[{ value: 'saldo', label: 'Saldo' }, { value: 'flussi', label: 'Flussi' }, { value: 'categoria', label: 'Per categoria' }]} />
+      <Segmented label="Grafico" value={view} onChange={setView} options={[{ value: 'mese', label: 'Mese' }, { value: 'saldo', label: 'Saldo' }, { value: 'flussi', label: 'Flussi' }, { value: 'categoria', label: 'Categorie' }]} />
+      {view === 'mese' && (
+        <>
+          <PaceCard bare />
+          <p className="muted small">Spesa da inizio mese giorno per giorno, confrontata con il mese scorso e con la media dei 3 mesi prima. Non dipende dal periodo scelto sopra.</p>
+        </>
+      )}
       {view === 'saldo' && (
         <>
           <div className="trend-filter"><AccountSelect value={account} onChange={setAccount} placeholder="Tutti i conti (esclusi investimenti)" /></div>

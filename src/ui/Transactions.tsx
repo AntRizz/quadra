@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AccountSelect, CategorySelect, Empty, Field, Money, Picker, Sheet, type PickOption, centsToInput, inputToCents, useApp, useQuery } from './common';
+import { AccountSelect, CategorySelect, Empty, Field, Money, Picker, Segmented, Sheet, type PickOption, centsToInput, inputToCents, useApp, useQuery } from './common';
 import * as repo from '../domain/repo';
 import * as people from '../domain/peopleRepo';
 import { LinkRepayment, PersonEditor } from './People';
@@ -7,6 +7,10 @@ import { merchantKey } from '../domain/rules';
 import { formatDate, todayIso } from '../domain/dates';
 import { lastMonths } from '../domain/reports';
 import { formatMonth } from '../domain/dates';
+import { CalendarView } from './Calendar';
+import { Receipts, PendingReceipts, saveReceipt } from './Receipts';
+
+const VKEY = 'quadra-tx-view';
 
 export function Transactions({ initialUncategorized }: { initialUncategorized?: boolean }) {
   const [accountId, setAccountId] = useState<number | null>(null);
@@ -15,6 +19,13 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
   const [search, setSearch] = useState('');
   const [limit, setLimit] = useState(100);
   const [editing, setEditing] = useState<repo.TxRow | 'new' | null>(null);
+  const [view, setViewState] = useState<'lista' | 'calendario'>(() => {
+    try { return localStorage.getItem(VKEY) === 'calendario' && !initialUncategorized ? 'calendario' : 'lista'; } catch { return 'lista'; }
+  });
+  const setView = (v: 'lista' | 'calendario') => {
+    setViewState(v);
+    try { localStorage.setItem(VKEY, v); } catch { /* comodità */ }
+  };
   const rows = useQuery(
     (db) => repo.listTransactions(db, { accountId: accountId ?? undefined, month: month || undefined, categoryId: cat ?? undefined, search, limit }),
     [accountId, month, cat, search, limit],
@@ -35,6 +46,15 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
         <h1>Movimenti</h1>
         {hasAccounts && <button className="btn primary" onClick={() => setEditing('new')}>+ Nuovo</button>}
       </div>
+      <div className="view-switch">
+        <Segmented label="Vista" value={view} onChange={setView} options={[{ value: 'lista', label: '☰ Lista' }, { value: 'calendario', label: '▦ Calendario' }]} />
+      </div>
+      {view === 'calendario' ? (
+        <>
+          <div className="filters"><AccountSelect value={accountId} onChange={setAccountId} allowAll /></div>
+          <CalendarView accountId={accountId} onOpen={setEditing} />
+        </>
+      ) : (<>
       <div className="filters">
         <input type="search" placeholder="Cerca nella descrizione" value={search} onChange={(e) => setSearch(e.target.value)} />
         <AccountSelect value={accountId} onChange={setAccountId} allowAll />
@@ -54,7 +74,7 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
               <li key={t.id}>
                 <button className="row tx" onClick={() => setEditing(t)}>
                   <div className="tx-main">
-                    <div className="row-title">{t.description || '(senza descrizione)'}</div>
+                    <div className="row-title">{t.att_count ? <span aria-label="con scontrino">📎 </span> : null}{t.description || '(senza descrizione)'}</div>
                     <div className="row-sub">
                       {t.account_name} ·{' '}
                       {t.is_transfer ? (
@@ -78,6 +98,7 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
       {rows.length === limit && (
         <button className="btn wide" onClick={() => setLimit(limit + 200)}>Mostra altri</button>
       )}
+      </>)}
       {editing && <TxEditor tx={editing === 'new' ? null : editing} defaultAccount={accountId} onClose={() => setEditing(null)} />}
     </section>
   );
@@ -109,6 +130,7 @@ export function TxEditor({ tx, defaultAccount, onClose }: { tx: repo.TxRow | nul
   const [makeRule, setMakeRule] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [personSheet, setPersonSheet] = useState<'nuovo' | 'restituzione' | null>(null);
+  const [pending, setPending] = useState<Uint8Array[]>([]);
   const link = useQuery((d) => (tx ? people.loanOfTransaction(d, d.get<{ plan_ref: string | null }>('SELECT plan_ref FROM transactions WHERE id = ?', [tx.id])?.plan_ref) : null), [tx?.id]);
 
   function save() {
@@ -119,6 +141,7 @@ export function TxEditor({ tx, defaultAccount, onClose }: { tx: repo.TxRow | nul
     const id = tx
       ? (repo.updateTransaction(db, tx.id, { date, amount_cents: cents, description, category_id: category, notes }), tx.id)
       : repo.addTransaction(db, { account_id: accountId, date, amount_cents: cents, description, category_id: category, notes });
+    for (const b of pending) saveReceipt(db, id, b);
     const similar = category && !makeRule ? repo.applyToSimilar(db, id) : 0;
     if (similar) toast(`Stessa categoria proposta per altri ${similar} movimenti simili.`);
     if (makeRule && category) {
@@ -196,6 +219,7 @@ export function TxEditor({ tx, defaultAccount, onClose }: { tx: repo.TxRow | nul
       <Field label="Note">
         <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
       </Field>
+      {tx ? <Receipts txId={tx.id} /> : <PendingReceipts items={pending} onChange={setPending} />}
       {error && <p className="error">{error}</p>}
       <div className="actions">
         {tx && <button className="btn danger" onClick={remove}>Elimina</button>}

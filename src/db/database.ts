@@ -1,7 +1,7 @@
 import type { Database as SqlJsDatabase, SqlJsStatic, SqlValue } from 'sql.js';
 import { MIGRATIONS, seedCategoriesSql } from './schema';
 
-export type Param = string | number | null;
+export type Param = string | number | null | Uint8Array;
 
 /** Involucro sottile su sql.js: query tipizzate, transazioni, avviso a ogni modifica. */
 export class Db {

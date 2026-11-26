@@ -248,3 +248,66 @@ export function Bars({ groups, label, avg, legend }: { groups: BarGroup[]; label
     </figure>
   );
 }
+
+// ---------- Ritmo di spesa del mese: linee cumulate a confronto ----------
+
+export interface PaceSeries {
+  name: string;
+  values: number[];
+  cls: string; // stile della linea
+}
+
+/** Spesa cumulata del mese contro mese scorso e media: trascina per leggere ogni giorno. */
+export function PaceChart({ days, series, render, label }: { days: number; series: PaceSeries[]; label: string; render: (day: number | null) => ReactNode }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const W = 340, H = 160, L = 4, Rm = 44, T = 8, B = 22;
+  const max = Math.max(100, ...series.flatMap((s) => s.values));
+  const ticks = niceTicks(0, max * 1.05, 3);
+  const top = Math.max(max * 1.05, ticks[ticks.length - 1] ?? max);
+  const X = (i: number) => L + (days <= 1 ? 0 : (i / (days - 1)) * (W - L - Rm));
+  const Y = (v: number) => T + (1 - v / top) * (H - T - B);
+  const path = (vals: number[]) => vals.map((v, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join(' ');
+  function move(e: React.PointerEvent) {
+    const box = svgRef.current!.getBoundingClientRect();
+    const x = ((e.clientX - box.left) / box.width) * W;
+    setHover(Math.max(0, Math.min(days - 1, Math.round(((x - L) / (W - L - Rm)) * (days - 1)))));
+  }
+  const main = series[series.length - 1];
+  return (
+    <div className="line-chart pace">
+      <div className="line-head">{render(hover)}</div>
+      <svg
+        ref={svgRef}
+        viewBox={`0 0 ${W} ${H}`}
+        role="img"
+        aria-label={label}
+        onPointerDown={move}
+        onPointerMove={(e) => (e.buttons || e.pointerType === 'mouse' ? move(e) : undefined)}
+        onPointerLeave={(e) => e.pointerType === 'mouse' && setHover(null)}
+        style={{ touchAction: 'pan-y' }}
+      >
+        {ticks.map((t) => (
+          <g key={t}>
+            <line x1={L} x2={W - Rm} y1={Y(t)} y2={Y(t)} className="grid" />
+            <text x={W - Rm + 4} y={Y(t) + 3} className="tick">{compactEuro(t)}</text>
+          </g>
+        ))}
+        {series.map((s) => s.values.length > 0 && <path key={s.name} d={path(s.values)} className={`pace-line ${s.cls}`} />)}
+        {main.values.length > 0 && <circle cx={X(main.values.length - 1)} cy={Y(main.values[main.values.length - 1])} r="3.5" className={`pace-end ${main.cls}`} />}
+        {[0, Math.floor((days - 1) / 2), days - 1].map((i) => (
+          <text key={i} x={X(i)} y={H - 6} textAnchor={i === 0 ? 'start' : i === days - 1 ? 'end' : 'middle'} className="tick">{i + 1}</text>
+        ))}
+        {hover != null && (
+          <g>
+            <line x1={X(hover)} x2={X(hover)} y1={T} y2={H - B} className="cursor" />
+            {series.map((s) => hover < s.values.length && <circle key={s.name} cx={X(hover)} cy={Y(s.values[hover])} r="3.5" className={`cursor-dot pace-dot ${s.cls}`} />)}
+          </g>
+        )}
+      </svg>
+      <div className="legend">
+        {series.map((s) => <span key={s.name}><i className={`pace-key ${s.cls}`} /> {s.name}</span>)}
+      </div>
+    </div>
+  );
+}

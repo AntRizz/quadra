@@ -162,6 +162,17 @@ export const MIGRATIONS: string[] = [
     UNIQUE (account_id, date)
   );
   `,
+  // v6: foto degli scontrini (JPEG compresse) legate a un movimento
+  `
+  CREATE TABLE attachments (
+    id INTEGER PRIMARY KEY,
+    tx_id INTEGER NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
+    mime TEXT NOT NULL,
+    data BLOB NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX idx_attachments_tx ON attachments(tx_id);
+  `,
 ];
 
 /** SQL per caricare le categorie di partenza (solo al primo avvio). */

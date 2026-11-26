@@ -282,3 +282,54 @@ export function largestExpenses(db: Db, r: Range, n = 5): { id: number; date: st
 export function delta(now: number, before: number): number | null {
   return before ? (now - before) / Math.abs(before) : null;
 }
+
+// ---------- Ritmo di spesa del mese (spesa cumulata giorno per giorno) ----------
+
+export interface MonthPace {
+  month: string; // AAAA-MM
+  days: number; // giorni del mese
+  today: number; // giorno di oggi nel mese (1..days)
+  /** spesa cumulata del mese in corso, un valore per giorno fino a oggi */
+  current: number[];
+  /** mese scorso, un valore per giorno del mese corrente (allineato per numero di giorno) */
+  prev: number[];
+  /** media degli ultimi 3 mesi completi, allineata allo stesso modo; null se non ci sono dati */
+  avg3: number[] | null;
+  prev_month: string;
+}
+
+function daysInMonth(ym: string): number {
+  const [y, m] = ym.split('-').map(Number);
+  return new Date(Date.UTC(y, m, 0)).getUTCDate();
+}
+
+/** Spesa cumulata per giorno del mese: valore al giorno d = speso dal 1° al d (incluso). */
+function cumulative(db: Db, ym: string): number[] {
+  const n = daysInMonth(ym);
+  const per = new Array<number>(n).fill(0);
+  for (const t of txIn(db, { from: `${ym}-01`, to: `${ym}-${String(n).padStart(2, '0')}` })) {
+    if (t.kind !== 'flow' || t.amount_cents >= 0) continue;
+    per[Number(t.date.slice(8, 10)) - 1] -= t.amount_cents;
+  }
+  for (let i = 1; i < n; i++) per[i] += per[i - 1];
+  return per;
+}
+
+/** Riporta una serie cumulata alla lunghezza del mese corrente: i mesi più corti restano fermi in fondo,
+ *  quelli più lunghi chiudono comunque con il loro totale nell'ultimo giorno. */
+function align(c: number[], n: number): number[] {
+  return Array.from({ length: n }, (_, i) => (i === n - 1 ? c[c.length - 1] : c[Math.min(i, c.length - 1)]));
+}
+
+export function monthPace(db: Db, today = todayIso()): MonthPace {
+  const month = today.slice(0, 7);
+  const days = daysInMonth(month);
+  const day = Number(today.slice(8, 10));
+  const cur = cumulative(db, month).slice(0, day);
+  const prevMonths = [1, 2, 3].map((k) => addMonths(`${month}-01`, -k).slice(0, 7));
+  const first = firstDate(db);
+  const series = prevMonths.filter((m) => first != null && first.slice(0, 7) <= m).map((m) => align(cumulative(db, m), days));
+  const prev = series[0] ?? new Array<number>(days).fill(0);
+  const avg3 = series.length >= 2 ? Array.from({ length: days }, (_, i) => Math.round(series.reduce((s, c) => s + c[i], 0) / series.length)) : null;
+  return { month, days, today: day, current: cur, prev, avg3, prev_month: prevMonths[0] };
+}
