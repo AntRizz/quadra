@@ -1,6 +1,13 @@
 import type { Database as SqlJsDatabase, SqlJsStatic, SqlValue } from 'sql.js';
 import { MIGRATIONS, seedCategoriesSql } from './schema';
 
+/** L'archivio viene da una versione più recente dell'app: aprirlo qui rischierebbe di rovinarlo. */
+export class NewerSchemaError extends Error {
+  constructor() {
+    super('Questi dati vengono da una versione più recente di Quadra. Aggiorna l’app (chiudila e riaprila con la rete attiva) e riprova.');
+  }
+}
+
 export type Param = string | number | null | Uint8Array;
 
 /** Involucro sottile su sql.js: query tipizzate, transazioni, avviso a ogni modifica. */
@@ -92,6 +99,7 @@ export class Db {
 
   private migrate() {
     const from = this.schemaVersion();
+    if (from > MIGRATIONS.length) throw new NewerSchemaError();
     if (from >= MIGRATIONS.length) return;
     this.raw.run('BEGIN');
     try {

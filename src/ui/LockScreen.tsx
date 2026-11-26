@@ -50,7 +50,7 @@ export function LockScreen({ hasData, onOpen, onSave }: { hasData: boolean; onOp
     } catch (err) {
       if (err instanceof WrongPinError) setError('PIN errato.');
       else if (err instanceof NotAVaultError) setError('Questo file non è un backup dell’app.');
-      else setError(String(err));
+      else setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
       setPin('');

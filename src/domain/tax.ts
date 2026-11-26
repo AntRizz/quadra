@@ -238,7 +238,7 @@ export function yearFlows(db: Db, year: number, today = todayIso()): YearFlows {
   const noVat = vatMode(p) === 'nessuna';
   const inv = (dir: InvDirection) =>
     db.get<{ net: number; gross: number; nd: number }>(
-      `SELECT COALESCE(SUM(taxable_cents),0) AS net, COALESCE(SUM(total_cents - withholding_cents),0) AS gross,
+      `SELECT COALESCE(SUM(taxable_cents),0) AS net, COALESCE(SUM(total_cents),0) AS gross,
               COALESCE(SUM(CASE WHEN vat_deductible = 0 THEN vat_cents ELSE 0 END),0) AS nd
        FROM invoices WHERE direction = ? AND paid_date BETWEEN ? AND ? AND doc_type NOT IN ('TD16','TD17','TD18','TD19','TD21','TD27')`,
       [dir, from, to],
@@ -256,7 +256,8 @@ export function yearFlows(db: Db, year: number, today = todayIso()): YearFlows {
     else if (!EXCLUDED_COSTS.includes(catNames.get(l.category_id ?? -1) ?? '')) tx.exp -= l.amount_cents;
   }
   const toCollect = db.get<{ s: number }>(
-    "SELECT COALESCE(SUM(total_cents - withholding_cents),0) AS s FROM invoices WHERE direction = 'emessa' AND paid_date IS NULL AND date <= ?",
+    // quanto arriverà davvero: totale meno ritenuta (sulle note di credito la ritenuta riduce lo storno)
+    "SELECT COALESCE(SUM(total_cents - CASE WHEN total_cents >= 0 THEN withholding_cents ELSE -withholding_cents END),0) AS s FROM invoices WHERE direction = 'emessa' AND paid_date IS NULL AND date <= ?",
     [to],
   )!.s;
   const volume = db.get<{ s: number }>(
@@ -264,7 +265,8 @@ export function yearFlows(db: Db, year: number, today = todayIso()): YearFlows {
     [from, to],
   )!.s;
   const volumeAll = volume + receiptsVat(db, from, to).reduce((t, r) => t + r.taxable, 0);
-  // senza IVA (forfettario, esonero) i ricavi sono l'incasso pieno e l'IVA pagata è un costo
+  // senza IVA (forfettario, esonero) i ricavi sono il totale fatturato e l'IVA pagata è un costo;
+  // la ritenuta d'acconto subita è un anticipo d'imposta, non riduce i ricavi
   const revenue = (noVat ? sales.gross : sales.net) + tx.inc;
   const costs = (noVat ? buys.gross : buys.net + buys.nd) + tx.exp;
   const yearDays = year % 4 === 0 ? 366 : 365;

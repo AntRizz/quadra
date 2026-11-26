@@ -287,9 +287,11 @@ export function agenda(db: Db, from: string, to: string): AgendaItem[] {
   for (const l of listLoans(db)) {
     const ls = loanScopeOf(db, l);
     const paid = paidInstallments(db, l.id);
-    for (const rata of loanStatus(l, addDays(from, -1)).schedule) {
+    const schedule = loanStatus(l, addDays(from, -1)).schedule;
+    for (const rata of schedule) {
       if (rata.date < from || rata.date > to || paid.has(rata.n)) continue;
-      items.push({ key: `l${l.id}-${rata.n}`, date: rata.date, title: `${l.name}: rata ${rata.n}/${l.months}`, amount_cents: -rata.payment_cents, source: 'rata', loan_id: l.id, scope: ls });
+      // il numero di rate non è il numero di mesi se le rate sono trimestrali, semestrali o annuali
+      items.push({ key: `l${l.id}-${rata.n}`, date: rata.date, title: `${l.name}: rata ${rata.n}/${schedule.length}`, amount_cents: -rata.payment_cents, source: 'rata', loan_id: l.id, scope: ls });
     }
   }
   if (businessProfile(db)) {

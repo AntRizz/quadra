@@ -348,6 +348,15 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE transactions ADD COLUMN review TEXT;
   CREATE INDEX idx_tx_review ON transactions(review) WHERE review IS NOT NULL;
   `,
+  // v14: annullare un import rimette anche il saldo iniziale corretto dal file; cancellare il movimento
+  // che pagava una fattura la rimette tra quelle aperte
+  `
+  ALTER TABLE import_batches ADD COLUMN balance_adjust_cents INTEGER NOT NULL DEFAULT 0;
+  CREATE TRIGGER tx_delete_reopens_invoice BEFORE DELETE ON transactions
+  BEGIN
+    UPDATE invoices SET paid_tx_id = NULL, paid_date = NULL WHERE paid_tx_id = OLD.id;
+  END;
+  `,
 ];
 
 /** SQL per caricare le categorie di partenza (solo al primo avvio). */

@@ -453,7 +453,10 @@ export function importRows(
     if (endBalance) {
       const app = balanceAt(db, accountId, endBalance.date);
       const diff = endBalance.balance_cents - app;
-      if (diff !== 0) db.run('UPDATE accounts SET opening_balance_cents = opening_balance_cents + ? WHERE id = ?', [diff, accountId], false);
+      if (diff !== 0) {
+        db.run('UPDATE accounts SET opening_balance_cents = opening_balance_cents + ? WHERE id = ?', [diff, accountId], false);
+        db.run('UPDATE import_batches SET balance_adjust_cents = ? WHERE id = ?', [diff, batchId], false);
+      }
       balance = { date: endBalance.date, file_cents: endBalance.balance_cents, app_cents: app, adjusted_cents: diff };
     }
     return { total: rows.length, inserted: newIds.length, duplicates: rows.length - newIds.length, categorized, transfers, batchId, balance };
@@ -495,6 +498,9 @@ export function listImportBatches(db: Db) {
 /** Annulla un import: cancella i movimenti che ha aggiunto. */
 export function undoImport(db: Db, batchId: number) {
   db.transaction(() => {
+    // il saldo iniziale corretto con il saldo del file torna com'era
+    const b = db.get<{ account_id: number; adj: number }>('SELECT account_id, balance_adjust_cents AS adj FROM import_batches WHERE id = ?', [batchId]);
+    if (b?.adj) db.run('UPDATE accounts SET opening_balance_cents = opening_balance_cents - ? WHERE id = ?', [b.adj, b.account_id], false);
     db.run(
       `UPDATE transactions SET transfer_peer_id = NULL, is_transfer = 0
         WHERE transfer_peer_id IN (SELECT id FROM transactions WHERE import_batch_id = ?)`,

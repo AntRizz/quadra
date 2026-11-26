@@ -48,8 +48,9 @@ export function parseAmount(input: unknown): number | null {
     decimalSep = parts.length > 2 ? null : ',';
   } else if (lastDot >= 0) {
     const parts = s.split('.');
-    // "1.234" in un file italiano è quasi sempre mille e duecento: con 3 cifre dopo un solo punto -> migliaia
-    decimalSep = parts.length > 2 || parts[1].length === 3 ? null : '.';
+    // "1.234" in un file italiano è quasi sempre milleduecentotrentaquattro: con 3 cifre dopo un solo punto
+    // sono migliaia, ma solo se prima ci sono da 1 a 3 cifre senza zero iniziale ("0.500" e "1234.567" sono decimali)
+    decimalSep = parts.length > 2 || (parts[1].length === 3 && /^[1-9]\d{0,2}$/.test(parts[0])) ? null : '.';
   }
   let normalized: string;
   if (decimalSep === ',') normalized = s.replace(/\./g, '').replace(',', '.');
