@@ -74,7 +74,7 @@ interface Group {
   children: string[];
 }
 
-const COMMON_COSTS = ['Merci e materiali', 'Carburante', 'Manodopera e collaboratori', 'Servizi e lavori di terzi', 'Manutenzioni e attrezzi', 'Affitti e canoni', 'Utenze', 'Assicurazioni', 'Commercialista e consulenze', 'Banca e commissioni', 'Imposte e contributi', 'IVA versata', 'Investimenti (macchine, impianti)', 'Altri costi'];
+const COMMON_COSTS = ['Merci e materiali', 'Carburante', 'Manodopera e collaboratori', 'Servizi e lavori di terzi', 'Manutenzioni e attrezzi', 'Affitti e canoni', 'Utenze', 'Assicurazioni', 'Commercialista e consulenze', 'Banca e commissioni', 'Imposte e contributi', 'IVA versata', 'Investimenti (macchine, impianti)', 'Rate dei finanziamenti', 'Altri costi'];
 
 export function businessCategories(agri: boolean): Group[] {
   return [

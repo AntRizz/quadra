@@ -4,6 +4,7 @@ import { categorize, merchantKey, ruleMatches, type DictionaryResolver, type His
 import { dictionaryMatches } from './dictionary';
 import { findTransferPairs, type TransferCandidate } from './transfers';
 import { addDays } from './dates';
+import { businessCategories, isAgricultural, type BusinessProfile } from './business';
 import type { Account, AccountKind, Category, CategorySource, Direction, MatchType, Rule, Scope, Transaction } from './types';
 
 // ---------- Conti ----------
@@ -513,12 +514,42 @@ export function undoImport(db: Db, batchId: number) {
 }
 
 /** Aggiornamenti una tantum dei dati esistenti (es. applicare il dizionario a movimenti già importati). */
-const DATA_VERSION = '2';
+const DATA_VERSION = '3';
 export function upgradeData(db: Db): boolean {
-  if (db.getMeta('data_version') === DATA_VERSION) return false;
-  categorizeUncategorized(db);
+  const from = Number(db.getMeta('data_version') ?? 0);
+  if (from >= Number(DATA_VERSION)) return false;
+  if (from < 2) categorizeUncategorized(db);
+  if (from < 3) db.transaction(() => fixBusinessLoanCategory(db));
   db.setMeta('data_version', DATA_VERSION);
   return true;
+}
+
+/**
+ * v3: le rate dei finanziamenti dell'impresa abbinate in automatico prendevano una categoria di casa
+ * (es. "Prestito personale"), e nella vista Impresa diventavano prelievi del titolare. Si crea la
+ * categoria d'impresa "Rate dei finanziamenti" e si spostano lì le rate abbinate dall'app.
+ */
+function fixBusinessLoanCategory(db: Db) {
+  const raw = db.getMeta('business_profile');
+  if (!raw) return;
+  const p = JSON.parse(raw) as BusinessProfile;
+  for (const g of businessCategories(isAgricultural(p))) {
+    const gid = db.get<{ id: number }>('SELECT id FROM categories WHERE parent_id IS NULL AND name = ?', [g.name])?.id;
+    if (gid) for (const c of g.children) db.run('INSERT OR IGNORE INTO categories (name, parent_id, kind, scope) VALUES (?, ?, ?, ?)', [c, gid, g.kind, 'impresa'], false);
+  }
+  const cat = db.get<{ id: number }>(
+    "SELECT c.id FROM categories c JOIN categories p ON p.id = c.parent_id WHERE p.name = 'Impresa: costi' AND c.name = 'Rate dei finanziamenti'",
+  )?.id;
+  if (!cat) return;
+  db.run(
+    `UPDATE transactions SET category_id = ?
+      WHERE plan_ref LIKE 'l:%' AND category_source = 'regola'
+        AND category_id IN (SELECT id FROM categories WHERE scope IS NULL OR scope <> 'impresa')
+        AND CAST(substr(plan_ref, 3, instr(substr(plan_ref, 3), ':') - 1) AS INTEGER) IN (
+          SELECT l.id FROM loans l LEFT JOIN accounts a ON a.id = l.account_id WHERE COALESCE(l.scope, a.scope, 'casa') = 'impresa')`,
+    [cat],
+    false,
+  );
 }
 
 // ---------- Categorizzazione a gruppi ----------

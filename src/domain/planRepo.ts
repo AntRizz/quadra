@@ -465,6 +465,8 @@ const LOAN_CATEGORY: Record<string, string> = {
   cessione: 'Debiti e finanziamenti › Cessione del quinto',
 };
 
+export const IMPRESA_LOAN_CATEGORY = 'Impresa: costi › Rate dei finanziamenti';
+
 export interface MatchResult {
   reminders: number;
   installments: number;
@@ -503,7 +505,9 @@ export function matchPlans(db: Db, txIds: number[]): MatchResult {
         if (!tx) continue;
         used.add(tx.id);
         installments++;
-        const cat = tx.category_id ?? labels.get(LOAN_CATEGORY[l.kind] ?? '') ?? null;
+        // un finanziamento dell'impresa non va su una categoria di casa (sarebbe un prelievo del titolare)
+        const label = loanScopeOf(db, l) === 'impresa' ? IMPRESA_LOAN_CATEGORY : LOAN_CATEGORY[l.kind] ?? '';
+        const cat = tx.category_id ?? labels.get(label) ?? null;
         db.run("UPDATE transactions SET plan_ref = ?, category_id = ?, category_source = CASE WHEN category_id IS NULL AND ? IS NOT NULL THEN 'regola' ELSE category_source END WHERE id = ?", [ref, cat, cat, tx.id], false);
       }
     }

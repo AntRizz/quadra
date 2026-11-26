@@ -99,3 +99,39 @@ describe('IMU nel fine settimana', () => {
     expect(fisco.imuSchedule(db, 2028).map((m) => m.date)).toEqual(['2028-06-16', '2028-12-18']);
   });
 });
+
+describe('rate dei finanziamenti dell’impresa', () => {
+  it('abbinate vanno su una categoria d’impresa; nei costi entra solo la quota interessi', async () => {
+    const { legs } = await import('../src/domain/ambiti');
+    const db = Db.create(SQL);
+    saveBusinessProfile(db, { name: 'Prova', regime: 'semplificato', inps: 'artigiani', vat_number: '01234567890' });
+    const a = repo.createAccount(db, { name: 'Aziendale', kind: 'conto', scope: 'impresa' });
+    const id = plan.saveLoan(db, { name: 'Furgone', kind: 'finanziamento', lender: null, principal_cents: 1200000, annual_rate: 6, first_date: '2026-02-01', months: 12, method: 'italiano', account_id: a, notes: null, freq: 1 });
+    const first = plan.loansWithStatus(db, '2026-01-15').find((l) => l.id === id)!.status.schedule[0];
+    expect(first.payment_cents).toBe(100000 + 6000);
+    const s = repo.importRows(db, a, [row('2026-02-01', -first.payment_cents, 'Rata finanziamento', 1)], 'x.csv');
+    expect(plan.matchPlans(db, [s.batchId ? db.get<{ id: number }>('SELECT id FROM transactions')!.id : 0]).installments).toBe(1);
+    const tx = db.get<{ category_id: number; plan_ref: string }>('SELECT category_id, plan_ref FROM transactions')!;
+    const cat = db.get<{ name: string; scope: string }>('SELECT name, scope FROM categories WHERE id = ?', [tx.category_id])!;
+    expect(cat).toEqual({ name: 'Rate dei finanziamenti', scope: 'impresa' });
+    // nella vista Impresa è una spesa dell'impresa, non un prelievo del titolare
+    expect(legs(db, '2026-01-01', '2026-12-31', 'impresa').map((l) => l.kind)).toEqual(['flow']);
+    // costi: solo i 60 € di interessi della rata di febbraio, non i 1.060 € della rata
+    expect(yearFlows(db, 2026, '2026-02-15').costs).toBe(6000);
+  });
+
+  it('i dati già salvati si correggono all’apertura (rata abbinata finita su "Prestito personale")', () => {
+    const db = Db.create(SQL);
+    saveBusinessProfile(db, { name: 'Prova', regime: 'semplificato', inps: 'artigiani' });
+    db.run("DELETE FROM categories WHERE name = 'Rate dei finanziamenti'");
+    const a = repo.createAccount(db, { name: 'Aziendale', kind: 'conto', scope: 'impresa' });
+    const id = plan.saveLoan(db, { name: 'Furgone', kind: 'finanziamento', lender: null, principal_cents: 1200000, annual_rate: 6, first_date: '2026-02-01', months: 12, method: 'italiano', account_id: a, notes: null, freq: 1 });
+    const casaCat = repo.listCategories(db).find((c) => c.name === 'Prestito personale')!.id;
+    db.run("INSERT INTO transactions (account_id, date, amount_cents, description, category_id, category_source, plan_ref) VALUES (?, '2026-02-01', -106000, 'Rata', ?, 'regola', ?)", [a, casaCat, `l:${id}:1`]);
+    db.setMeta('data_version', '2');
+    expect(repo.upgradeData(db)).toBe(true);
+    const name = db.get<{ name: string }>('SELECT c.name FROM transactions t JOIN categories c ON c.id = t.category_id')!.name;
+    expect(name).toBe('Rate dei finanziamenti');
+    expect(repo.upgradeData(db)).toBe(false);
+  });
+});

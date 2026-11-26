@@ -1,7 +1,7 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 /**
@@ -12,11 +12,13 @@ import { join } from 'node:path';
 function precacheList(): Plugin {
   let files: string[] = [];
   let outDir = 'dist';
+  let publicDir = 'public';
   return {
     name: 'quadra-precache',
     apply: 'build',
     configResolved(c) {
       outDir = c.build.outDir;
+      publicDir = c.publicDir;
     },
     generateBundle(_opts, bundle) {
       // i caratteri per alfabeti non latini si scaricano solo se servono
@@ -25,7 +27,9 @@ function precacheList(): Plugin {
     closeBundle() {
       const path = join(outDir, 'sw.js');
       const src = readFileSync(path, 'utf8');
-      const list = ['./', './index.html', './manifest.webmanifest', './icon-192.png', ...files.filter((f) => f !== 'index.html').map((f) => `./${f}`)];
+      // anche i file di public/ (icone, pagine statiche), tranne il service worker stesso
+      const statics = publicDir ? readdirSync(publicDir).filter((f) => f !== 'sw.js' && !f.startsWith('.') && statSync(join(publicDir, f)).isFile()) : [];
+      const list = ['./', ...[...new Set(['index.html', ...files, ...statics])].sort().map((f) => `./${f}`)];
       const version = createHash('sha256').update(list.join('\n')).digest('hex').slice(0, 10);
       const out = src
         .replace(/const CACHE = '[^']*';/, `const CACHE = 'quadra-${version}';`)
