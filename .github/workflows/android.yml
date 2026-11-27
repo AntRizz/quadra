@@ -1,0 +1,61 @@
+name: App Android
+
+# Compila l'app Android a ogni modifica: un APK di prova da installare sul telefono e,
+# se nei segreti del repository c'è la chiave di caricamento, il bundle firmato per Google Play.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      QUADRA_VERSION_CODE: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npx cap sync android
+      - name: APK di prova (debug)
+        working-directory: android
+        run: ./gradlew --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quadra-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
+      - name: Bundle firmato per Google Play
+        if: ${{ github.event_name != 'pull_request' }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.QUADRA_KEYSTORE_BASE64 }}
+          QUADRA_KEYSTORE_PASSWORD: ${{ secrets.QUADRA_KEYSTORE_PASSWORD }}
+          QUADRA_KEY_ALIAS: ${{ secrets.QUADRA_KEY_ALIAS }}
+          QUADRA_KEY_PASSWORD: ${{ secrets.QUADRA_KEY_PASSWORD }}
+        working-directory: android
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then echo "Nessuna chiave di caricamento nei segreti: bundle non firmato saltato."; exit 0; fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          QUADRA_KEYSTORE="$RUNNER_TEMP/upload.jks" ./gradlew --no-daemon bundleRelease
+      - uses: actions/upload-artifact@v4
+        if: ${{ github.event_name != 'pull_request' && hashFiles('android/app/build/outputs/bundle/release/app-release.aab') != '' }}
+        with:
+          name: quadra-release-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          retention-days: 30

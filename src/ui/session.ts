@@ -1,6 +1,7 @@
 import initSqlJs, { type SqlJsStatic } from 'sql.js';
 import wasmUrl from 'sql.js/dist/sql-wasm-browser.wasm?url';
 import { Db } from '../db/database';
+import { isNative, shareFile } from '../platform/native';
 import { upgradeData } from '../domain/repo';
 import { disableBiometric } from '../crypto/biometric';
 import { decrypt, decryptWithPin, deriveKey, encrypt, type VaultKey } from '../crypto/vault';
@@ -192,6 +193,10 @@ export async function wipeDevice() {
 }
 
 export function downloadBytes(bytes: Uint8Array | string, fileName: string, mime: string) {
+  if (isNative()) {
+    void shareFile(bytes, fileName).catch((e) => window.dispatchEvent(new CustomEvent('quadra-error', { detail: `File non salvato: ${(e as Error)?.message ?? e}` })));
+    return;
+  }
   const blob = new Blob([bytes as BlobPart], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { printPage } from '../platform/native';
 import { createPortal } from 'react-dom';
 import { Segmented, Sheet, useQuery } from './common';
 import * as acc from '../domain/accountant';
@@ -59,7 +60,7 @@ function AccountantReport({ year, onClose }: { year: number; onClose: () => void
     <div className="report-overlay" role="dialog" aria-modal="true" aria-label="Riepilogo per il commercialista">
       <div className="report-toolbar">
         <button className="btn" onClick={onClose}>‹ Indietro</button>
-        <button className="btn primary" onClick={() => window.print()}>🖨 Stampa o salva PDF</button>
+        <button className="btn primary" onClick={() => printPage()}>🖨 Stampa o salva PDF</button>
       </div>
       <p className="report-hint muted small">Nella finestra di stampa scegli &ldquo;Salva come PDF&rdquo;, poi mandalo per email o WhatsApp.</p>
       {/* contenuto generato dall'app con i testi già sottoposti a escape */}

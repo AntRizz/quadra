@@ -53,3 +53,19 @@ Il workflow `.github/workflows/pages.yml` pubblica automaticamente su GitHub Pag
 - Se si dimentica il PIN i dati non sono recuperabili (by design).
 - Non legge PDF né il vecchio formato `.xls`.
 - I formati di Revolut, BBVA e delle banche tradizionali vanno verificati su file reali; il riconoscimento delle colonne è automatico ma modificabile, e la scelta viene ricordata per ogni conto.
+
+## App Android (Google Play)
+
+L'app Android è la stessa app web impacchettata con [Capacitor](https://capacitorjs.com): i file stanno dentro l'APK,
+quindi funziona offline dal primo avvio e non dipende da un sito pubblico.
+
+| Cosa | Dove |
+| --- | --- |
+| Configurazione | `capacitor.config.ts` (id `io.github.antrizz.quadra`) |
+| Progetto Android | `android/` (stampa nativa in `PrintPlugin.java`, backup automatico di Android disattivato) |
+| Differenze sito/app | `src/platform/native.ts`: file condivisi con "Condividi" di Android, stampa nativa, niente service worker né impronta |
+| Abbonamento | `src/platform/billing.ts` e `src/ui/NativeShell.tsx`: 30 giorni di prova, poi abbonamento `quadra_mensile` su Google Play; se scade, il backup resta esportabile |
+| Build | `.github/workflows/android.yml`: APK di prova a ogni modifica; bundle firmato se nei segreti c'è la chiave di caricamento |
+
+Comandi in locale (serve Android Studio o l'SDK Android): `npm run android:sync`, poi `npx cap open android`.
+Icone e schermate di avvio si rigenerano con `npm run android:icons`.

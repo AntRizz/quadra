@@ -1,3 +1,4 @@
+import { isNative } from '../platform/native';
 // Sblocco con impronta (o volto) tramite WebAuthn con estensione PRF.
 //
 // Come funziona: il sensore del telefono custodisce una passkey legata a Quadra. Con l'estensione PRF
@@ -25,6 +26,8 @@ const buf = (b: Uint8Array) => b as BufferSource;
 type PrfResults = { prf?: { enabled?: boolean; results?: { first?: ArrayBuffer } } };
 
 export async function biometricAvailable(): Promise<boolean> {
+  // nell'app Android la WebView non offre WebAuthn con l'estensione PRF: lì si usa il PIN
+  if (isNative()) return false;
   try {
     return !!window.PublicKeyCredential && (await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable());
   } catch {

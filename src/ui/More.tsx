@@ -9,13 +9,15 @@ import { todayIso } from '../domain/dates';
 import type { Direction, MatchType } from '../domain/types';
 import { businessProfile } from '../domain/business';
 import { BusinessProfileForm } from './Business';
+import { isNative } from '../platform/native';
 
 export function More() {
-  const [view, setView] = useState<'menu' | 'regole' | 'categorie' | 'backup' | 'impresa'>('menu');
+  const [view, setView] = useState<'menu' | 'regole' | 'categorie' | 'backup' | 'impresa' | 'legale'>('menu');
   const profile = useQuery((d) => businessProfile(d));
   if (view === 'regole') return <Rules back={() => setView('menu')} />;
   if (view === 'categorie') return <Categories back={() => setView('menu')} />;
   if (view === 'backup') return <Backup back={() => setView('menu')} />;
+  if (view === 'legale') return <Legal back={() => setView('menu')} />;
   if (view === 'impresa') return <section className="page"><Back onClick={() => setView('menu')} title="La tua impresa" /><BusinessProfileForm onSaved={() => setView('menu')} /></section>;
   return (
     <section className="page">
@@ -25,6 +27,7 @@ export function More() {
         <li><button className="row" onClick={() => setView('regole')}><div><div className="row-title">Regole automatiche</div><div className="row-sub">Assegna da solo le categorie ai movimenti importati</div></div>›</button></li>
         <li><button className="row" onClick={() => setView('impresa')}><div><div className="row-title">{profile ? profile.name : 'La tua impresa'}</div><div className="row-sub">{profile ? 'Profilo fiscale e contributivo dell\u2019impresa' : 'Hai una partita IVA, agricola o no? Tieni separati i soldi dell\u2019impresa'}</div></div>›</button></li>
         <li><button className="row" onClick={() => setView('categorie')}><div><div className="row-title">Categorie</div><div className="row-sub">Aggiungi o rinomina le voci di spesa e di entrata</div></div>›</button></li>
+        <li><button className="row" onClick={() => setView('legale')}><div><div className="row-title">Privacy e note legali</div><div className="row-sub">Dove stanno i dati, termini d&rsquo;uso, limiti delle stime fiscali</div></div>›</button></li>
       </ul>
       <p className="muted small center">Versione 1.0 · Commercialista, quaderno di campagna, fisco, finanza impresa, Casa, Impresa e Insieme, fatture, IVA, tasse · i dati restano su questo dispositivo</p>
     </section>
@@ -38,6 +41,28 @@ function Back({ onClick, title }: { onClick: () => void; title: string }) {
       <h1>{title}</h1>
       <span />
     </div>
+  );
+}
+
+function Legal({ back }: { back: () => void }) {
+  // sul sito in una scheda nuova; nell'app Android nella stessa finestra (le pagine hanno "Torna all'app")
+  const legalLink = isNative() ? {} : { target: '_blank', rel: 'noopener' };
+  return (
+    <section className="page">
+      <Back onClick={back} title="Privacy e note legali" />
+      <div className="card">
+        <h2>I tuoi dati</h2>
+        <p className="small">Tutto quello che inserisci resta su questo dispositivo, cifrato con il tuo PIN (AES-GCM 256). L&rsquo;app non invia dati a nessun server, non usa statistiche d&rsquo;uso, pubblicità o cookie di profilazione. Nessuno, nemmeno chi ha creato l&rsquo;app, può leggerli o recuperarli: fai backup regolari. Il backup è protetto solo dal PIN: più è lungo, più è sicuro se il file finisce in mani sbagliate.</p>
+      </div>
+      <div className="card">
+        <h2>Stime fiscali</h2>
+        <p className="small">IVA, imposte, contributi, IMU e F24 sono stime indicative con le regole dell&rsquo;anno indicato e i dati che inserisci. Non sono consulenza fiscale, finanziaria o legale e non sostituiscono il commercialista né la dichiarazione: controlla sempre le cifre prima di pagare.</p>
+      </div>
+      <ul className="list card">
+        <li><a className="row" href="./privacy.html" {...legalLink}><div><div className="row-title">Informativa privacy</div><div className="row-sub">Quali dati tratta chi fornisce l&rsquo;app e quali no</div></div>›</a></li>
+        <li><a className="row" href="./termini.html" {...legalLink}><div><div className="row-title">Termini d&rsquo;uso e licenza</div><div className="row-sub">Cosa fa l&rsquo;app, aggiornamenti, responsabilità</div></div>›</a></li>
+      </ul>
+    </section>
   );
 }
 
