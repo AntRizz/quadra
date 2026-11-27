@@ -13,7 +13,12 @@ import { PlanPage } from './Plan';
 import { BusinessPage } from './BusinessPage';
 import { GlobalScopeSwitch, ScopeProvider } from './Business';
 import { businessProfile } from '../domain/business';
+import { onTakeOverRequest, takeOver, tryAcquire } from './singleTab';
 import { AUTO_LOCK_MS, downloadBytes, hasVault, resumeSession, type SaveState, type Session } from './session';
+
+// il lucchetto si chiede una volta sola per pagina; si rilascia cedendolo o chiudendo la pagina
+let firstLock: Promise<(() => void) | null> | null = null;
+const firstAcquire = () => (firstLock ??= tryAcquire());
 
 export type Tab = 'cruscotto' | 'movimenti' | 'importa' | 'conti' | 'piano' | 'impresa' | 'altro';
 
@@ -38,19 +43,50 @@ export function App() {
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [quickAdd, setQuickAdd] = useState(false);
   const hiddenAt = useRef<number | null>(null);
+  // una sola finestra alla volta (vedi singleTab.ts): 'altrove' = l'archivio è aperto in un'altra finestra
+  const [owner, setOwner] = useState<'attesa' | 'qui' | 'altrove'>('attesa');
+  const release = useRef<(() => void) | null>(null);
+
+  const start = useCallback(async () => {
+    const has = await hasVault().catch(() => false);
+    // ricaricare la pagina entro pochi minuti non richiede il PIN
+    const resumed = has ? await resumeSession(setSaveState) : null;
+    if (resumed) setSession(resumed);
+    setHasData(has);
+    setOwner('qui');
+  }, []);
 
   useEffect(() => {
-    (async () => {
-      const has = await hasVault().catch(() => false);
-      // ricaricare la pagina entro pochi minuti non richiede il PIN
-      const resumed = has ? await resumeSession(setSaveState) : null;
-      if (resumed) setSession(resumed);
-      setHasData(has);
-    })();
-  }, []);
+    void firstAcquire().then((r) => {
+      if (!r) return setOwner('altrove');
+      if (release.current === r) return; // StrictMode: effetto eseguito due volte
+      release.current = r;
+      void start();
+    });
+  }, [start]);
 
   const sessionRef = useRef<Session | null>(null);
   sessionRef.current = session;
+
+  // un'altra finestra chiede l'archivio: salvo, chiudo e lo cedo
+  useEffect(() => {
+    if (owner !== 'qui') return;
+    return onTakeOverRequest(() => {
+      const s = sessionRef.current;
+      setSession(null);
+      setOwner('altrove');
+      void (s ? s.close(true) : Promise.resolve()).finally(() => {
+        release.current?.();
+        release.current = null;
+      });
+    });
+  }, [owner]);
+
+  const useHere = useCallback(async () => {
+    setOwner('attesa');
+    release.current = await takeOver();
+    await start();
+  }, [start]);
 
   const lock = useCallback(() => {
     const s = sessionRef.current;
@@ -120,7 +156,19 @@ export function App() {
     window.scrollTo(0, 0);
   }, []);
 
-  if (hasData === null) return <div className="splash">Caricamento…</div>;
+  if (owner === 'altrove') {
+    return (
+      <main className="lock">
+        <div className="lock-card">
+          <div className="lock-logo" aria-hidden="true" />
+          <h1>Quadra</h1>
+          <p className="muted">Quadra è aperta in un&rsquo;altra finestra o scheda. Per non perdere modifiche si può usare in una sola alla volta.</p>
+          <button className="btn primary wide" onClick={() => void useHere()}>Usa qui</button>
+        </div>
+      </main>
+    );
+  }
+  if (hasData === null || owner === 'attesa') return <div className="splash">Caricamento…</div>;
   if (!session) return <LockScreen hasData={hasData} onOpen={setSession} onSave={setSaveState} />;
 
   return (
@@ -135,6 +183,13 @@ export function App() {
         <button className="icon-btn" onClick={askLock} aria-label="Blocca">🔒</button>
         <ThemeButton />
       </header>
+      {saveState === 'errore' && (
+        <div className="banner danger" role="alert">
+          Non riesco a salvare sul telefono (memoria piena o dati del browser bloccati): le ultime modifiche potrebbero andare perse.
+          Fai subito un backup con il pulsante <MemoryCardIcon /> in alto.
+          {session.saveError ? <span className="small muted"> ({session.saveError})</span> : null}
+        </div>
+      )}
       <GlobalScopeSwitch />
       <main className="content">
         {tab === 'cruscotto' && <Dashboard go={go} />}

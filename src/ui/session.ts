@@ -104,8 +104,10 @@ export class Session {
     return saveSession({ key: this.vk.key, salt: this.vk.salt, iterations: this.vk.iterations, expires: Date.now() + AUTO_LOCK_MS }).catch(() => undefined);
   }
 
-  async close() {
-    await clearSession().catch(() => undefined);
+  /** Chiude il database. keepResume: la sessione breve resta valida (per passare a un'altra finestra senza PIN). */
+  async close(keepResume = false) {
+    if (keepResume) await this.remember();
+    else await clearSession().catch(() => undefined);
     await this.flush();
     this.unsubscribe?.();
     this.db.close();

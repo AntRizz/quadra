@@ -212,7 +212,8 @@ function averages(db: Db, today: string) {
   const from = addMonths(`${today.slice(0, 7)}-01`, -3);
   const linked = new Set(db.all<{ id: number }>('SELECT paid_tx_id AS id FROM invoices WHERE paid_tx_id IS NOT NULL').map((r) => r.id));
   const loanTx = new Set(db.all<{ id: number }>("SELECT id FROM transactions WHERE plan_ref LIKE 'l:%'").map((r) => r.id));
-  const taxCats = new Set(db.all<{ id: number }>("SELECT id FROM categories WHERE name IN ('Imposte e contributi','IVA versata')").map((r) => r.id));
+  // rate e F24 sono già nel cash flow con le loro date: qui non devono entrare anche nella media
+  const taxCats = new Set(db.all<{ id: number }>("SELECT id FROM categories WHERE name IN ('Imposte e contributi','IVA versata','Rate dei finanziamenti')").map((r) => r.id));
   let inc = 0, out = 0, ext = 0;
   for (const l of legs(db, from, to, 'impresa')) {
     if (l.kind === 'ext') { ext += l.amount_cents; continue; }
@@ -317,9 +318,11 @@ export function indicators(db: Db, today = todayIso()): Indicator[] {
   const from = addDays(addMonths(today, -12), 1);
   let revenue = 0, costs = 0, interest = 0;
   const interestCats = new Set(db.all<{ id: number }>("SELECT id FROM categories WHERE name IN ('Banca e commissioni')").map((r) => r.id));
-  const excluded = new Set(db.all<{ id: number }>("SELECT id FROM categories WHERE name IN ('Investimenti (macchine, impianti)','IVA versata')").map((r) => r.id));
+  // le rate dei finanziamenti non sono costi del margine: entrano nel DSCR come servizio del debito
+  const excluded = new Set(db.all<{ id: number }>("SELECT id FROM categories WHERE name IN ('Investimenti (macchine, impianti)','IVA versata','Rate dei finanziamenti')").map((r) => r.id));
+  const loanTx = new Set(db.all<{ id: number }>("SELECT id FROM transactions WHERE plan_ref LIKE 'l:%'").map((r) => r.id));
   for (const l of legs(db, from, today, 'impresa')) {
-    if (l.kind !== 'flow' || (l.category_id != null && excluded.has(l.category_id))) continue;
+    if (l.kind !== 'flow' || loanTx.has(l.id) || (l.category_id != null && excluded.has(l.category_id))) continue;
     if (l.amount_cents > 0) revenue += l.amount_cents;
     else {
       costs -= l.amount_cents;
@@ -346,7 +349,7 @@ export function indicators(db: Db, today = todayIso()): Indicator[] {
   const eur = (c: number) => (c / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
   const pct = (x: number) => `${(x * 100).toLocaleString('it-IT', { maximumFractionDigits: 1 })}%`;
   const out: Indicator[] = [];
-  out.push({ key: 'margine', label: 'Margine ultimi 12 mesi', value: revenue ? `${eur(margin)} (${pct(margin / revenue)})` : eur(margin), level: margin < 0 ? 'critico' : revenue && margin / revenue < 0.1 ? 'attenzione' : 'ok', hint: 'Entrate meno uscite dell’impresa, senza investimenti e IVA versata.' });
+  out.push({ key: 'margine', label: 'Margine ultimi 12 mesi', value: revenue ? `${eur(margin)} (${pct(margin / revenue)})` : eur(margin), level: margin < 0 ? 'critico' : revenue && margin / revenue < 0.1 ? 'attenzione' : 'ok', hint: 'Entrate meno uscite dell’impresa, senza investimenti, IVA versata e rate dei finanziamenti.' });
   out.push({ key: 'cassa', label: 'Giorni di cassa', value: dailyCost > 0 ? `${Math.round(cash / dailyCost)} giorni` : '—', level: dailyCost > 0 && cash / dailyCost < 30 ? 'critico' : dailyCost > 0 && cash / dailyCost < 60 ? 'attenzione' : 'ok', hint: 'Quanti giorni di spese copre la liquidità dei conti dell’impresa.' });
   if (debtService) {
     const dscr = margin / debtService;

@@ -49,7 +49,7 @@ export function ScopeMonthCard() {
           <tr><td>Entrate</td><td className="num">{formatCents(q.casa.income)}</td><td className="num">{formatCents(q.impresa.income)}</td><td className="num">{formatCents(q.insieme.income)}</td></tr>
           <tr><td>Uscite</td><td className="num">{formatCents(q.casa.expense)}</td><td className="num">{formatCents(q.impresa.expense)}</td><td className="num">{formatCents(q.insieme.expense)}</td></tr>
           <tr><td><b>Risultato</b></td><td className="num"><b>{formatCents(q.casa.result)}</b></td><td className="num"><b>{formatCents(q.impresa.result)}</b></td><td className="num"><b>{formatCents(q.insieme.result)}</b></td></tr>
-          <tr><td>Dall’altro ambito</td><td className="num">{formatCents(q.casa.from_other)}</td><td className="num">{formatCents(q.impresa.from_other)}</td><td className="num">0</td></tr>
+          <tr><td>Dall’altro ambito</td><td className="num">{formatCents(q.casa.from_other)}</td><td className="num">{formatCents(q.impresa.from_other)}</td><td className="num">{formatCents(0)}</td></tr>
           <tr><td>Variazione dei conti</td><td className="num">{formatCents(q.casa.account_change)}</td><td className="num">{formatCents(q.impresa.account_change)}</td><td className="num">{formatCents(q.insieme.account_change)}</td></tr>
         </tbody>
       </table>

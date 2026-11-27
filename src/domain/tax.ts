@@ -7,6 +7,7 @@ import { REVERSE_TYPES } from './fatturapa';
 import type { InvDirection } from './invoices';
 import { legs } from './ambiti';
 import { imuSchedule, receiptsVat } from './fisco';
+import { amortization, type Loan } from './plans';
 
 // ---------- Regole 2026 ----------
 // Fonti: legge di bilancio 2026 (IRPEF 23/33/43), INPS circ. 14/2026 (artigiani e commercianti),
@@ -230,7 +231,24 @@ export interface YearFlows {
   costs_proj: number;
 }
 
-const EXCLUDED_COSTS = ['Imposte e contributi', 'Investimenti (macchine, impianti)', 'IVA versata'];
+const EXCLUDED_COSTS = ['Imposte e contributi', 'Investimenti (macchine, impianti)', 'IVA versata', 'Rate dei finanziamenti'];
+
+/**
+ * Interessi delle rate dei finanziamenti dell'impresa scadute tra from e to: sono un costo deducibile,
+ * mentre la quota capitale no. Le rate pagate (abbinate o in "Rate dei finanziamenti") si tolgono dai costi
+ * e al loro posto entrano solo gli interessi.
+ */
+export function businessLoanInterest(db: Db, from: string, to: string): number {
+  const loans = db.all<Loan & { acc_scope: string | null }>(
+    'SELECT l.*, a.scope AS acc_scope FROM loans l LEFT JOIN accounts a ON a.id = l.account_id',
+  );
+  let tot = 0;
+  for (const l of loans) {
+    if ((l.scope ?? l.acc_scope ?? 'casa') !== 'impresa') continue;
+    for (const r of amortization(l)) if (r.date >= from && r.date <= to) tot += r.interest_cents;
+  }
+  return tot;
+}
 
 export function yearFlows(db: Db, year: number, today = todayIso()): YearFlows {
   const from = `${year}-01-01`, to = `${year}-12-31`;
@@ -238,7 +256,7 @@ export function yearFlows(db: Db, year: number, today = todayIso()): YearFlows {
   const noVat = vatMode(p) === 'nessuna';
   const inv = (dir: InvDirection) =>
     db.get<{ net: number; gross: number; nd: number }>(
-      `SELECT COALESCE(SUM(taxable_cents),0) AS net, COALESCE(SUM(total_cents - withholding_cents),0) AS gross,
+      `SELECT COALESCE(SUM(taxable_cents),0) AS net, COALESCE(SUM(total_cents),0) AS gross,
               COALESCE(SUM(CASE WHEN vat_deductible = 0 THEN vat_cents ELSE 0 END),0) AS nd
        FROM invoices WHERE direction = ? AND paid_date BETWEEN ? AND ? AND doc_type NOT IN ('TD16','TD17','TD18','TD19','TD21','TD27')`,
       [dir, from, to],
@@ -248,15 +266,17 @@ export function yearFlows(db: Db, year: number, today = todayIso()): YearFlows {
   // movimenti dell'impresa non legati a fatture (vendite al banco, spese senza fattura elettronica, stipendi…)
   // stessa regola delle statistiche (ambiti.ts): conta la quota d'impresa di ogni movimento, da qualunque conto sia pagato
   const linked = new Set(db.all<{ id: number }>('SELECT paid_tx_id AS id FROM invoices WHERE paid_tx_id IS NOT NULL').map((r) => r.id));
+  const loanTx = new Set(db.all<{ id: number }>("SELECT id FROM transactions WHERE plan_ref LIKE 'l:%'").map((r) => r.id));
   const catNames = new Map(db.all<{ id: number; name: string }>('SELECT id, name FROM categories').map((c) => [c.id, c.name]));
   const tx = { inc: 0, exp: 0 };
   for (const l of legs(db, from, to, 'impresa')) {
-    if (l.kind !== 'flow' || linked.has(l.id)) continue;
+    if (l.kind !== 'flow' || linked.has(l.id) || loanTx.has(l.id)) continue;
     if (l.amount_cents > 0) tx.inc += l.amount_cents;
     else if (!EXCLUDED_COSTS.includes(catNames.get(l.category_id ?? -1) ?? '')) tx.exp -= l.amount_cents;
   }
   const toCollect = db.get<{ s: number }>(
-    "SELECT COALESCE(SUM(total_cents - withholding_cents),0) AS s FROM invoices WHERE direction = 'emessa' AND paid_date IS NULL AND date <= ?",
+    // quanto arriverà davvero: totale meno ritenuta (sulle note di credito la ritenuta riduce lo storno)
+    "SELECT COALESCE(SUM(total_cents - CASE WHEN total_cents >= 0 THEN withholding_cents ELSE -withholding_cents END),0) AS s FROM invoices WHERE direction = 'emessa' AND paid_date IS NULL AND date <= ?",
     [to],
   )!.s;
   const volume = db.get<{ s: number }>(
@@ -264,9 +284,11 @@ export function yearFlows(db: Db, year: number, today = todayIso()): YearFlows {
     [from, to],
   )!.s;
   const volumeAll = volume + receiptsVat(db, from, to).reduce((t, r) => t + r.taxable, 0);
-  // senza IVA (forfettario, esonero) i ricavi sono l'incasso pieno e l'IVA pagata è un costo
+  // senza IVA (forfettario, esonero) i ricavi sono il totale fatturato e l'IVA pagata è un costo;
+  // la ritenuta d'acconto subita è un anticipo d'imposta, non riduce i ricavi
   const revenue = (noVat ? sales.gross : sales.net) + tx.inc;
-  const costs = (noVat ? buys.gross : buys.net + buys.nd) + tx.exp;
+  const interest = businessLoanInterest(db, from, today < to ? today : to);
+  const costs = (noVat ? buys.gross : buys.net + buys.nd) + tx.exp + interest;
   const yearDays = year % 4 === 0 ? 366 : 365;
   const days = today < from ? 0 : today > to ? yearDays : Math.max(1, Math.round((Date.parse(today) - Date.parse(from)) / 86400000) + 1);
   const k = days > 0 && days < yearDays ? yearDays / days : 1;

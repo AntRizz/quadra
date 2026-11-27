@@ -287,9 +287,11 @@ export function agenda(db: Db, from: string, to: string): AgendaItem[] {
   for (const l of listLoans(db)) {
     const ls = loanScopeOf(db, l);
     const paid = paidInstallments(db, l.id);
-    for (const rata of loanStatus(l, addDays(from, -1)).schedule) {
+    const schedule = loanStatus(l, addDays(from, -1)).schedule;
+    for (const rata of schedule) {
       if (rata.date < from || rata.date > to || paid.has(rata.n)) continue;
-      items.push({ key: `l${l.id}-${rata.n}`, date: rata.date, title: `${l.name}: rata ${rata.n}/${l.months}`, amount_cents: -rata.payment_cents, source: 'rata', loan_id: l.id, scope: ls });
+      // il numero di rate non è il numero di mesi se le rate sono trimestrali, semestrali o annuali
+      items.push({ key: `l${l.id}-${rata.n}`, date: rata.date, title: `${l.name}: rata ${rata.n}/${schedule.length}`, amount_cents: -rata.payment_cents, source: 'rata', loan_id: l.id, scope: ls });
     }
   }
   if (businessProfile(db)) {
@@ -463,6 +465,8 @@ const LOAN_CATEGORY: Record<string, string> = {
   cessione: 'Debiti e finanziamenti › Cessione del quinto',
 };
 
+export const IMPRESA_LOAN_CATEGORY = 'Impresa: costi › Rate dei finanziamenti';
+
 export interface MatchResult {
   reminders: number;
   installments: number;
@@ -501,7 +505,9 @@ export function matchPlans(db: Db, txIds: number[]): MatchResult {
         if (!tx) continue;
         used.add(tx.id);
         installments++;
-        const cat = tx.category_id ?? labels.get(LOAN_CATEGORY[l.kind] ?? '') ?? null;
+        // un finanziamento dell'impresa non va su una categoria di casa (sarebbe un prelievo del titolare)
+        const label = loanScopeOf(db, l) === 'impresa' ? IMPRESA_LOAN_CATEGORY : LOAN_CATEGORY[l.kind] ?? '';
+        const cat = tx.category_id ?? labels.get(label) ?? null;
         db.run("UPDATE transactions SET plan_ref = ?, category_id = ?, category_source = CASE WHEN category_id IS NULL AND ? IS NOT NULL THEN 'regola' ELSE category_source END WHERE id = ?", [ref, cat, cat, tx.id], false);
       }
     }

@@ -31,7 +31,7 @@ export function LoansSection() {
                   <div className="row-title">{l.name}</div>
                   <div className="meter"><div className="meter-fill good" style={{ width: `${Math.round(l.status.progress * 100)}%` }} /></div>
                   <div className="row-sub">
-                    {l.status.paid}/{l.months} rate · {l.status.next ? `prossima ${formatDate(l.status.next.date)} ${formatCents(l.status.next.payment_cents)}` : 'estinto'}
+                    {l.status.paid}/{l.status.schedule.length} rate · {l.status.next ? `prossima ${formatDate(l.status.next.date)} ${formatCents(l.status.next.payment_cents)}` : 'estinto'}
                   </div>
                 </div>
                 <Money cents={-l.status.residual_cents} />
@@ -49,6 +49,8 @@ export function LoansSection() {
   );
 }
 
+const FREQ_LABEL: Record<number, string> = { 1: 'mensili', 3: 'trimestrali', 6: 'semestrali', 12: 'annuali' };
+
 function LoanDetail({ loan, onClose, onEdit }: { loan: plan.LoanWithStatus; onClose: () => void; onEdit: () => void }) {
   const s = loan.status;
   const matched = useQuery((d) => plan.paidInstallments(d, loan.id), [loan.id]);
@@ -63,7 +65,7 @@ function LoanDetail({ loan, onClose, onEdit }: { loan: plan.LoanWithStatus; onCl
         <div className="kpi"><span className="kpi-label">Fine</span><span className="kpi-value small-v">{formatDate(s.last_date)}</span></div>
       </div>
       <p className="muted small">
-        Capitale {formatCents(loan.principal_cents)} · TAN {loan.annual_rate.toLocaleString('it-IT')}% · {loan.months} rate mensili · ammortamento {loan.method}
+        Capitale {formatCents(loan.principal_cents)} · TAN {loan.annual_rate.toLocaleString('it-IT')}% · {s.schedule.length} rate {FREQ_LABEL[loan.freq ?? 1] ?? 'mensili'} · ammortamento {loan.method}
         {loan.lender ? ` · ${loan.lender}` : ''}. Interessi totali {formatCents(s.total_interest_cents)}.
       </p>
       <div className="table-wrap">
