@@ -10,6 +10,7 @@ import { openItems } from './invoices';
 import { f24Schedule, reserveStatus, thresholds } from './tax';
 import { imuSchedule } from './fisco';
 import { businessProfile } from './business';
+import { listWarranties } from './extras';
 import type { Scope } from './types';
 import {
   buildIcs,
@@ -423,6 +424,10 @@ export function alerts(db: Db, today = todayIso()): Alert[] {
     const rs = reserveStatus(db, today);
     if (rs?.level === 'scoperto' && rs.next) out.push({ level: 'rosso', text: `Salvadanaio tasse: per l’F24 del ${rs.next.date.slice(8, 10)}/${rs.next.date.slice(5, 7)} mancano ${euro(rs.shortfall_next / 100)}`, target: 'impresa', scope: 'impresa' });
     else if (rs?.level === 'indietro') out.push({ level: 'arancio', text: `Salvadanaio tasse indietro: metti da parte ${euro(rs.monthly / 100)} al mese`, target: 'impresa', scope: 'impresa' });
+  }
+  for (const w of listWarranties(db, today)) {
+    if (w.days_left > 30) break;
+    out.push({ level: 'info', text: `Garanzia di “${w.description || 'acquisto'}” ${w.days_left === 0 ? 'scade oggi' : `scade tra ${w.days_left} giorni`}: se ha difetti, segnalali ora`, target: 'movimenti' });
   }
   const f = forecast(db, 3, today);
   const neg = f.months.find((m) => m.balance_cents < 0);

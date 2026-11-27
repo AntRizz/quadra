@@ -12,6 +12,8 @@ import { CalendarView } from './Calendar';
 import * as work from '../domain/work';
 import { businessProfile } from '../domain/business';
 import { Receipts, PendingReceipts, saveReceipt } from './Receipts';
+import * as extras from '../domain/extras';
+import { TagsSheet, TagPicker, WarrantiesSheet, WarrantyField, SavedFilters, BulkBar } from './TxExtras';
 
 const VKEY = 'quadra-tx-view';
 
@@ -20,6 +22,9 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
   const [month, setMonth] = useState<string>('');
   const [cat, setCat] = useState<number | 'nessuna' | null>(initialUncategorized ? 'nessuna' : null);
   const [search, setSearch] = useState('');
+  const [tagId, setTagId] = useState<number | null>(null);
+  const [selected, setSelected] = useState<Set<number> | null>(null);
+  const [sheet, setSheet] = useState<'etichette' | 'garanzie' | null>(null);
   const [limit, setLimit] = useState(100);
   const [review, setReview] = useState(false);
   const { db } = useApp();
@@ -33,9 +38,15 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
     try { localStorage.setItem(VKEY, v); } catch { /* comodità */ }
   };
   const rows = useQuery(
-    (db) => repo.listTransactions(db, { accountId: accountId ?? undefined, month: month || undefined, categoryId: cat ?? undefined, search, limit, review: review && toReview > 0 }),
-    [accountId, month, cat, search, limit, review, toReview],
+    (db) => repo.listTransactions(db, { accountId: accountId ?? undefined, month: month || undefined, categoryId: cat ?? undefined, tagId: tagId ?? undefined, search, limit, review: review && toReview > 0 }),
+    [accountId, month, cat, tagId, search, limit, review, toReview],
   );
+  const tags = useQuery((d) => extras.listTags(d));
+  const warranties = useQuery((d) => extras.listWarranties(d).length);
+  const active = useQuery((d) => { const id = extras.activeTag(d); return id ? extras.listTags(d).find((t) => t.id === id) ?? null : null; });
+  const filter: extras.TxFilterState = { accountId, month, cat, search, tagId };
+  const applyFilter = (f: extras.TxFilterState) => { setAccountId(f.accountId); setMonth(f.month); setCat(f.cat); setSearch(f.search); setTagId(f.tagId); };
+  const toggle = (id: number) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const hasAccounts = useQuery((db) => repo.listAccounts(db).length > 0);
   const months = lastMonths(24).reverse();
 
@@ -50,7 +61,12 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
     <section className="page">
       <div className="page-head">
         <h1>Movimenti</h1>
-        {hasAccounts && <button className="btn primary" onClick={() => setEditing('new')}>+ Nuovo</button>}
+        {hasAccounts && (
+          <span className="head-actions">
+            {view === 'lista' && rows.length > 0 && <button className="btn" onClick={() => setSelected(selected ? null : new Set())}>{selected ? 'Fine' : 'Seleziona'}</button>}
+            <button className="btn primary" onClick={() => setEditing('new')}>+ Nuovo</button>
+          </span>
+        )}
       </div>
       <div className="view-switch">
         <Segmented label="Vista" value={view} onChange={setView} options={[{ value: 'lista', label: '☰ Lista' }, { value: 'calendario', label: '▦ Calendario' }]} />
@@ -66,7 +82,19 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
         <AccountSelect value={accountId} onChange={setAccountId} allowAll />
         <Picker value={month} onChange={setMonth} title="Mese" options={[{ value: '', label: 'Tutti i mesi' }, ...months.map((m) => ({ value: m, label: formatMonth(m), group: m.slice(0, 4) }))]} chips />
         <CategoryFilter value={cat} onChange={setCat} />
+        {tags.length > 0 && <Picker value={tagId} onChange={setTagId} title="Etichetta" options={[{ value: null, label: 'Tutte le etichette' }, ...tags.map((t) => ({ value: t.id as number | null, label: t.name, sub: `${t.count}` }))]} chips />}
       </div>
+      <SavedFilters current={filter} onApply={applyFilter} />
+      <div className="tx-tools">
+        <button className="btn small" onClick={() => setSheet('etichette')}>🏷 Etichette</button>
+        {warranties > 0 && <button className="btn small" onClick={() => setSheet('garanzie')}>🛡 Garanzie ({warranties})</button>}
+      </div>
+      {active && (
+        <div className="notice small review-bar">
+          <span>🏷 Etichetta attiva: <b>{active.name}</b>. Va da sola sui movimenti che aggiungi a mano.</span>
+          <button className="btn small" onClick={() => extras.setActiveTag(db, null)}>Spegni</button>
+        </div>
+      )}
 
       {toReview > 0 && (
         review ? (
@@ -90,8 +118,9 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
           <div className="day-head">{formatDate(g.date)}</div>
           <ul className="list">
             {g.items.map((t) => (
-              <li key={t.id} className={t.review ? 'review-row' : undefined}>
-                <button className="row tx" onClick={() => setEditing(t)}>
+              <li key={t.id} className={[t.review ? 'review-row' : '', selected?.has(t.id) ? 'picked' : ''].join(' ').trim() || undefined}>
+                <button className="row tx" onClick={() => (selected ? toggle(t.id) : setEditing(t))} aria-pressed={selected ? selected.has(t.id) : undefined}>
+                  {selected && <span className={`tick ${selected.has(t.id) ? 'on' : ''}`} aria-hidden="true">{selected.has(t.id) ? '✓' : ''}</span>}
                   <div className="tx-main">
                     <div className="row-title">{t.att_count ? <span aria-label="con scontrino">📎 </span> : null}{t.description || '(senza descrizione)'}</div>
                     <div className="row-sub">
@@ -108,11 +137,13 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
                       ) : null}
                       {t.is_transfer || t.category_label ? null : <span className="chip todo">Da categorizzare</span>}
                       {t.review ? <span className="chip todo">{repo.REVIEW_LABEL[t.review as repo.ReviewReason]}</span> : null}
+                      {t.tag_names ? t.tag_names.split(', ').map((n) => <span key={n} className="chip tag">🏷 {n}</span>) : null}
+                      {t.warranty_until && t.warranty_until >= todayIso() ? <span className="chip" title={`In garanzia fino al ${formatDate(t.warranty_until)}`}>🛡</span> : null}
                     </div>
                   </div>
                   <Money cents={t.amount_cents} signed />
                 </button>
-                {t.review && (
+                {t.review && !selected && (
                   <span className="review-actions">
                     {t.review === 'doppione' && <button className="btn small danger" onClick={() => repo.deleteTransaction(db, t.id)} aria-label="Elimina il doppione">Elimina</button>}
                     <button className="btn small" onClick={() => repo.confirmReview(db, [t.id])} aria-label="Va bene">✓</button>
@@ -127,6 +158,9 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
         <button className="btn wide" onClick={() => setLimit(limit + 200)}>Mostra altri</button>
       )}
       </>)}
+      {selected && <BulkBar ids={[...selected]} allIds={rows.map((r) => r.id)} onSelect={(ids) => setSelected(new Set(ids))} onDone={() => setSelected(null)} />}
+      {sheet === 'etichette' && <TagsSheet onClose={() => setSheet(null)} onFilter={(id) => { setTagId(id); setSheet(null); }} />}
+      {sheet === 'garanzie' && <WarrantiesSheet onClose={() => setSheet(null)} onOpen={(id) => { const r = db.get<repo.TxRow>('SELECT t.*, a.name AS account_name FROM transactions t JOIN accounts a ON a.id = t.account_id WHERE t.id = ?', [id]); setSheet(null); if (r) setEditing(r); }} />}
       {editing && <TxEditor tx={editing === 'new' ? null : editing} defaultAccount={accountId} onClose={() => setEditing(null)} />}
     </section>
   );
@@ -162,6 +196,8 @@ export function TxEditor({ tx, defaultAccount, onClose }: { tx: repo.TxRow | nul
   const [askShare, setAskShare] = useState<{ id: number; name: string } | null>(null);
   const jobs = useQuery((d) => (businessProfile(d) ? work.listJobs(d) : []));
   const [jobId, setJobId] = useState<number | null>(tx?.job_id ?? null);
+  const [tagIds, setTagIds] = useState<number[]>(() => (tx ? extras.tagIdsOf(db, tx.id) : (() => { const a = extras.activeTag(db); return a ? [a] : []; })()));
+  const [warranty, setWarranty] = useState<string | null>(tx?.warranty_until ?? null);
   const link = useQuery((d) => (tx ? people.loanOfTransaction(d, d.get<{ plan_ref: string | null }>('SELECT plan_ref FROM transactions WHERE id = ?', [tx.id])?.plan_ref) : null), [tx?.id]);
 
   function save() {
@@ -173,6 +209,8 @@ export function TxEditor({ tx, defaultAccount, onClose }: { tx: repo.TxRow | nul
       ? (repo.updateTransaction(db, tx.id, { date, amount_cents: cents, description, category_id: category, notes }), tx.id)
       : repo.addTransaction(db, { account_id: accountId, date, amount_cents: cents, description, category_id: category, notes });
     for (const b of pending) saveReceipt(db, id, b);
+    if (tx || tagIds.length) extras.setTxTags(db, id, tagIds);
+    if (warranty !== (tx?.warranty_until ?? null)) extras.setWarranty(db, id, isExpense ? warranty : null);
     if (jobs.length && jobId !== (tx?.job_id ?? null)) work.setTransactionJob(db, id, jobId);
     const similar = category && !makeRule ? repo.applyToSimilar(db, id) : 0;
     if (similar) toast(`Stessa categoria proposta per altri ${similar} movimenti simili.`);
@@ -256,6 +294,8 @@ export function TxEditor({ tx, defaultAccount, onClose }: { tx: repo.TxRow | nul
           <Picker value={jobId} onChange={setJobId} title="Lavoro" options={[{ value: null, label: 'Nessuno' }, ...jobs.map((j) => ({ value: j.id as number | null, label: j.name, sub: j.kind === 'appezzamento' ? j.crop ?? undefined : j.client ?? undefined }))]} />
         </Field>
       )}
+      <TagPicker value={tagIds} onChange={setTagIds} />
+      {isExpense && !tx?.is_transfer && <WarrantyField date={date} value={warranty} onChange={setWarranty} />}
       <Field label="Note">
         <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
       </Field>

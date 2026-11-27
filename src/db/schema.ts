@@ -357,6 +357,27 @@ export const MIGRATIONS: string[] = [
     UPDATE invoices SET paid_tx_id = NULL, paid_date = NULL WHERE paid_tx_id = OLD.id;
   END;
   `,
+  // v15: etichette (viaggio, lavori casa…), filtri salvati, garanzia sugli acquisti
+  `
+  CREATE TABLE tags (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    archived INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE tx_tags (
+    tx_id INTEGER NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
+    tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+    PRIMARY KEY (tx_id, tag_id)
+  );
+  CREATE INDEX idx_tx_tags_tag ON tx_tags(tag_id);
+  CREATE TABLE saved_filters (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    filter TEXT NOT NULL
+  );
+  ALTER TABLE transactions ADD COLUMN warranty_until TEXT;
+  CREATE INDEX idx_tx_warranty ON transactions(warranty_until) WHERE warranty_until IS NOT NULL;
+  `,
 ];
 
 /** SQL per caricare le categorie di partenza (solo al primo avvio). */

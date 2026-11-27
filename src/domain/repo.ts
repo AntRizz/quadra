@@ -118,6 +118,8 @@ export interface TxRow extends Transaction {
   att_count?: number;
   acc_scope?: string | null;
   cat_scope?: string | null;
+  tag_names?: string | null;
+  warranty_until?: string | null;
 }
 
 export interface TxFilter {
@@ -126,6 +128,7 @@ export interface TxFilter {
   categoryId?: number | 'nessuna';
   review?: boolean;
   search?: string;
+  tagId?: number;
   limit?: number;
   offset?: number;
 }
@@ -147,6 +150,10 @@ export function listTransactions(db: Db, f: TxFilter = {}): TxRow[] {
     params.push(f.categoryId, f.categoryId);
   }
   if (f.review) where.push('t.review IS NOT NULL');
+  if (f.tagId) {
+    where.push('EXISTS (SELECT 1 FROM tx_tags tt WHERE tt.tx_id = t.id AND tt.tag_id = ?)');
+    params.push(f.tagId);
+  }
   if (f.search?.trim()) {
     where.push('(t.description LIKE ? OR t.notes LIKE ?)');
     const q = `%${f.search.trim()}%`;
@@ -157,7 +164,8 @@ export function listTransactions(db: Db, f: TxFilter = {}): TxRow[] {
     `SELECT t.*, a.name AS account_name,
             CASE WHEN c.id IS NULL THEN NULL WHEN p.id IS NULL THEN c.name ELSE p.name || ' › ' || c.name END AS category_label,
             pa.name AS peer_account_name, a.scope AS acc_scope, c.scope AS cat_scope,
-            (SELECT COUNT(*) FROM attachments x WHERE x.tx_id = t.id) AS att_count
+            (SELECT COUNT(*) FROM attachments x WHERE x.tx_id = t.id) AS att_count,
+            (SELECT group_concat(g.name, ', ') FROM tx_tags tt JOIN tags g ON g.id = tt.tag_id WHERE tt.tx_id = t.id) AS tag_names
        FROM transactions t
        JOIN accounts a ON a.id = t.account_id
        LEFT JOIN categories c ON c.id = t.category_id
