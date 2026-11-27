@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { BiometricCancelledError, BiometricUnsupportedError, biometricEnabled, pinFromBiometric } from '../crypto/biometric';
 import { isNative } from '../platform/native';
 import { ThemeButton } from './theme';
-import { createVault, restoreBackup, unlockVault, wipeDevice, type SaveCb, type Session } from './session';
+import { createVault, openDemo, restoreBackup, unlockVault, wipeDevice, type SaveCb, type Session } from './session';
 import { NotAVaultError, WrongPinError } from '../crypto/vault';
 import { readDeviceBackup } from '../platform/deviceBackup';
 
@@ -138,6 +138,7 @@ export function LockScreen({ hasData, onOpen, onSave }: { hasData: boolean; onOp
           {mode !== 'restore' && <button className="link" onClick={() => setMode('restore')}>Ripristina da un file di backup</button>}
           {mode === 'restore' && <button className="link" onClick={() => setMode(hasData ? 'unlock' : found ? 'device' : 'create')}>Indietro</button>}
           {mode === 'device' && <button className="link" onClick={() => setMode('create')}>Inizia da zero</button>}
+          {mode === 'create' && <button className="link" disabled={busy} onClick={() => void openDemo(onSave).then(onOpen)}>Prima dai un&rsquo;occhiata con dati di esempio</button>}
           {mode === 'create' && found && <button className="link" onClick={() => setMode('device')}>Riapri la copia trovata</button>}
           {hasData && mode === 'unlock' && <button className="link danger" onClick={wipe}>Ho dimenticato il PIN: cancella tutto</button>}
         </div>

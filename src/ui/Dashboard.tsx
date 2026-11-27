@@ -1,12 +1,13 @@
 import { ScopeMonthCard } from './Ambiti';
-import { useState } from 'react';
-import { Empty, Money, Segmented, useQuery } from './common';
+import { Suspense, lazy, useState } from 'react';
+import { Empty, Money, Segmented, useApp, useQuery } from './common';
 import { PaceCard } from './Pace';
-import { StatsPage } from './Stats';
+// statistiche e grafici: caricati alla prima apertura
+const StatsPage = lazy(() => import('./Stats').then((m) => ({ default: m.StatsPage })));
 import { buildDashboard, type MonthFlow, type CategorySpend } from '../domain/reports';
 import { formatMonth } from '../domain/dates';
 import { formatCents } from '../domain/money';
-import type { Tab } from './App';
+import type { GoOpts, Tab } from './App';
 import { alerts, netWorth } from '../domain/planRepo';
 import { useScopeValue } from './Business';
 import { todayIso } from '../domain/dates';
@@ -29,13 +30,15 @@ function ViewSwitch({ view, onChange }: { view: View; onChange: (v: View) => voi
   );
 }
 
-export function Dashboard({ go }: { go: (t: Tab, opts?: { uncategorized?: boolean }) => void }) {
+export function Dashboard({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
   const sc = useScopeValue();
   const d = useQuery((db) => buildDashboard(db, todayIso(), sc), [sc]);
   const nw = useQuery((db) => netWorth(db, todayIso(), sc), [sc]);
   const al = useQuery((db) => alerts(db).filter((a) => !sc || !a.scope || a.scope === sc), [sc]);
   const cur = d.months.at(-1)!;
-  const backupOld = d.lastBackupDays == null || d.lastBackupDays >= 7;
+  const { session } = useApp();
+  // nei dati di esempio non c'è niente da salvare
+  const backupOld = !session.ephemeral && (d.lastBackupDays == null || d.lastBackupDays >= 7);
   const [view, setView] = useState<View>(loadView);
 
   const anyAccount = useQuery((db) => (db.get<{ n: number }>('SELECT COUNT(*) AS n FROM accounts')?.n ?? 0) > 0);
@@ -44,8 +47,21 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: { uncategorized?: boolea
       <section className="page">
         <h1>Benvenuto</h1>
         <div className="card">
-          <p>Per iniziare aggiungi i tuoi conti, poi importa i movimenti dai file della banca.</p>
-          <button className="btn primary" onClick={() => go('conti')}>Aggiungi un conto</button>
+          <p>Quadra si prepara in tre passi, tutti modificabili dopo.</p>
+          <ol className="steps">
+            <li>
+              <b>I tuoi conti.</b> Banca, carte, contanti: per ognuno il saldo di partenza.
+              <div><button className="btn primary small" onClick={() => go('conti')}>Aggiungi un conto</button></div>
+            </li>
+            <li>
+              <b>I movimenti.</b> Scarica l&rsquo;estratto conto dall&rsquo;app o dal sito della banca (CSV, Excel, CAMT, OFX) e importalo: Quadra riconosce le colonne e propone le categorie.
+              <div><button className="btn small" onClick={() => go('importa')}>Importa un file</button></div>
+            </li>
+            <li>
+              <b>Hai una partita IVA?</b> Agricola o no, imposta l&rsquo;impresa per tenere separati i soldi e avere IVA, tasse e scadenze. Se non ce l&rsquo;hai, salta: la parte Impresa resta nascosta.
+              <div><button className="btn small" onClick={() => go('altro', { moreView: 'impresa' })}>Imposta l&rsquo;impresa</button></div>
+            </li>
+          </ol>
         </div>
       </section>
     );
@@ -55,7 +71,7 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: { uncategorized?: boolea
     return (
       <section className="page">
         <ViewSwitch view={view} onChange={setView} />
-        <StatsPage />
+        <Suspense fallback={<p className="muted center">Caricamento…</p>}><StatsPage /></Suspense>
       </section>
     );
   }
@@ -64,7 +80,7 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: { uncategorized?: boolea
     <section className="page">
       <ViewSwitch view={view} onChange={setView} />
       {backupOld && (
-        <button className="banner" onClick={() => go('altro')}>
+        <button className="banner" onClick={() => go('altro', { moreView: 'backup' })}>
           {d.lastBackupDays == null ? 'Non hai ancora fatto un backup.' : `Ultimo backup ${d.lastBackupDays} giorni fa.`} Salvalo ora →
         </button>
       )}

@@ -14,8 +14,10 @@ import { reportProblem } from '../platform/support';
 import { askNotificationPermission, notificationPermission, notificationsSupported, notificationsWanted, setNotificationsWanted, syncNotifications } from '../platform/notify';
 import { APP_VERSION } from '../version';
 
-export function More() {
-  const [view, setView] = useState<'menu' | 'regole' | 'categorie' | 'backup' | 'impresa' | 'legale'>('menu');
+export type MoreView = 'menu' | 'regole' | 'categorie' | 'backup' | 'impresa' | 'legale';
+
+export function More({ initialView = 'menu' }: { initialView?: MoreView }) {
+  const [view, setView] = useState<MoreView>(initialView);
   const profile = useQuery((d) => businessProfile(d));
   const { db, toast } = useApp();
   async function report() {

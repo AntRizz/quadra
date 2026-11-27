@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AccountSelect, Empty, Field, Money, Picker, Segmented, useApp, useQuery } from './common';
 import * as repo from '../domain/repo';
 import { matchPlans, type MatchResult } from '../domain/planRepo';
@@ -9,7 +9,7 @@ import type { StructuredResult } from '../import/structured';
 import { formatDate } from '../domain/dates';
 import type { Tab } from './App';
 
-export function ImportPage({ go }: { go: (t: Tab) => void }) {
+export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; incoming?: File | null }) {
   const { db, toast } = useApp();
   const accounts = useQuery((d) => repo.listAccounts(d));
   const batches = useQuery((d) => repo.listImportBatches(d));
@@ -55,6 +55,16 @@ export function ImportPage({ go }: { go: (t: Tab) => void }) {
     }
   }
 
+  // file arrivato da "Condividi → Quadra": si legge appena è scelto il conto
+  const [pendingFile, setPendingFile] = useState<File | null>(incoming);
+  useEffect(() => {
+    if (!pendingFile || !accountId) return;
+    const f = pendingFile;
+    setPendingFile(null);
+    void onFile(f);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingFile, accountId]);
+
   const parsed = useMemo(() => (grid && mapping ? applyMapping(grid, mapping) : null), [grid, mapping]);
   const zero = useMemo(() => (grid && mapping && parsed ? zeroAmountCheck(grid, mapping, parsed.rows) : null), [grid, mapping, parsed]);
 
@@ -96,6 +106,7 @@ export function ImportPage({ go }: { go: (t: Tab) => void }) {
       <h1>Importa movimenti</h1>
       <div className="card">
         <p className="muted small">Il file viene letto solo su questo telefono: non viene caricato da nessuna parte.</p>
+        {pendingFile && <p className="ok-note">Ho ricevuto <b>{pendingFile.name}</b>: scegli il conto e lo leggo.</p>}
         <Field label="1. In quale conto?">
           <AccountSelect value={accountId} onChange={(id) => { setAccountId(id); setGrid(null); setStructured(null); setSummary(null); }} placeholder="Scegli il conto" />
         </Field>

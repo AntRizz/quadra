@@ -620,3 +620,9 @@ body.has-report { overflow: hidden; }
 .scen-table td:first-child { font-size: .82rem; }
 .print-report .rep-block { overflow-x: auto; }
 .print-report .notice ul { margin: 4px 0 0; }
+
+/* dati di esempio */
+.banner.demo { display: flex; gap: 10px; align-items: center; justify-content: space-between; background: var(--warn-bg); color: var(--warn-ink); }
+.banner.demo .btn { flex-shrink: 0; }
+.steps { padding-left: 1.2rem; margin: 0.5rem 0 0; display: grid; gap: 0.9rem; }
+.steps li > div { margin-top: 0.4rem; }

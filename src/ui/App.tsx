@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { AppProvider, useQuery } from './common';
 import { listAccounts } from '../domain/repo';
 import { todayIso } from '../domain/dates';
@@ -8,15 +8,17 @@ import { Dashboard } from './Dashboard';
 import { Transactions, TxEditor } from './Transactions';
 import { ImportPage } from './Import';
 import { Accounts } from './Accounts';
-import { More } from './More';
+import { More, type MoreView } from './More';
 import { PlanPage } from './Plan';
-import { BusinessPage } from './BusinessPage';
+// la parte Impresa si carica solo quando serve (chi non ha la partita IVA non la scarica mai)
+const BusinessPage = lazy(() => import('./BusinessPage').then((m) => ({ default: m.BusinessPage })));
 import { GlobalScopeSwitch, ScopeProvider } from './Business';
 import { businessProfile } from '../domain/business';
 import { onTakeOverRequest, takeOver, tryAcquire } from './singleTab';
 import { flushDeviceBackup } from '../platform/deviceBackup';
 import { syncNotifications } from '../platform/notify';
 import { anchorTrial } from '../platform/billing';
+import { onFileShared, takeSharedFile } from '../platform/shareIn';
 import { AUTO_LOCK_MS, downloadBytes, hasVault, resumeSession, type SaveState, type Session } from './session';
 
 // il lucchetto si chiede una volta sola per pagina; si rilascia cedendolo o chiudendo la pagina
@@ -24,6 +26,10 @@ let firstLock: Promise<(() => void) | null> | null = null;
 const firstAcquire = () => (firstLock ??= tryAcquire());
 
 export type Tab = 'cruscotto' | 'movimenti' | 'importa' | 'conti' | 'piano' | 'impresa' | 'altro';
+export interface GoOpts {
+  uncategorized?: boolean;
+  moreView?: MoreView;
+}
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'cruscotto', label: 'Cruscotto', icon: '◧' },
@@ -133,7 +139,7 @@ export function App() {
 
   // notifiche delle scadenze: all'apertura e, dopo le modifiche, al massimo ogni 15 secondi
   useEffect(() => {
-    if (!session) return;
+    if (!session || session.ephemeral) return;
     anchorTrial(session.db);
     void syncNotifications(session.db);
     let t: ReturnType<typeof setTimeout> | null = null;
@@ -145,6 +151,20 @@ export function App() {
       off();
       if (t) clearTimeout(t);
     };
+  }, [session]);
+
+  // estratto conto arrivato da "Condividi → Quadra": si apre l'import appena l'archivio è sbloccato
+  const [incoming, setIncoming] = useState<{ file: File; k: number } | null>(null);
+  useEffect(() => {
+    if (!session || session.ephemeral) return;
+    const check = () =>
+      void takeSharedFile().then((file) => {
+        if (!file) return;
+        setIncoming((cur) => ({ file, k: (cur?.k ?? 0) + 1 }));
+        setTab('importa');
+      });
+    check();
+    return onFileShared(check);
   }, [session]);
 
   const [dirty, setDirty] = useState(false);
@@ -168,8 +188,10 @@ export function App() {
     toast('Salvato. Backup scaricato: copialo sul PC o su Google Drive.');
   }, [toast]);
 
-  const go = useCallback((t: Tab, opts?: { uncategorized?: boolean }) => {
+  const [moreView, setMoreView] = useState<{ v: MoreView; k: number } | null>(null);
+  const go = useCallback((t: Tab, opts?: GoOpts) => {
     setUncat(!!opts?.uncategorized);
+    if (opts?.moreView) setMoreView((m) => ({ v: opts.moreView!, k: (m?.k ?? 0) + 1 }));
     if (t === 'movimenti') setTxKey((k) => k + 1);
     setTab(t);
     window.scrollTo(0, 0);
@@ -216,15 +238,21 @@ export function App() {
           {session.saveError ? <span className="small muted"> ({session.saveError})</span> : null}
         </div>
       )}
+      {session.ephemeral && (
+        <div className="banner demo" role="note">
+          <span>Stai guardando una famiglia di esempio: niente viene salvato.</span>
+          <button className="btn small primary" onClick={lock}>Crea il mio archivio</button>
+        </div>
+      )}
       <GlobalScopeSwitch />
       <main className="content">
         {tab === 'cruscotto' && <Dashboard go={go} />}
         {tab === 'movimenti' && <Transactions key={txKey} initialUncategorized={uncat} />}
-        {tab === 'importa' && <ImportPage go={go} />}
+        {tab === 'importa' && <ImportPage key={incoming?.k ?? 0} go={go} incoming={incoming?.file ?? null} />}
         {tab === 'conti' && <Accounts />}
         {tab === 'piano' && <PlanPage />}
-        {tab === 'impresa' && <BusinessPage />}
-        {tab === 'altro' && <More />}
+        {tab === 'impresa' && <Suspense fallback={<p className="muted center">Caricamento…</p>}><BusinessPage /></Suspense>}
+        {tab === 'altro' && <More key={moreView?.k ?? 0} initialView={moreView?.v} />}
       </main>
       {(tab === 'cruscotto' || tab === 'movimenti') && (
         <QuickAddButton onAdd={() => setQuickAdd(true)} onNoAccounts={() => { toast('Prima crea un conto, anche solo "Contanti".'); go('conti'); }} />
