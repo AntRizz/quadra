@@ -2,6 +2,7 @@ import initSqlJs, { type SqlJsStatic } from 'sql.js';
 import wasmUrl from 'sql.js/dist/sql-wasm-browser.wasm?url';
 import { Db } from '../db/database';
 import { isNative, shareFile } from '../platform/native';
+import { deleteDeviceBackup, mirrorToDevice } from '../platform/deviceBackup';
 import { upgradeData } from '../domain/repo';
 import { disableBiometric } from '../crypto/biometric';
 import { decrypt, decryptWithPin, deriveKey, encrypt, type VaultKey } from '../crypto/vault';
@@ -74,7 +75,9 @@ export class Session {
     if (this.dirty) this.writeMeta('changed_at', new Date().toISOString());
     this.saving = this.saving.then(async () => {
       try {
-        await saveVault(await encrypt(this.vk, this.db.export()));
+        const blob = await encrypt(this.vk, this.db.export());
+        await saveVault(blob);
+        mirrorToDevice(blob); // nell'app Android: copia inclusa nel backup del telefono
         this.saveError = null;
         this.onSaveState('salvato');
       } catch (e) {
@@ -191,6 +194,7 @@ export async function verifyPin(pin: string): Promise<boolean> {
 
 export async function wipeDevice() {
   await deleteVault();
+  await deleteDeviceBackup();
   await disableBiometric();
 }
 

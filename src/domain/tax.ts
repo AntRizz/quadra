@@ -1,3 +1,4 @@
+import { euro } from './money';
 // IVA, soglie, stime di imposte e contributi, calendario F24.
 // Sono stime per mettere da parte i soldi giusti e non avere sorprese: la dichiarazione resta al consulente.
 import type { Db } from '../db/database';
@@ -308,7 +309,7 @@ export function thresholds(db: Db, today = todayIso()): Threshold[] {
   const year = Number(today.slice(0, 4));
   const f = yearFlows(db, year, today);
   const out: Threshold[] = [];
-  const eur = (c: number) => (c / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+  const eur = (c: number) => euro(c / 100, { maximumFractionDigits: 0 });
   if (p.regime === 'agri_esonero') {
     const v = f.volume;
     const s = RULES_2026.esoneroAgricolo;

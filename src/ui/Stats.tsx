@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { AccountSelect, Empty, Field, Segmented, useQuery } from './common';
 import * as st from '../domain/stats';
 import { formatDate, todayIso } from '../domain/dates';
-import { formatCents } from '../domain/money';
+import { GROUP, formatCents } from '../domain/money';
 import { PaceCard } from './Pace';
 import { useScope } from './Business';
 import { hasBusinessAccounts } from '../domain/business';
@@ -107,7 +107,7 @@ function Kpi({ label, value, before, good, extra, signed }: { label: string; val
   return (
     <div className="sum-item">
       <span className="kpi-label">{label}</span>
-      <span className={`sum-value ${signed && value < 0 ? 'neg' : ''}`}>{Math.round(value / 100).toLocaleString('it-IT')} €</span>
+      <span className={`sum-value ${signed && value < 0 ? 'neg' : ''}`}>{Math.round(value / 100).toLocaleString('it-IT', GROUP)} €</span>
       <span className={`kpi-delta ${better == null ? '' : better ? 'better' : 'worse'}`}>
         {d == null ? '—' : flat ? '= prima' : `${d >= 0 ? '▲' : '▼'} ${pct(d)}`}
       </span>
@@ -249,7 +249,7 @@ function Breakdown({ range, total }: { range: st.Range; total: st.Totals }) {
         <Empty>{split === 'conti' ? 'Nessun conto con saldo positivo.' : 'Nessun movimento nel periodo.'}</Empty>
       ) : (
         <div className="donut-wrap">
-          <Donut items={items} center={compactEuro(sum)} sub={split === 'conti' ? 'totale' : `${Math.round(sum / Math.max(1, total.days) * 30.44 / 100).toLocaleString('it-IT')} €/mese`} onPick={drill} active={active} />
+          <Donut items={items} center={compactEuro(sum)} sub={split === 'conti' ? 'totale' : `${Math.round(sum / Math.max(1, total.days) * 30.44 / 100).toLocaleString('it-IT', GROUP)} €/mese`} onPick={drill} active={active} />
           <ShareList items={items} onPick={drill} more={(it) => (!parent && split !== 'conti' && rows.find((x) => (x.id ?? 'none') === it.key)?.hasChildren ? <span className="drill"> ›</span> : null)} />
         </div>
       )}

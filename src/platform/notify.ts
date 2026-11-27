@@ -1,0 +1,84 @@
+// Notifiche delle scadenze nell'app Android: programmate dal telefono, nessun server.
+// Si ricalcolano a ogni apertura e dopo le modifiche; restano valide anche ad app chiusa e dopo il riavvio.
+import type { Db } from '../db/database';
+import { agenda } from '../domain/planRepo';
+import { NOTIFY_DAYS, planNotifications } from '../domain/notifyPlan';
+import { addDays, todayIso } from '../domain/dates';
+import { isNative } from './native';
+
+const PREF = 'notifications'; // meta: 'off' = disattivate dall'utente
+const ASKED = 'quadra-notify-asked';
+
+export const notificationsSupported = (): boolean => isNative();
+
+export function notificationsWanted(db: Db): boolean {
+  return db.getMeta(PREF) !== 'off';
+}
+
+const plugin = () => import('@capacitor/local-notifications').then((m) => m.LocalNotifications);
+
+async function cancelAll() {
+  const ln = await plugin();
+  const { notifications } = await ln.getPending();
+  if (notifications.length) await ln.cancel({ notifications: notifications.map((n) => ({ id: n.id })) });
+}
+
+/** Stato del consenso di Android: 'granted', 'denied' o 'prompt'. */
+export async function notificationPermission(): Promise<string> {
+  if (!isNative()) return 'denied';
+  return (await (await plugin()).checkPermissions()).display;
+}
+
+/** Chiede il consenso (Android 13+). Restituisce true se concesso. */
+export async function askNotificationPermission(): Promise<boolean> {
+  if (!isNative()) return false;
+  try {
+    localStorage.setItem(ASKED, '1');
+  } catch {
+    /* niente */
+  }
+  return (await (await plugin()).requestPermissions()).display === 'granted';
+}
+
+/** Riprogramma tutte le notifiche dalle scadenze dei prossimi 60 giorni. */
+export async function syncNotifications(db: Db): Promise<number> {
+  if (!isNative()) return 0;
+  try {
+    if (!notificationsWanted(db)) {
+      await cancelAll();
+      return 0;
+    }
+    let perm = await notificationPermission();
+    let asked = false;
+    try {
+      asked = localStorage.getItem(ASKED) === '1';
+    } catch {
+      /* niente */
+    }
+    const today = todayIso();
+    const items = agenda(db, today, addDays(today, NOTIFY_DAYS));
+    // il consenso si chiede la prima volta che c'è davvero qualcosa da ricordare
+    if (perm === 'prompt' && !asked && items.length) perm = (await askNotificationPermission()) ? 'granted' : 'denied';
+    if (perm !== 'granted') return 0;
+    const planned = planNotifications(items, new Date());
+    await cancelAll();
+    if (!planned.length) return 0;
+    await (await plugin()).schedule({
+      notifications: planned.map((n) => ({
+        id: n.id,
+        title: n.title,
+        body: n.body,
+        schedule: { at: n.at, allowWhileIdle: true },
+        smallIcon: 'ic_stat_quadra',
+      })),
+    });
+    return planned.length;
+  } catch (e) {
+    console.warn('Notifiche non programmate', e);
+    return 0;
+  }
+}
+
+export function setNotificationsWanted(db: Db, on: boolean) {
+  db.setMeta(PREF, on ? 'on' : 'off');
+}

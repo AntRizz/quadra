@@ -10,10 +10,18 @@ import type { Direction, MatchType } from '../domain/types';
 import { businessProfile } from '../domain/business';
 import { BusinessProfileForm } from './Business';
 import { isNative } from '../platform/native';
+import { reportProblem } from '../platform/support';
+import { askNotificationPermission, notificationPermission, notificationsSupported, notificationsWanted, setNotificationsWanted, syncNotifications } from '../platform/notify';
+import { APP_VERSION } from '../version';
 
 export function More() {
   const [view, setView] = useState<'menu' | 'regole' | 'categorie' | 'backup' | 'impresa' | 'legale'>('menu');
   const profile = useQuery((d) => businessProfile(d));
+  const { db, toast } = useApp();
+  async function report() {
+    const how = await reportProblem(db.getMeta('schema_version'));
+    if (how === 'copy') toast('Testo della segnalazione copiato: incollalo in una email all’assistenza.');
+  }
   if (view === 'regole') return <Rules back={() => setView('menu')} />;
   if (view === 'categorie') return <Categories back={() => setView('menu')} />;
   if (view === 'backup') return <Backup back={() => setView('menu')} />;
@@ -23,13 +31,14 @@ export function More() {
     <section className="page">
       <h1>Altro</h1>
       <ul className="list card">
-        <li><button className="row" onClick={() => setView('backup')}><div><div className="row-title">Backup e sicurezza</div><div className="row-sub">Salva una copia cifrata, esporta in Excel, cambia PIN</div></div>›</button></li>
+        <li><button className="row" onClick={() => setView('backup')}><div><div className="row-title">Backup e sicurezza</div><div className="row-sub">Copia cifrata, notifiche, impronta, cambia PIN</div></div>›</button></li>
         <li><button className="row" onClick={() => setView('regole')}><div><div className="row-title">Regole automatiche</div><div className="row-sub">Assegna da solo le categorie ai movimenti importati</div></div>›</button></li>
         <li><button className="row" onClick={() => setView('impresa')}><div><div className="row-title">{profile ? profile.name : 'La tua impresa'}</div><div className="row-sub">{profile ? 'Profilo fiscale e contributivo dell\u2019impresa' : 'Hai una partita IVA, agricola o no? Tieni separati i soldi dell\u2019impresa'}</div></div>›</button></li>
         <li><button className="row" onClick={() => setView('categorie')}><div><div className="row-title">Categorie</div><div className="row-sub">Aggiungi o rinomina le voci di spesa e di entrata</div></div>›</button></li>
         <li><button className="row" onClick={() => setView('legale')}><div><div className="row-title">Privacy e note legali</div><div className="row-sub">Dove stanno i dati, termini d&rsquo;uso, limiti delle stime fiscali</div></div>›</button></li>
+        <li><button className="row" onClick={() => void report()}><div><div className="row-title">Segnala un problema</div><div className="row-sub">Messaggio già pronto con versione e telefono, senza i tuoi dati</div></div>›</button></li>
       </ul>
-      <p className="muted small center">Versione 1.0 · Commercialista, quaderno di campagna, fisco, finanza impresa, Casa, Impresa e Insieme, fatture, IVA, tasse · i dati restano su questo dispositivo</p>
+      <p className="muted small center">Versione {APP_VERSION} · i dati restano su questo dispositivo</p>
     </section>
   );
 }
@@ -279,7 +288,12 @@ function Backup({ back }: { back: () => void }) {
       <Back onClick={back} title="Backup e sicurezza" />
       <div className="card">
         <h2>Backup cifrato</h2>
-        <p>Scarica una copia completa dei tuoi dati, cifrata con il tuo PIN. Tienila fuori dal telefono (PC, chiavetta, Google Drive): se perdi il telefono, la ripristini da qui.</p>
+        {isNative() && (
+          <p className="ok-note">
+            <strong>Copia automatica attiva.</strong> Ogni modifica viene copiata, cifrata con il tuo PIN, nel backup del telefono (Impostazioni › Google › Backup, se attivo). Se reinstalli l&rsquo;app o passi a un telefono nuovo, Quadra la ritrova e ti chiede il PIN.
+          </p>
+        )}
+        <p>{isNative() ? 'Per una copia in più, fuori da Google, scarica il file di backup.' : 'Scarica una copia completa dei tuoi dati, cifrata con il tuo PIN.'} Tienila fuori dal telefono (PC, chiavetta, Google Drive): se perdi il telefono, la ripristini da qui.</p>
         <p className="small muted">Ultimo backup: {last ? new Date(last).toLocaleString('it-IT') : 'mai'}</p>
         <button className="btn primary" onClick={() => void backup()}>Scarica backup</button>
       </div>
@@ -299,8 +313,39 @@ function Backup({ back }: { back: () => void }) {
         </div>
       </div>
       <BiometricCard key={bioKey} />
+      {notificationsSupported() && <NotificationsCard />}
       {changing && <ChangePin onClose={() => { setChanging(false); setBioKey((k) => k + 1); }} />}
     </section>
+  );
+}
+
+function NotificationsCard() {
+  const { db, toast } = useApp();
+  const wanted = useQuery((d) => notificationsWanted(d));
+  const [perm, setPerm] = useState<string | null>(null);
+  useEffect(() => {
+    void notificationPermission().then(setPerm);
+  }, [wanted]);
+
+  async function toggle(on: boolean) {
+    if (on && perm !== 'granted') {
+      const ok = await askNotificationPermission();
+      setPerm(ok ? 'granted' : 'denied');
+      if (!ok) return toast('Notifiche bloccate: consentile da Impostazioni › App › Quadra › Notifiche.');
+    }
+    setNotificationsWanted(db, on);
+    const n = await syncNotifications(db);
+    toast(on ? `Notifiche attive${n ? `: ${n} in programma nei prossimi 60 giorni` : ''}.` : 'Notifiche disattivate.');
+  }
+
+  const active = wanted && perm === 'granted';
+  return (
+    <div className="card">
+      <h2>Notifiche delle scadenze</h2>
+      <p className="small">Scadenze, rate, F24 e IMU: un avviso 3 giorni prima alle 9 e uno la mattina stessa. Le programma il telefono, senza internet; il testo non mostra importi.</p>
+      {wanted && perm === 'denied' && <p className="warn">Android le sta bloccando: consentile da Impostazioni › App › Quadra › Notifiche.</p>}
+      <button className="btn" onClick={() => void toggle(!active)}>{active ? 'Disattiva' : 'Attiva'}</button>
+    </div>
   );
 }
 
@@ -327,7 +372,7 @@ function BiometricCard() {
       setAsking(false);
       toast('Sblocco con impronta attivo.');
     } catch (e) {
-      if (e instanceof BiometricUnsupportedError) setError(`Non disponibile su questo telefono: ${e.message} Serve Android 9+ con Chrome aggiornato e Gestore password di Google.`);
+      if (e instanceof BiometricUnsupportedError) setError(isNative() ? `Non disponibile: ${e.message}` : `Non disponibile su questo telefono: ${e.message} Serve Android 9+ con Chrome aggiornato e Gestore password di Google.`);
       else if (e instanceof BiometricCancelledError) setError('Registrazione annullata.');
       else setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -348,7 +393,7 @@ function BiometricCard() {
         </>
       ) : (
         <>
-          <p className="small">Apri l&rsquo;app con l&rsquo;impronta invece del PIN. Il PIN viene cifrato con una chiave che il sensore rilascia solo dopo l&rsquo;impronta: senza, resta illeggibile.</p>
+          <p className="small">Apri l&rsquo;app con l&rsquo;impronta invece del PIN. Il PIN viene cifrato con una chiave che il telefono usa solo dopo l&rsquo;impronta: senza, resta illeggibile. Se aggiungi una nuova impronta nelle impostazioni, Quadra ti chiederà di nuovo il PIN.</p>
           <button className="btn" onClick={() => setAsking(true)}>Attiva</button>
         </>
       )}

@@ -3,7 +3,7 @@ import { Money, useQuery } from './common';
 import { calendarMonth } from '../domain/calendar';
 import * as repo from '../domain/repo';
 import { addMonths, formatDate, todayIso } from '../domain/dates';
-import { formatCents } from '../domain/money';
+import { GROUP, formatCents } from '../domain/money';
 
 const MESI = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
 const GG = ['L', 'M', 'M', 'G', 'V', 'S', 'D'];
@@ -12,7 +12,7 @@ const GG = ['L', 'M', 'M', 'G', 'V', 'S', 'D'];
 function cellEuro(cents: number): string {
   const v = cents / 100;
   if (v >= 1000) return `${(v / 1000).toLocaleString('it-IT', { maximumFractionDigits: 1 })}k`;
-  return Math.round(v).toLocaleString('it-IT');
+  return Math.round(v).toLocaleString('it-IT', GROUP);
 }
 
 export function CalendarView({ accountId, onOpen }: { accountId: number | null; onOpen: (t: repo.TxRow) => void }) {

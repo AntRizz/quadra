@@ -3,6 +3,7 @@
 // Se l'abbonamento scade i dati non restano in ostaggio: l'utente può sempre esportare il backup.
 /// <reference types="cordova-plugin-purchase" />
 import { isNative } from './native';
+import type { Db } from '../db/database';
 
 export const PRODUCT_ID = 'quadra_mensile';
 export const TRIAL_DAYS = 30;
@@ -76,7 +77,10 @@ async function waitForPlugin(ms = 6000): Promise<typeof CdvPurchase | undefined>
   return undefined;
 }
 
+let lastOwned: boolean | null = null;
+
 function evaluate(owned: boolean | null) {
+  lastOwned = owned;
   const now = Date.now();
   let first = read(FIRST_RUN);
   if (first == null) {
@@ -85,6 +89,27 @@ function evaluate(owned: boolean | null) {
   }
   if (owned) write(LAST_OK, now);
   set(offlineState(now, first, read(LAST_OK), owned));
+}
+
+/**
+ * La data di inizio prova sta anche dentro l'archivio (e quindi nei backup): reinstallare l'app e ripristinare
+ * i dati non fa ripartire i 30 giorni. Vale la data più vecchia tra telefono e archivio. Funzione pura per i test.
+ */
+export function trialStart(local: number | null, stored: number | null, now: number): number {
+  const known = [local, stored].filter((v): v is number => v != null && v > 0);
+  return known.length ? Math.min(...known) : now;
+}
+
+/** Da chiamare dopo lo sblocco dell'archivio. */
+export function anchorTrial(db: Db): void {
+  if (!isNative()) return;
+  const storedRaw = Number(db.getMeta('first_run'));
+  const stored = Number.isFinite(storedRaw) && storedRaw > 0 ? storedRaw : null;
+  const first = trialStart(read(FIRST_RUN), stored, Date.now());
+  write(FIRST_RUN, first);
+  // senza notifica: non conta come modifica dell'utente
+  if (stored !== first) db.run('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', ['first_run', String(first)], false);
+  if (started) evaluate(lastOwned);
 }
 
 /** Avvia il controllo dell'abbonamento (solo nell'app Android). */

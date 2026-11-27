@@ -1,3 +1,4 @@
+import { euro } from './money';
 // Archivio e calcoli per mutui/prestiti, budget, salvadanai, scadenze, previsione e avvisi.
 import type { Db } from '../db/database';
 import { addDays, addMonths, todayIso } from './dates';
@@ -396,7 +397,7 @@ export function alerts(db: Db, today = todayIso()): Alert[] {
   const out: Alert[] = [];
   for (const r of listReminders(db)) {
     const d = daysUntil(r.due_date, today);
-    const amount = r.amount_cents ? ` (${(Math.abs(r.amount_cents) / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })})` : '';
+    const amount = r.amount_cents ? ` (${euro(Math.abs(r.amount_cents) / 100)})` : '';
     if (d < 0) out.push({ level: 'rosso', text: `${r.title}${amount}: scaduta da ${-d} ${-d === 1 ? 'giorno' : 'giorni'}`, target: 'piano', scope: reminderScope(db, r) });
     else if (d <= r.notice_days) out.push({ level: 'arancio', text: `${r.title}${amount}: ${d === 0 ? 'scade oggi' : d === 1 ? 'scade domani' : `scade tra ${d} giorni`}`, target: 'piano', scope: reminderScope(db, r) });
   }
@@ -404,10 +405,10 @@ export function alerts(db: Db, today = todayIso()): Alert[] {
     const next = l.status.next;
     if (!next) continue;
     const d = daysUntil(next.date, today);
-    if (d <= 5) out.push({ level: 'info', text: `${l.name}: rata di ${(next.payment_cents / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })} ${d === 0 ? 'oggi' : `tra ${d} giorni`}`, target: 'piano', scope: loanScopeOf(db, l) });
+    if (d <= 5) out.push({ level: 'info', text: `${l.name}: rata di ${euro(next.payment_cents / 100)} ${d === 0 ? 'oggi' : `tra ${d} giorni`}`, target: 'piano', scope: loanScopeOf(db, l) });
   }
   for (const b of budgetForecast(db, today.slice(0, 7), today)) {
-    const eur = (c: number) => (c / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
+    const eur = (c: number) => euro(c / 100);
     if (b.spent_cents >= b.budget_cents) out.push({ level: 'rosso', text: `Budget ${b.label} superato: ${Math.round((b.spent_cents / b.budget_cents) * 100)}%`, target: 'piano' });
     else if (b.level !== 'verde') out.push({ level: b.level === 'rosso' ? 'rosso' : 'arancio', text: `Budget ${b.label}${b.spent_cents >= b.budget_cents * 0.9 ? ` quasi finito (${Math.round((b.spent_cents / b.budget_cents) * 100)}%)` : ''}: a questo ritmo arrivi a ${eur(b.projected_cents)} su ${eur(b.budget_cents)}`, target: 'piano' });
   }
@@ -416,12 +417,12 @@ export function alerts(db: Db, today = todayIso()): Alert[] {
     const late = openItems(db, today).filter((o) => o.amount_cents > 0 && o.days < 0);
     if (late.length) {
       const sum = late.reduce((s, o) => s + o.amount_cents, 0);
-      out.push({ level: 'arancio', text: `${late.length === 1 ? `Fattura a ${late[0].invoice.counterpart} scaduta da ${-late[0].days} giorni` : `${late.length} fatture scadute da incassare`} (${(sum / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })})`, target: 'impresa', scope: 'impresa' });
+      out.push({ level: 'arancio', text: `${late.length === 1 ? `Fattura a ${late[0].invoice.counterpart} scaduta da ${-late[0].days} giorni` : `${late.length} fatture scadute da incassare`} (${euro(sum / 100)})`, target: 'impresa', scope: 'impresa' });
     }
     for (const t of thresholds(db, today)) out.push({ ...t, target: 'impresa', scope: 'impresa' });
     const rs = reserveStatus(db, today);
-    if (rs?.level === 'scoperto' && rs.next) out.push({ level: 'rosso', text: `Salvadanaio tasse: per l’F24 del ${rs.next.date.slice(8, 10)}/${rs.next.date.slice(5, 7)} mancano ${(rs.shortfall_next / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })}`, target: 'impresa', scope: 'impresa' });
-    else if (rs?.level === 'indietro') out.push({ level: 'arancio', text: `Salvadanaio tasse indietro: metti da parte ${(rs.monthly / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })} al mese`, target: 'impresa', scope: 'impresa' });
+    if (rs?.level === 'scoperto' && rs.next) out.push({ level: 'rosso', text: `Salvadanaio tasse: per l’F24 del ${rs.next.date.slice(8, 10)}/${rs.next.date.slice(5, 7)} mancano ${euro(rs.shortfall_next / 100)}`, target: 'impresa', scope: 'impresa' });
+    else if (rs?.level === 'indietro') out.push({ level: 'arancio', text: `Salvadanaio tasse indietro: metti da parte ${euro(rs.monthly / 100)} al mese`, target: 'impresa', scope: 'impresa' });
   }
   const f = forecast(db, 3, today);
   const neg = f.months.find((m) => m.balance_cents < 0);
@@ -435,13 +436,13 @@ export function alerts(db: Db, today = todayIso()): Alert[] {
 export function calendarIcs(db: Db, today = todayIso()): string {
   const events: IcsEvent[] = [];
   for (const r of listReminders(db)) {
-    const amount = r.amount_cents ? ` ${(r.amount_cents / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })}` : '';
+    const amount = r.amount_cents ? ` ${euro(r.amount_cents / 100)}` : '';
     events.push({ uid: `reminder-${r.id}`, date: r.due_date, title: `${r.title}${amount}`, description: r.notes ?? undefined, rrule: reminderRrule(r.recurrence), alarmDays: r.notice_days });
   }
   for (const l of listLoans(db)) {
     for (const rata of loanStatus(l, today).schedule) {
       if (rata.date < today || rata.date > addMonths(today, 12)) continue;
-      events.push({ uid: `loan-${l.id}-${rata.n}`, date: rata.date, title: `Rata ${l.name} ${(rata.payment_cents / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })}`, alarmDays: 2 });
+      events.push({ uid: `loan-${l.id}-${rata.n}`, date: rata.date, title: `Rata ${l.name} ${euro(rata.payment_cents / 100)}`, alarmDays: 2 });
     }
   }
   return buildIcs(events);

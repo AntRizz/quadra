@@ -1,11 +1,20 @@
 // Gli importi sono sempre interi in centesimi, per evitare errori di arrotondamento.
 
-const fmt = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
+// useGrouping 'always': in italiano il browser non separa le migliaia sotto i 10.000 ("5780,00 €");
+// in contabilità si scrive sempre "5.780,00 €".
+/** Separatore delle migliaia sempre presente (l'opzione 'always' manca ancora nei tipi di TypeScript). */
+export const GROUP = { useGrouping: 'always' } as unknown as Intl.NumberFormatOptions;
+const fmt = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', ...GROUP });
+
+/** Importo in euro (non in centesimi) scritto all'italiana: "5.780,00 €". */
+export function euro(value: number, extra: Intl.NumberFormatOptions = {}): string {
+  return value.toLocaleString('it-IT', { style: 'currency', currency: 'EUR', ...GROUP, ...extra });
+}
 
 export function formatCents(cents: number, currency = 'EUR'): string {
   cents = cents || 0; // evita "-0,00 €"
   if (currency === 'EUR') return fmt.format(cents / 100);
-  return new Intl.NumberFormat('it-IT', { style: 'currency', currency }).format(cents / 100);
+  return new Intl.NumberFormat('it-IT', { style: 'currency', currency, ...GROUP }).format(cents / 100);
 }
 
 /**

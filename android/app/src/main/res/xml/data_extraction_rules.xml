@@ -1,19 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Niente copie automatiche su Google Drive né trasferimenti tra telefoni: i dati escono solo con il backup .finbak
-     che l'utente esporta da sé (come promesso nell'informativa privacy). -->
+<!-- Android 12 e successivi. Nel backup di Google e nel passaggio a un telefono nuovo entra SOLO la copia
+     dell'archivio già cifrato con il PIN (src/platform/deviceBackup.ts). Restano fuori la WebView (chiave di
+     sessione, impostazioni), le preferenze e la cache: senza PIN il file è illeggibile, anche per Google. -->
 <data-extraction-rules>
     <cloud-backup>
-        <exclude domain="root" path="." />
-        <exclude domain="file" path="." />
-        <exclude domain="database" path="." />
-        <exclude domain="sharedpref" path="." />
-        <exclude domain="external" path="." />
+        <include domain="file" path="quadra-archivio.finbak" />
     </cloud-backup>
     <device-transfer>
-        <exclude domain="root" path="." />
-        <exclude domain="file" path="." />
-        <exclude domain="database" path="." />
-        <exclude domain="sharedpref" path="." />
-        <exclude domain="external" path="." />
+        <include domain="file" path="quadra-archivio.finbak" />
     </device-transfer>
 </data-extraction-rules>
