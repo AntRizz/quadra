@@ -51,3 +51,18 @@ describe('importi', () => {
     expect(euro(1234.5)).toBe('1.234,50 €');
   });
 });
+
+import * as tax from '../src/domain/tax';
+describe('regole fiscali per anno', () => {
+  it('2027 provvisorie con il 33% fino a 55.000 €', () => {
+    expect(tax.irpef(60000_00, 2026)).toBe(18000_00);
+    expect(tax.irpef(60000_00, 2027)).toBe(17500_00);
+    expect(tax.rulesFor(2027).status).toBe('provvisorie');
+    expect(tax.rulesFor(2026)).toMatchObject({ year: 2026, status: 'legge', note: null });
+  });
+  it('un anno senza tabella usa la più vicina e lo dice', () => {
+    expect(tax.rulesFor(2024)).toMatchObject({ year: 2026, status: 'provvisorie' });
+    expect(tax.rulesFor(2024).note).toContain('2026');
+    expect(tax.rulesFor(2031).year).toBe(2027);
+  });
+});

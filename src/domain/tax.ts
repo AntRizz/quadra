@@ -37,6 +37,50 @@ export const RULES_2026 = {
   accontoIva: { percentuale: 0.88, minimo: 103_29 },
 };
 
+// ---------- Regole per anno ----------
+// Ogni anno ha le sue regole. Un anno senza tabella usa la più vicina e l'app lo dice nelle note.
+// Aggiornamento annuale: a dicembre, dopo la legge di bilancio in Gazzetta, e a febbraio con le circolari INPS.
+
+export type TaxRules = typeof RULES_2026;
+export interface YearRules {
+  rules: TaxRules;
+  /** anno della tabella usata (può essere diverso da quello richiesto) */
+  year: number;
+  /** 'legge' = norme approvate; 'provvisorie' = da disegno di legge o con valori dell'anno prima */
+  status: 'legge' | 'provvisorie';
+  note: string | null;
+}
+
+/** Data dell'ultimo controllo delle regole, mostrata nell'app. */
+export const RULES_UPDATED = '2026-11-27';
+
+const RULES_2027: TaxRules = {
+  ...RULES_2026,
+  // DDL di Bilancio 2027 (Consiglio dei Ministri 28/10/2026): il 33% si estende fino a 55.000 €
+  irpef: [
+    { upTo: 28000_00, rate: 0.23 },
+    { upTo: 55000_00, rate: 0.33 },
+    { upTo: Infinity, rate: 0.43 },
+  ],
+};
+
+const TABLES: Record<number, { rules: TaxRules; status: YearRules['status']; note: string | null }> = {
+  2026: { rules: RULES_2026, status: 'legge', note: null },
+  2027: {
+    rules: RULES_2027,
+    status: 'provvisorie',
+    note: 'Regole 2027 provvisorie: IRPEF dal disegno di legge di Bilancio 2027 (33% fino a 55.000 €), contributi INPS con i valori 2026 finché non escono le circolari di febbraio. Il DDL porta anche il forfettario a 100.000 € per le imposte, ma con IVA ancora a 85.000 € in attesa dell’UE: qui resta la soglia di 85.000 €.',
+  },
+};
+
+export function rulesFor(year: number): YearRules {
+  const years = Object.keys(TABLES).map(Number).sort((a, b) => a - b);
+  const used = TABLES[year] ? year : year < years[0] ? years[0] : years.filter((y) => y <= year).at(-1)!;
+  const t = TABLES[used];
+  const note = used !== year ? `Per il ${year} uso le regole ${used}: le cifre possono differire da quelle vere.` : t.note;
+  return { rules: t.rules, year: used, status: used !== year ? 'provvisorie' : t.status, note };
+}
+
 // ---------- Date e scadenze ----------
 
 /** Se la scadenza cade di sabato o domenica slitta al lunedì. */
@@ -117,6 +161,7 @@ export function vatLiquidation(db: Db, year: number, p = businessProfile(db), wi
   let carry = 0; // + credito, − debito sotto soglia
   const rows: VatRow[] = [];
   const acc = withAcconto ? (accontoIva(db, year, p)?.amount ?? 0) : 0;
+  const R = rulesFor(year).rules;
   for (const per of periods) {
     const { sales, purchases, invoices: n, receipts } = periodVat(db, p, per.from, per.to);
     const isLast = per.key.endsWith('T4') || per.key.endsWith('-12');
@@ -125,8 +170,8 @@ export function vatLiquidation(db: Db, year: number, p = businessProfile(db), wi
     const carryIn = carry;
     let interest = 0, pay = 0;
     if (balance > 0) {
-      if (quarterly) interest = Math.round(balance * RULES_2026.interessiTrimestrali); // sull'ultimo trimestre: al netto dell'acconto
-      if (balance + interest < RULES_2026.sogliaVersamentoIva && !isLast) {
+      if (quarterly) interest = Math.round(balance * R.interessiTrimestrali); // sull'ultimo trimestre: al netto dell'acconto
+      if (balance + interest < R.sogliaVersamentoIva && !isLast) {
         carry = -balance; // si somma al periodo dopo
         balance = 0;
         interest = 0;
@@ -196,13 +241,14 @@ export function accontoIva(db: Db, year: number, p = businessProfile(db)): Accon
   const notes: string[] = [];
   const quarterly = (p.vat_period ?? 'trimestrale') === 'trimestrale';
   const due = workingDay(`${year}-12-27`);
+  const R = rulesFor(year).rules;
   const hasPrev = (db.get<{ n: number }>('SELECT (SELECT COUNT(*) FROM invoices WHERE date BETWEEN ? AND ?) + (SELECT COUNT(*) FROM receipts WHERE date BETWEEN ? AND ?) AS n',
     [`${year - 1}-01-01`, `${year - 1}-12-31`, `${year - 1}-01-01`, `${year - 1}-12-31`])?.n ?? 0) > 0;
   let storico: number | null = null, base: number | null = null;
   if (hasPrev) {
     const prev = vatLiquidation(db, year - 1, p, false);
     base = prev?.at(-1)?.gross_due ?? 0;
-    storico = Math.round(base * RULES_2026.accontoIva.percentuale);
+    storico = Math.round(base * R.accontoIva.percentuale);
   } else notes.push(`Non ho fatture o corrispettivi del ${year - 1}: per il metodo storico serve l'IVA dovuta per ${quarterly ? 'il 4° trimestre (dichiarazione annuale)' : 'dicembre'} ${year - 1}. Se era a credito o l'attività è iniziata quest'anno, l'acconto non è dovuto.`);
   // analitico: dal 1° del mese (o del trimestre) al 20 dicembre, con il credito che arriva dal periodo prima
   const cur = vatLiquidation(db, year, p, false);
@@ -213,7 +259,7 @@ export function accontoIva(db: Db, year: number, p = businessProfile(db)): Accon
   const options: ['storico' | 'analitico', number][] = [['analitico', analitico]];
   if (storico != null) options.unshift(['storico', storico]);
   const [method, best] = options.reduce((a, b) => (b[1] < a[1] ? b : a));
-  const amount = best >= RULES_2026.accontoIva.minimo ? best : 0;
+  const amount = best >= R.accontoIva.minimo ? best : 0;
   if (best > 0 && amount === 0) notes.push('Sotto 103,29 €: non si versa.');
   notes.push('Il metodo previsionale (88% di quanto prevedi per l’ultimo periodo) può convenire se dicembre sarà più leggero: se lo scegli e sbagli in difetto si pagano sanzioni.');
   return { year, due, storico, storico_base: base, analitico, analitico_from: aFrom, amount, method: amount ? method : null, notes };
@@ -308,17 +354,18 @@ export function thresholds(db: Db, today = todayIso()): Threshold[] {
   if (!p) return [];
   const year = Number(today.slice(0, 4));
   const f = yearFlows(db, year, today);
+  const R = rulesFor(year).rules;
   const out: Threshold[] = [];
   const eur = (c: number) => euro(c / 100, { maximumFractionDigits: 0 });
   if (p.regime === 'agri_esonero') {
     const v = f.volume;
-    const s = RULES_2026.esoneroAgricolo;
+    const s = R.esoneroAgricolo;
     if (v > s) out.push({ level: 'rosso', text: `Volume d’affari ${eur(v)}: superati i 7.000 € del regime di esonero. Dall’anno prossimo passi al regime speciale IVA agricolo.` });
     else if (v >= s * 0.8) out.push({ level: 'arancio', text: `Volume d’affari ${eur(v)} su 7.000 € del regime di esonero (${Math.round((v / s) * 100)}%).` });
   }
   if (p.regime === 'forfettario') {
     const r = f.revenue;
-    const { soglia, uscitaImmediata } = RULES_2026.forfettario;
+    const { soglia, uscitaImmediata } = R.forfettario;
     if (r > uscitaImmediata) out.push({ level: 'rosso', text: `Ricavi ${eur(r)}: oltre 100.000 € si esce subito dal forfettario. Dalla fattura che ha superato la soglia va applicata l’IVA.` });
     else if (r > soglia) out.push({ level: 'arancio', text: `Ricavi ${eur(r)}: superati gli 85.000 €. Dal ${year + 1} esci dal forfettario (regime ordinario).` });
     else if (r >= soglia * 0.8) out.push({ level: 'info', text: `Ricavi ${eur(r)} su 85.000 € del forfettario (${Math.round((r / soglia) * 100)}%).` });
@@ -329,9 +376,9 @@ export function thresholds(db: Db, today = todayIso()): Threshold[] {
 
 // ---------- Stime di imposte e contributi ----------
 
-export function irpef(income: number): number {
+export function irpef(income: number, year = new Date().getFullYear()): number {
   let tax = 0, prev = 0;
-  for (const b of RULES_2026.irpef) {
+  for (const b of rulesFor(year).rules.irpef) {
     if (income <= prev) break;
     tax += (Math.min(income, b.upTo) - prev) * b.rate;
     prev = b.upTo;
@@ -355,8 +402,8 @@ export interface Contributions {
   note: string | null;
 }
 
-export function contributions(p: BusinessProfile, income: number): Contributions {
-  const R = RULES_2026.inps;
+export function contributions(p: BusinessProfile, income: number, year = new Date().getFullYear()): Contributions {
+  const R = rulesFor(year).rules.inps;
   const inc = Math.max(0, Math.min(income, R.massimale));
   if (p.inps === 'artigiani' || p.inps === 'commercianti') {
     const g = R[p.inps];
@@ -393,20 +440,24 @@ export interface Estimate {
 
 export function estimate(p: BusinessProfile, year: number, revenue: number, costs: number): Estimate {
   const notes: string[] = [];
+  const yr = rulesFor(year);
+  const RY = yr.rules;
+  if (yr.note) notes.push(yr.note);
   const other = p.other_income_cents ?? 0;
   const addPct = (p.addizionali_pct ?? 2) / 100;
+  const tx = (v: number) => irpef(v, year);
   const marginal = (taxable: number) => {
-    const extra = irpef(other + taxable) - irpef(other);
-    const det = other === 0 ? Math.min(detrazioneAutonomi(taxable), irpef(taxable)) : 0;
+    const extra = tx(other + taxable) - tx(other);
+    const det = other === 0 ? Math.min(detrazioneAutonomi(taxable), tx(taxable)) : 0;
     return Math.max(0, extra - det);
   };
   if (p.regime === 'forfettario') {
     const coeff = p.coefficient ?? 0.78;
     const income = Math.round(revenue * coeff);
-    const c = contributions(p, income);
+    const c = contributions(p, income, year);
     const taxable = Math.max(0, income - c.total);
-    const startup = p.start_year != null && year - p.start_year < RULES_2026.forfettario.anniStartup;
-    const rate = startup ? RULES_2026.forfettario.aliquotaStartup : RULES_2026.forfettario.aliquota;
+    const startup = p.start_year != null && year - p.start_year < RY.forfettario.anniStartup;
+    const rate = startup ? RY.forfettario.aliquotaStartup : RY.forfettario.aliquota;
     const tax = Math.round(taxable * rate);
     if (!p.coefficient) notes.push('Coefficiente di redditività non impostato: uso 78%. Impostalo nel profilo secondo il tuo codice ATECO.');
     notes.push('I contributi dedotti sono quelli di competenza dell’anno: in dichiarazione si deducono quelli pagati nell’anno.');
@@ -415,7 +466,7 @@ export function estimate(p: BusinessProfile, year: number, revenue: number, cost
   }
   if (p.regime === 'semplificato') {
     const income = Math.max(0, revenue - costs);
-    const c = contributions(p, income);
+    const c = contributions(p, income, year);
     const taxable = Math.max(0, income - c.total);
     const tax = marginal(taxable);
     const surtax = Math.round(taxable * addPct);
@@ -425,7 +476,7 @@ export function estimate(p: BusinessProfile, year: number, revenue: number, cost
     return { year, kind: 'irpef', revenue, costs, income, contributions: c, taxable, tax, surtax, total: tax + surtax + c.total, rate_label: 'IRPEF a scaglioni + addizionali', notes };
   }
   // agricolo: reddito dai dati catastali, non dai ricavi
-  const A = RULES_2026.agrari;
+  const A = RY.agrari;
   const dom = p.rendita_dominicale_cents ?? 0;
   const agr = p.rendita_agraria_cents ?? 0;
   const income = Math.round((dom * (1 + A.rivalDominicale) + agr * (1 + A.rivalAgrario)) * (1 + A.rivalUlteriore));
@@ -434,8 +485,8 @@ export function estimate(p: BusinessProfile, year: number, revenue: number, cost
     taxable = income <= A.esenteCdIap ? 0 : income <= A.metaCdIap ? Math.round((income - A.esenteCdIap) * 0.5) : Math.round((A.metaCdIap - A.esenteCdIap) * 0.5 + (income - A.metaCdIap));
     notes.push('Coltivatori diretti e IAP: redditi agrari esenti fino a 10.000 €, al 50% fino a 15.000 €.');
   }
-  const c = contributions(p, income);
-  const tax = Math.max(0, irpef(other + taxable) - irpef(other));
+  const c = contributions(p, income, year);
+  const tax = Math.max(0, tx(other + taxable) - tx(other));
   const surtax = Math.round(taxable * addPct);
   if (!dom && !agr) notes.push('Inserisci i redditi dominicale e agrario dei terreni (dalla visura catastale) nel profilo: il reddito agricolo si calcola da quelli, non dai ricavi.');
   notes.push('Attività connesse (agriturismo, trasformazione oltre i limiti, contoterzismo) non sono incluse.');
@@ -461,8 +512,8 @@ export interface F24Item {
   estimated: boolean;
 }
 
-function accontiSplit(prevTax: number, isa: boolean): [number, number] {
-  const { minimo, unicaRata } = RULES_2026.acconti;
+function accontiSplit(prevTax: number, isa: boolean, year: number): [number, number] {
+  const { minimo, unicaRata } = rulesFor(year).rules.acconti;
   if (prevTax <= minimo) return [0, 0];
   if (prevTax <= unicaRata) return [0, prevTax];
   const first = Math.round(prevTax * (isa ? 0.5 : 0.4));
@@ -502,7 +553,7 @@ export function f24Schedule(db: Db, year: number, today = todayIso()): F24Item[]
   const accontiPaid = (y: number): number | null => {
     if (y === thisYear - 1 && p.prev_acconti_cents != null) return p.prev_acconti_cents;
     const t = taxOf(y - 1);
-    return t == null ? null : accontiSplit(t, !!p.isa).reduce((x, z) => x + z, 0);
+    return t == null ? null : accontiSplit(t, !!p.isa, y).reduce((x, z) => x + z, 0);
   };
   const prev = estOf(year - 1);
   const base = prev ?? est;
@@ -510,7 +561,7 @@ export function f24Schedule(db: Db, year: number, today = todayIso()): F24Item[]
   const prevTax = taxOf(year - 1) ?? est.tax;
   const paid = accontiPaid(year - 1);
   if (paid != null && taxOf(year - 1) != null) add(`${year}-06-30`, `Imposte: saldo ${year - 1}`, (taxOf(year - 1) ?? 0) - paid, 'imposte', true);
-  const [a1, a2] = accontiSplit(prevTax, !!p.isa);
+  const [a1, a2] = accontiSplit(prevTax, !!p.isa, year);
   add(`${year}-06-30`, `Imposte: 1° acconto ${year}`, a1, 'imposte', true);
   add(`${year}-11-30`, `Imposte: ${a1 ? '2°' : 'unico'} acconto ${year}`, a2, 'imposte', true);
   if (base.surtax) add(`${year}-06-30`, `Addizionali ${year - 1} (saldo)`, base.surtax, 'imposte', true);

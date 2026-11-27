@@ -262,7 +262,8 @@ function Vat() {
   const mode = tax.vatMode(p);
   if (mode === 'nessuna') {
     const esonero = p?.regime === 'agri_esonero';
-    const limit = esonero ? tax.RULES_2026.esoneroAgricolo : tax.RULES_2026.forfettario.soglia;
+    const R = tax.rulesFor(year).rules;
+    const limit = esonero ? R.esoneroAgricolo : R.forfettario.soglia;
     const value = esonero ? flows.volume : flows.revenue;
     const pct = Math.min(100, Math.round((value / limit) * 100));
     return (
@@ -327,7 +328,9 @@ function Taxes({ openProfile }: { openProfile: () => void }) {
   const regime = REGIMES.find((r) => r.value === p.regime)?.label;
   return (
     <>
-      <div className="notice small">Stime indicative con le regole fiscali 2026: servono a mettere da parte i soldi giusti, non sono consulenza fiscale e non sostituiscono il commercialista.</div>
+      <div className="notice small">
+        Stime indicative con le regole fiscali {tax.rulesFor(year).year}{tax.rulesFor(year).status === 'provvisorie' ? ' (provvisorie)' : ''}, controllate il {new Date(tax.RULES_UPDATED).toLocaleDateString('it-IT')}: servono a mettere da parte i soldi giusti, non sono consulenza fiscale e non sostituiscono il commercialista.
+      </div>
       <ReserveCard />
       <YearNav year={year} setYear={setYear} />
       {current && flows.days < 366 && est.kind !== 'agricolo' && (
