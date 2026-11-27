@@ -8,6 +8,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write # per pubblicare l'APK di prova (release e ramo apk)
+
 concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: true
@@ -41,6 +44,19 @@ jobs:
           name: quadra-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
+      - name: APK di prova scaricabile dal telefono
+        # release "apk-di-prova" (github.com/AntRizz/quadra/releases) e ramo "apk" con il solo file, sempre sovrascritti
+        if: ${{ github.event_name != 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk quadra-prova.apk
+          gh release view apk-di-prova >/dev/null 2>&1 || gh release create apk-di-prova --prerelease --title "Quadra: APK di prova" --notes "Versione di prova dell'app Android, rifatta a ogni modifica. Si installa aprendo quadra-prova.apk dal telefono (consenti l'installazione da questa fonte). Non è la versione del Play Store."
+          gh release upload apk-di-prova quadra-prova.apk --clobber
+          mkdir apk-branch && cp quadra-prova.apk apk-branch/ && cd apk-branch
+          git init -q -b apk && git add quadra-prova.apk
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -q -m "APK di prova da ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:apk
       - name: Bundle firmato per Google Play
         if: ${{ github.event_name != 'pull_request' }}
         env:
