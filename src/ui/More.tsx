@@ -9,6 +9,7 @@ import { todayIso } from '../domain/dates';
 import type { Direction, MatchType } from '../domain/types';
 import { businessProfile } from '../domain/business';
 import { BusinessProfileForm } from './Business';
+import { isNative } from '../platform/native';
 
 export function More() {
   const [view, setView] = useState<'menu' | 'regole' | 'categorie' | 'backup' | 'impresa' | 'legale'>('menu');
@@ -44,6 +45,8 @@ function Back({ onClick, title }: { onClick: () => void; title: string }) {
 }
 
 function Legal({ back }: { back: () => void }) {
+  // sul sito in una scheda nuova; nell'app Android nella stessa finestra (le pagine hanno "Torna all'app")
+  const legalLink = isNative() ? {} : { target: '_blank', rel: 'noopener' };
   return (
     <section className="page">
       <Back onClick={back} title="Privacy e note legali" />
@@ -56,8 +59,8 @@ function Legal({ back }: { back: () => void }) {
         <p className="small">IVA, imposte, contributi, IMU e F24 sono stime indicative con le regole dell&rsquo;anno indicato e i dati che inserisci. Non sono consulenza fiscale, finanziaria o legale e non sostituiscono il commercialista né la dichiarazione: controlla sempre le cifre prima di pagare.</p>
       </div>
       <ul className="list card">
-        <li><a className="row" href="./privacy.html" target="_blank" rel="noopener"><div><div className="row-title">Informativa privacy</div><div className="row-sub">Quali dati tratta chi fornisce l&rsquo;app e quali no</div></div>›</a></li>
-        <li><a className="row" href="./termini.html" target="_blank" rel="noopener"><div><div className="row-title">Termini d&rsquo;uso e licenza</div><div className="row-sub">Cosa fa l&rsquo;app, aggiornamenti, responsabilità</div></div>›</a></li>
+        <li><a className="row" href="./privacy.html" {...legalLink}><div><div className="row-title">Informativa privacy</div><div className="row-sub">Quali dati tratta chi fornisce l&rsquo;app e quali no</div></div>›</a></li>
+        <li><a className="row" href="./termini.html" {...legalLink}><div><div className="row-title">Termini d&rsquo;uso e licenza</div><div className="row-sub">Cosa fa l&rsquo;app, aggiornamenti, responsabilità</div></div>›</a></li>
       </ul>
     </section>
   );

@@ -5,7 +5,9 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 main { max-width: 720px; margin: 0 auto; padding: 32px 16px 64px; }
-.brand { color: var(--accent); font-weight: 600; letter-spacing: .02em; margin: 0; }
+.top { display: flex; justify-content: space-between; align-items: center; margin: 0 0 8px; }
+.back { text-decoration: none; }
+.brand { color: var(--accent); font-weight: 600; letter-spacing: .02em; }
 h1 { font-family: Georgia, "Times New Roman", serif; font-weight: 500; font-size: 1.9rem; line-height: 1.2; margin: 4px 0 4px; }
 h2 { font-family: Georgia, "Times New Roman", serif; font-weight: 500; font-size: 1.25rem; margin: 28px 0 8px; }
 .meta { color: var(--muted); font-size: .9rem; }

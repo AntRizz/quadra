@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { printPage } from '../platform/native';
 import { createPortal } from 'react-dom';
 import { useQuery } from './common';
 import * as st from '../domain/stats';
@@ -59,7 +60,7 @@ export function ReportOverlay({ range, onClose }: { range: st.Range; onClose: ()
     <div className="report-overlay" role="dialog" aria-modal="true" aria-label="Report del periodo">
       <div className="report-toolbar">
         <button className="btn" onClick={onClose}>‹ Indietro</button>
-        <button className="btn primary" onClick={() => window.print()}>🖨 Stampa o salva PDF</button>
+        <button className="btn primary" onClick={() => printPage()}>🖨 Stampa o salva PDF</button>
       </div>
       <p className="report-hint muted small">Nella finestra di stampa scegli &ldquo;Salva come PDF&rdquo; come stampante.</p>
       <article className="print-report">

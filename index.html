@@ -3,6 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- Nessuna connessione verso altri siti (connect-src, img-src, form-action): il browser blocca qualsiasi invio di dati fuori dall'app.
+         Gli script in linea restano permessi perché l'app Android (Capacitor) inietta il suo ponte nella pagina. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' data: blob:; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'" />
     <meta name="theme-color" content="#f0eee6" />
     <script>
       // tema scelto (chiaro di base), applicato prima del disegno per evitare lampi
