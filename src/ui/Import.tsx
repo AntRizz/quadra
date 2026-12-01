@@ -8,6 +8,7 @@ import { readBankFile } from '../import/readers';
 import type { StructuredResult } from '../import/structured';
 import { formatDate } from '../domain/dates';
 import type { Tab } from './App';
+import { AiColumnsButton, AiOrganizeButton } from './AiOrganize';
 
 export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; incoming?: File | null }) {
   const { db, toast } = useApp();
@@ -23,6 +24,11 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
   const [summary, setSummary] = useState<(repo.ImportSummary & { matched?: MatchResult; people?: number }) | null>(null);
 
   const account = accounts.find((a) => a.id === accountId);
+  // movimenti dell'ultimo import ancora da sistemare (senza categoria o con categoria solo proposta)
+  const aiIds = useQuery(
+    (d) => (summary ? d.all<{ id: number }>("SELECT id FROM transactions WHERE import_batch_id = ? AND review IN ('senza_categoria', 'proposta')", [summary.batchId]).map((r) => r.id) : []),
+    [summary?.batchId],
+  );
 
   async function onFile(f: File | undefined) {
     setError(null);
@@ -124,6 +130,7 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
       {grid && mapping && parsed && (
         <div className="card">
           <h2>3. Controlla le colonne</h2>
+          <AiColumnsButton grid={grid} onMapping={(m) => { setMapping(fixZeroAmountColumn(grid, m)); setError(null); }} />
           <MappingEditor grid={grid} mapping={mapping} onChange={setMapping} />
           <h3>Anteprima</h3>
           <p className="small">
@@ -218,7 +225,10 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
               </li>
             )}
           </ul>
-          <button className="btn" onClick={() => go('movimenti')}>Vai ai movimenti</button>
+          <div className="actions left">
+            <AiOrganizeButton ids={aiIds} />
+            <button className="btn" onClick={() => go('movimenti')}>Vai ai movimenti</button>
+          </div>
         </div>
       )}
 

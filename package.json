@@ -13,6 +13,7 @@
     "android:icons": "node scripts/android-icons.cjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.8.0",
     "@capacitor/android": "8.6.2",
     "@capacitor/core": "8.6.2",
     "@capacitor/filesystem": "8.1.5",

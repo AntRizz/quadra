@@ -47,7 +47,7 @@ const SYN = {
 const SKIP_STATUS = ['pending', 'revert', 'declin', 'fail', 'cancel', 'sospes', 'attesa', 'annullat', 'rifiutat', 'negat', 'stornat', 'respint'];
 const skipStatus = (st: string) => SKIP_STATUS.some((k) => st.includes(k));
 
-function cellText(c: Cell): string {
+export function cellText(c: Cell): string {
   if (c == null) return '';
   if (c instanceof Date) return c.toISOString().slice(0, 10);
   return String(c).trim();
