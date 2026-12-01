@@ -765,3 +765,16 @@ th.sortable.desc::after { content: ' ↓'; opacity: 1; }
 .page-head .segmented { flex: 0 0 auto; }
 .page-head .segmented button { white-space: nowrap; }
 .page-head .segmented button { overflow: visible; text-overflow: clip; padding-left: 0.7rem; padding-right: 0.7rem; }
+
+/* Aiuto AI facoltativo */
+.ai-review .ai-row { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.ai-review .ai-row.off { opacity: 0.7; }
+.ai-review .ai-row > .row { padding: 0; }
+.ai-review .check > span { display: flex; flex-direction: column; }
+.ai-question { background: var(--warn-bg); color: var(--warn-ink); border-radius: 10px; padding: 6px 10px; }
+.ai-question p { margin: 0 0 4px; }
+.ai-remember { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.ai-remember .check { margin: 0; }
+.ai-pattern { flex: 1 1 10rem; min-width: 0; padding: 4px 8px; }
+a.btn { text-decoration: none; color: inherit; display: inline-flex; align-items: center; }
+ol.steps { padding-left: 1.2rem; margin: 0.4rem 0; }

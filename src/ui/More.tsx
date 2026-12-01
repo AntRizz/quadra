@@ -14,13 +14,16 @@ import { isNative } from '../platform/native';
 import { reportProblem } from '../platform/support';
 import { askNotificationPermission, notificationPermission, notificationsSupported, notificationsWanted, setNotificationsWanted, syncNotifications } from '../platform/notify';
 import { APP_VERSION } from '../version';
+import { AiSettingsCard } from './AiOrganize';
+import { aiSettings } from '../ai/engine';
 
-export type MoreView = 'menu' | 'regole' | 'categorie' | 'backup' | 'impresa' | 'legale';
+export type MoreView = 'menu' | 'regole' | 'categorie' | 'backup' | 'impresa' | 'legale' | 'ai';
 
 export function More({ initialView = 'menu' }: { initialView?: MoreView }) {
   const [view, setView] = useState<MoreView>(initialView);
   const profile = useQuery((d) => businessProfile(d));
   const { db, toast } = useApp();
+  const aiOn = useQuery((d) => aiSettings(d).enabled);
   async function report() {
     const how = await reportProblem(db.getMeta('schema_version'));
     if (how === 'copy') toast('Testo della segnalazione copiato: incollalo in una email all’assistenza.');
@@ -28,6 +31,7 @@ export function More({ initialView = 'menu' }: { initialView?: MoreView }) {
   if (view === 'regole') return <Rules back={() => setView('menu')} />;
   if (view === 'categorie') return <Categories back={() => setView('menu')} />;
   if (view === 'backup') return <Backup back={() => setView('menu')} />;
+  if (view === 'ai') return <section className="page"><Back onClick={() => setView('menu')} title="Aiuto AI (facoltativo)" /><AiSettingsCard /></section>;
   if (view === 'legale') return <Legal back={() => setView('menu')} />;
   if (view === 'impresa') return <section className="page"><Back onClick={() => setView('menu')} title="La tua impresa" /><BusinessProfileForm onSaved={() => setView('menu')} /></section>;
   return (
@@ -36,6 +40,7 @@ export function More({ initialView = 'menu' }: { initialView?: MoreView }) {
       <ul className="list card">
         <li><button className="row" onClick={() => setView('backup')}><div><div className="row-title">Backup e sicurezza</div><div className="row-sub">Copia cifrata, notifiche, impronta, cambia PIN</div></div>›</button></li>
         <li><button className="row" onClick={() => setView('regole')}><div><div className="row-title">Regole automatiche</div><div className="row-sub">Assegna da solo le categorie ai movimenti importati</div></div>›</button></li>
+        <li><button className="row" onClick={() => setView('ai')}><div><div className="row-title">Aiuto AI (facoltativo)</div><div className="row-sub">{aiOn ? 'Acceso: “Organizza con l’AI” dopo l’import' : 'Spento: puoi non usarlo mai'}</div></div>›</button></li>
         <li><button className="row" onClick={() => setView('impresa')}><div><div className="row-title">{profile ? profile.name : 'La tua impresa'}</div><div className="row-sub">{profile ? 'Profilo fiscale e contributivo dell\u2019impresa' : 'Hai una partita IVA, agricola o no? Tieni separati i soldi dell\u2019impresa'}</div></div>›</button></li>
         <li><button className="row" onClick={() => setView('categorie')}><div><div className="row-title">Categorie</div><div className="row-sub">Aggiungi o rinomina le voci di spesa e di entrata</div></div>›</button></li>
         <li><button className="row" onClick={() => setView('legale')}><div><div className="row-title">Privacy e note legali</div><div className="row-sub">Dove stanno i dati, termini d&rsquo;uso, limiti delle stime fiscali</div></div>›</button></li>
@@ -69,7 +74,7 @@ function Legal({ back }: { back: () => void }) {
       <Back onClick={back} title="Privacy e note legali" />
       <div className="card">
         <h2>I tuoi dati</h2>
-        <p className="small">Tutto quello che inserisci resta su questo dispositivo, cifrato con il tuo PIN (AES-GCM 256). L&rsquo;app non invia dati a nessun server, non usa statistiche d&rsquo;uso, pubblicità o cookie di profilazione. Nessuno, nemmeno chi ha creato l&rsquo;app, può leggerli o recuperarli: fai backup regolari. Il backup è protetto solo dal PIN: più è lungo, più è sicuro se il file finisce in mani sbagliate.</p>
+        <p className="small">Tutto quello che inserisci resta su questo dispositivo, cifrato con il tuo PIN (AES-GCM 256). L&rsquo;app non invia dati a nessun server, non usa statistiche d&rsquo;uso, pubblicità o cookie di profilazione. Unica eccezione, solo se la accendi tu: l&rsquo;aiuto AI facoltativo, che invia i movimenti da sistemare al servizio AI che scegli, e solo quando premi il pulsante. Nessuno, nemmeno chi ha creato l&rsquo;app, può leggerli o recuperarli: fai backup regolari. Il backup è protetto solo dal PIN: più è lungo, più è sicuro se il file finisce in mani sbagliate.</p>
       </div>
       <div className="card">
         <h2>Stime fiscali</h2>

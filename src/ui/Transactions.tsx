@@ -16,6 +16,7 @@ import * as extras from '../domain/extras';
 import * as splits from '../domain/splits';
 import { formatCents } from '../domain/money';
 import { TagsSheet, TagPicker, WarrantiesSheet, WarrantyField, SavedFilters, BulkBar } from './TxExtras';
+import { AiOrganizeButton } from './AiOrganize';
 
 const VKEY = 'quadra-tx-view';
 type TxView = 'lista' | 'tabella' | 'calendario';
@@ -112,6 +113,7 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
             <span>🔎 <b>{toReview}</b> da rivedere: tocca per correggere, ✓ se va bene.</span>
             <span className="head-actions">
               <button className="btn small" onClick={() => repo.confirmReview(db, rows.filter((r) => r.review === 'proposta').map((r) => r.id))}>✓ Conferma i proposti</button>
+              <AiOrganizeButton ids={rows.filter((r) => r.review === 'senza_categoria' || r.review === 'proposta').map((r) => r.id)} label="✨ Organizza con l’AI" />
               <button className="btn small" onClick={() => setReview(false)}>Chiudi</button>
             </span>
           </div>
