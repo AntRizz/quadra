@@ -719,7 +719,9 @@ th.sortable.desc::after { content: ' ↓'; opacity: 1; }
 .alloc > span { display: block; height: 100%; }
 .alloc-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 0.82rem; }
 .alloc-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
-.split-row { display: grid; grid-template-columns: minmax(0, 1fr) 110px 36px; gap: 6px; align-items: end; margin-bottom: 6px; }
+.split-row { display: grid; grid-template-columns: minmax(0, 1fr) 110px 40px; gap: 8px; align-items: end; margin-bottom: 10px; }
+.split-row > * { margin-bottom: 0; min-width: 0; }
+.split-row > .btn { height: 44px; padding: 0; }
 .split-badge { font-size: 0.7rem; padding: 0 6px; border-radius: 999px; background: var(--accent-soft); color: var(--text); margin-left: 4px; white-space: nowrap; }
 .progress { height: 8px; background: var(--surface-2); border-radius: 4px; overflow: hidden; }
 .progress > span { display: block; height: 100%; background: var(--accent); }

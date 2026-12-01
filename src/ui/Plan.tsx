@@ -228,7 +228,10 @@ function Budgets() {
   const rows = useQuery((d) => plan.budgetForecast(d, month), [month]);
   const [adding, setAdding] = useState<plan.BudgetRow | 'new' | null>(null);
   const tot = rows.reduce((s, r) => ({ b: s.b + r.budget_cents, s: s.s + r.spent_cents, p: s.p + r.projected_cents }), { b: 0, s: 0, p: 0 });
-  const dayShare = Number(todayIso().slice(8, 10)) / 30;
+  const today = todayIso();
+  const isCurrent = month === today.slice(0, 7);
+  const daysInMonth = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
+  const dayShare = Number(today.slice(8, 10)) / daysInMonth;
   return (
     <>
       <div className="actions left">
@@ -243,7 +246,7 @@ function Budgets() {
             <h2>{formatMonth(month)}</h2>
             <button className="btn small" aria-label="Mese dopo" onClick={() => setMonth(addMonths(`${month}-01`, 1, 1).slice(0, 7))}>›</button>
           </div>
-          <p className="muted small">Speso {formatCents(tot.s)} su {formatCents(tot.b)} · previsione a fine mese <b>{formatCents(tot.p)}</b>. La barra chiara è la previsione, la linea verticale indica a che punto del mese siamo.</p>
+          <p className="muted small">Speso {formatCents(tot.s)} su {formatCents(tot.b)} · previsione a fine mese <b>{formatCents(tot.p)}</b>. {isCurrent ? 'La barra chiara è la previsione, la linea verticale indica a che punto del mese siamo.' : month < today.slice(0, 7) ? 'Mese chiuso: la barra mostra quanto hai speso.' : 'Mese futuro: la barra mostra le scadenze già note.'}</p>
           <ul className="list">
             {rows.map((r) => {
               const p = r.budget_cents > 0 ? r.spent_cents / r.budget_cents : 1;
@@ -255,7 +258,7 @@ function Budgets() {
                       <div className="meter">
                         <div className="meter-proj" style={{ width: `${Math.min(100, (r.projected_cents / r.budget_cents) * 100)}%` }} />
                         <div className={`meter-fill ${p >= 1 ? 'm-over' : r.level === 'rosso' ? 'm-over' : r.level === 'arancio' ? 'm-warn' : ''}`} style={{ width: `${Math.min(100, p * 100)}%` }} />
-                        <div className="meter-today" style={{ left: `${Math.min(100, dayShare * 100)}%` }} />
+                        {isCurrent && <div className="meter-today" style={{ left: `${Math.min(100, dayShare * 100)}%` }} />}
                       </div>
                       <div className="row-sub">{formatCents(r.spent_cents)} di {formatCents(r.budget_cents)} · {p >= 1 ? `superato di ${formatCents(r.spent_cents - r.budget_cents)}` : `restano ${formatCents(r.budget_cents - r.spent_cents)}`} · a fine mese circa {formatCents(r.projected_cents)}{r.upcoming_cents ? ` (con ${formatCents(r.upcoming_cents)} di scadenze)` : ''}{r.carry_cents ? ` · ${r.carry_cents > 0 ? 'avanzo' : 'sforamento'} dai mesi prima ${formatCents(r.carry_cents)}` : ''}</div>
                     </div>
