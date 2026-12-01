@@ -3,7 +3,7 @@ import { AccountSelect, Empty, Field, Money, Picker, Segmented, useApp, useQuery
 import * as repo from '../domain/repo';
 import { matchPlans, type MatchResult } from '../domain/planRepo';
 import { matchPeople } from '../domain/peopleRepo';
-import { applyMapping, detectMapping, fileEndBalance, fixZeroAmountColumn, headerLabels, headerSignature, zeroAmountCheck, type ColumnMapping, type Grid } from '../import/mapping';
+import { applyMapping, detectMapping, fileBalance, fixZeroAmountColumn, refineMapping, headerLabels, headerSignature, zeroAmountCheck, type ColumnMapping, type Grid } from '../import/mapping';
 import { readBankFile } from '../import/readers';
 import type { StructuredResult } from '../import/structured';
 import { formatDate } from '../domain/dates';
@@ -53,7 +53,8 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
       // La mappatura salvata vale solo per lo stesso tipo di file; se manca l'impronta, prevale il riconoscimento automatico.
       const sameFile = saved?.headerSig ? headerSignature(g, saved.headerRow) === saved.headerSig : !detected;
       const m = savedOk && sameFile ? saved : detected;
-      setMapping(m ? fixZeroAmountColumn(g, m) : blankMapping(g));
+      // la mappatura salvata ha già le scelte dell'utente (es. segni invertiti): solo il controllo degli zeri
+      setMapping(m ? (m === saved ? fixZeroAmountColumn(g, m) : refineMapping(g, m)) : blankMapping(g));
       if (!m) setError('Non ho riconosciuto le colonne da solo: indicale qui sotto.');
     } catch (e) {
       setGrid(null);
@@ -73,10 +74,11 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
 
   const parsed = useMemo(() => (grid && mapping ? applyMapping(grid, mapping) : null), [grid, mapping]);
   const zero = useMemo(() => (grid && mapping && parsed ? zeroAmountCheck(grid, mapping, parsed.rows) : null), [grid, mapping, parsed]);
+  const fileBal = useMemo(() => (grid && mapping && parsed ? fileBalance(grid, mapping, parsed.rows) : null), [grid, mapping, parsed]);
 
   function doImport() {
     if (!accountId || !parsed || !mapping) return;
-    const s0 = repo.importRows(db, accountId, parsed.rows, fileName, fileEndBalance(parsed.rows));
+    const s0 = repo.importRows(db, accountId, parsed.rows, fileName, fileBal);
     const ids = db.all<{ id: number }>('SELECT id FROM transactions WHERE import_batch_id = ?', [s0.batchId]).map((r) => r.id);
     const s = { ...s0, matched: matchPlans(db, ids), people: matchPeople(db, ids) };
     repo.saveImportProfile(db, accountId, { ...mapping, headerSig: grid ? headerSignature(grid, mapping.headerRow) : undefined });
@@ -130,7 +132,7 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
       {grid && mapping && parsed && (
         <div className="card">
           <h2>3. Controlla le colonne</h2>
-          <AiColumnsButton grid={grid} onMapping={(m) => { setMapping(fixZeroAmountColumn(grid, m)); setError(null); }} />
+          <AiColumnsButton grid={grid} onMapping={(m) => { setMapping(refineMapping(grid, m)); setError(null); }} />
           <MappingEditor grid={grid} mapping={mapping} onChange={setMapping} />
           <h3>Anteprima</h3>
           <p className="small">
@@ -158,6 +160,12 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
               </li>
             ))}
           </ul>
+          {fileBal && (
+            <p className="small muted">Saldo nel file: <Money cents={fileBal.balance_cents} /> al {formatDate(fileBal.date)}. Dopo l&rsquo;import il conto avrà questo saldo.</p>
+          )}
+          {mapping.invertSign && parsed.rows.length > 0 && parsed.rows.every((r) => r.amount_cents <= 0) && (
+            <p className="small muted">Nel file gli importi sono tutti positivi ma sono pagamenti fatti: li leggo come uscite. Se non è così, togli «Inverti i segni».</p>
+          )}
           {zero && zero.zeros > 0 && (
             <p className="warn">
               {zero.zeros} movimenti risultano con importo 0{zero.sample != null ? ` (nella colonna scelta c'è «${zero.sample}»)` : ''}. Controlla che la colonna Importo sia quella giusta prima di importare.
@@ -221,7 +229,10 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
             {summary.balance && (
               <li>
                 Saldo al {formatDate(summary.balance.date)} secondo il file: <Money cents={summary.balance.file_cents} />
-                {summary.balance.adjusted_cents === 0 ? ', coincide con quello calcolato.' : <> (calcolato <Money cents={summary.balance.app_cents} />): saldo iniziale del conto corretto di <Money cents={summary.balance.adjusted_cents} signed />.</>}
+                {summary.balance.adjusted_cents === 0 ? (summary.balance.after_cents === summary.balance.file_cents ? ', coincide con quello calcolato.' : '.') : <> (calcolato <Money cents={summary.balance.app_cents} />): saldo iniziale del conto corretto di <Money cents={summary.balance.adjusted_cents} signed />.</>}
+                {summary.balance.after_cents !== summary.balance.file_cents && (
+                  <> Il conto resta allineato al saldo del file più recente (al {formatDate(summary.balance.aligned_to)}): a questa data risulta <Money cents={summary.balance.after_cents} />, differenza <Money cents={summary.balance.file_cents - summary.balance.after_cents} signed />. Di solito vuol dire che mancano dei movimenti tra i due file.</>
+                )}
               </li>
             )}
           </ul>

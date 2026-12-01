@@ -417,6 +417,12 @@ export const MIGRATIONS: string[] = [
     UPDATE transactions SET amount_cents = amount_cents + OLD.amount_cents WHERE id = OLD.split_of;
   END;
   `,
+  // v17: saldo letto da ogni file importato, per riallineare il conto al saldo più recente
+  // anche quando i file si importano in ordine sparso (prima il più nuovo, poi i vecchi)
+  `
+  ALTER TABLE import_batches ADD COLUMN balance_date TEXT;
+  ALTER TABLE import_batches ADD COLUMN balance_file_cents INTEGER;
+  `,
 ];
 
 /** SQL per caricare le categorie di partenza (solo al primo avvio). */

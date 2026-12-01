@@ -8,6 +8,7 @@ import { PropertiesSection } from './Fisco';
 import { PeopleSection } from './People';
 import { InvestmentsSection } from './Investments';
 import { marketValue } from '../domain/investRepo';
+import { formatDate, todayIso } from '../domain/dates';
 
 const INSTITUTIONS = ['Revolut', 'Satispay', 'BBVA', 'Poste Italiane', 'Scalable Capital', 'PayPal', 'Intesa Sanpaolo', 'UniCredit', 'BPER', 'Banco BPM', 'Crédit Agricole', 'Fineco', 'Altra banca'];
 
@@ -109,6 +110,7 @@ function AccountEditor({ account, onClose }: { account: repo.AccountWithBalance 
           <input type="date" value={openingDate} onChange={(e) => setOpeningDate(e.target.value)} />
         </Field>
       </div>
+      {account && account.kind !== 'investimenti' && <RealBalance account={account} onDone={onClose} />}
       {(hasBiz || scope === 'impresa') && (
         <Field label="Di chi è" group>
           <Segmented label="Di chi è" value={scope} onChange={setScope} options={[{ value: 'casa', label: '🏠 Casa' }, { value: 'impresa', label: '🚜 Impresa' }]} />
@@ -128,5 +130,40 @@ function AccountEditor({ account, onClose }: { account: repo.AccountWithBalance 
         <button className="btn primary" onClick={save}>Salva</button>
       </div>
     </Sheet>
+  );
+}
+
+/**
+ * Saldo vero letto nell'app della banca: il conto si allinea a questo (si corregge il saldo iniziale).
+ * Serve quando il file della banca non riporta il saldo o copre solo gli ultimi mesi.
+ */
+function RealBalance({ account, onDone }: { account: repo.AccountWithBalance; onDone: () => void }) {
+  const { db, toast } = useApp();
+  const [value, setValue] = useState('');
+  const [date, setDate] = useState(todayIso());
+  const [error, setError] = useState<string | null>(null);
+  const now = useQuery((d) => repo.balanceAt(d, account.id, date), [account.id, date]);
+  function apply() {
+    const cents = inputToCents(value);
+    if (cents == null || !date) return setError('Scrivi il saldo come nella banca (es. 1250,00).');
+    const adj = repo.setBalanceOn(db, account.id, date, cents);
+    toast(adj ? `Saldo allineato: saldo iniziale corretto di ${centsToInput(adj)} €.` : 'Il saldo coincideva già.');
+    onDone();
+  }
+  return (
+    <details className="card soft">
+      <summary>Allinea al saldo della banca</summary>
+      <p className="small muted">Per il {formatDate(date)} Quadra calcola <Money cents={now} />. Se nell&rsquo;app della banca leggi un saldo diverso, scrivilo qui: il conto si allinea e resta allineato anche se poi importi file più vecchi.</p>
+      <div className="grid2">
+        <Field label="Saldo nella banca">
+          <input inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} placeholder="es. 1250,00" />
+        </Field>
+        <Field label="Alla data">
+          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        </Field>
+      </div>
+      {error && <p className="error">{error}</p>}
+      <button className="btn" onClick={apply}>Allinea il saldo</button>
+    </details>
   );
 }

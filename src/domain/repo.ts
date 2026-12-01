@@ -326,8 +326,11 @@ export function isSelfTransfer(description: string, owner: string): boolean {
   return parts.every((p) => words.has(p));
 }
 
-/** Ricariche da una propria carta (Revolut: "Ricarica di Google Pay con *1234"): soldi propri che entrano, non un'entrata. */
-const OWN_TOPUP = /^ricarica (di|da) (google pay|apple pay|carta)\b/i;
+/**
+ * Ricariche da una propria carta (Revolut: "Ricarica di Google Pay con *1234", in inglese
+ * "Google Pay top-up by *1234"): soldi propri che entrano, non un'entrata.
+ */
+const OWN_TOPUP = /^(ricarica (di|da) (google pay|apple pay|carta)\b|((google|apple) pay )?top-?up by \*\d{4}\b)/i;
 
 function selfTransferCheck(db: Db): (d: string) => boolean {
   const owner = db.getMeta('owner_name') ?? '';
@@ -406,8 +409,47 @@ export interface ImportSummary {
   categorized: number;
   transfers: number;
   batchId: number;
-  /** Se il file ha la colonna saldo: saldo del file, saldo calcolato dall'app e correzione applicata. */
-  balance?: { date: string; file_cents: number; app_cents: number; adjusted_cents: number } | null;
+  /**
+   * Se il file riporta il saldo: saldo del file, saldo calcolato dall'app prima della correzione e
+   * correzione applicata al saldo iniziale. Se nel conto c'è un saldo di file più recente, il conto
+   * resta allineato a quello (aligned_to) e after_cents dice quanto risulta alla data di questo file.
+   */
+  balance?: { date: string; file_cents: number; app_cents: number; adjusted_cents: number; after_cents: number; aligned_to: string } | null;
+}
+
+/**
+ * Il saldo vero del conto a una data (es. letto oggi nell'app della banca). Resta come punto fermo:
+ * il conto si allinea a questo saldo, anche dopo import di file più vecchi.
+ * Restituisce la correzione applicata al saldo iniziale.
+ */
+export function setBalanceOn(db: Db, accountId: number, date: string, balanceCents: number): number {
+  return db.transaction(() => {
+    const batchId = db.run(
+      `INSERT INTO import_batches (account_id, file_name, rows_total, rows_new, rows_duplicate, balance_date, balance_file_cents)
+       VALUES (?, 'Saldo inserito a mano', 0, 0, 0, ?, ?)`,
+      [accountId, date, balanceCents],
+      false,
+    );
+    const r = realignBalance(db, accountId);
+    const adj = r?.adjusted_cents ?? 0;
+    if (adj) db.run('UPDATE import_batches SET balance_adjust_cents = ? WHERE id = ?', [adj, batchId], false);
+    return adj;
+  });
+}
+
+/**
+ * Allinea il saldo iniziale del conto al saldo del file importato più recente (per data del saldo),
+ * così l'ordine in cui si importano i file non conta. Restituisce la correzione applicata.
+ */
+export function realignBalance(db: Db, accountId: number): { date: string; adjusted_cents: number } | null {
+  const a = db.get<{ d: string; c: number }>(
+    'SELECT balance_date AS d, balance_file_cents AS c FROM import_batches WHERE account_id = ? AND balance_date IS NOT NULL ORDER BY balance_date DESC, id DESC LIMIT 1',
+    [accountId],
+  );
+  if (!a) return null;
+  const diff = Number(a.c) - balanceAt(db, accountId, a.d);
+  if (diff !== 0) db.run('UPDATE accounts SET opening_balance_cents = opening_balance_cents + ? WHERE id = ?', [diff, accountId], false);
+  return { date: a.d, adjusted_cents: diff };
 }
 
 /** Saldo del conto calcolato dall'app a una certa data (compresa). */
@@ -440,7 +482,7 @@ export function importRows(
     const newIds: number[] = [];
     let categorized = 0;
     for (const r of rows) {
-      const c = self(r.description)
+      const c = r.transfer || self(r.description)
         ? { category_id: null, source: null, mark_transfer: true }
         : categorize(rules, history, { description: r.description, amount_cents: r.amount_cents, account_id: accountId }, dict);
       const id = db.run(
@@ -463,12 +505,21 @@ export function importRows(
     let balance: ImportSummary['balance'] = null;
     if (endBalance) {
       const app = balanceAt(db, accountId, endBalance.date);
-      const diff = endBalance.balance_cents - app;
-      if (diff !== 0) {
-        db.run('UPDATE accounts SET opening_balance_cents = opening_balance_cents + ? WHERE id = ?', [diff, accountId], false);
-        db.run('UPDATE import_batches SET balance_adjust_cents = ? WHERE id = ?', [diff, batchId], false);
-      }
-      balance = { date: endBalance.date, file_cents: endBalance.balance_cents, app_cents: app, adjusted_cents: diff };
+      db.run('UPDATE import_batches SET balance_date = ?, balance_file_cents = ? WHERE id = ?', [endBalance.date, endBalance.balance_cents, batchId], false);
+      const r = realignBalance(db, accountId)!;
+      if (r.adjusted_cents !== 0) db.run('UPDATE import_batches SET balance_adjust_cents = ? WHERE id = ?', [r.adjusted_cents, batchId], false);
+      balance = {
+        date: endBalance.date,
+        file_cents: endBalance.balance_cents,
+        app_cents: app,
+        adjusted_cents: r.adjusted_cents,
+        after_cents: balanceAt(db, accountId, endBalance.date),
+        aligned_to: r.date,
+      };
+    } else if (newIds.length) {
+      // movimenti senza saldo (es. un file più vecchio): il saldo più recente già noto resta quello giusto
+      const r = realignBalance(db, accountId);
+      if (r && r.adjusted_cents !== 0) db.run('UPDATE import_batches SET balance_adjust_cents = ? WHERE id = ?', [r.adjusted_cents, batchId], false);
     }
     return { total: rows.length, inserted: newIds.length, duplicates: rows.length - newIds.length, categorized, transfers, batchId, balance };
   });
@@ -520,6 +571,8 @@ export function undoImport(db: Db, batchId: number) {
     );
     db.run('DELETE FROM transactions WHERE import_batch_id = ?', [batchId], false);
     db.run('DELETE FROM import_batches WHERE id = ?', [batchId], false);
+    // se resta il saldo di un altro file, il conto torna allineato a quello
+    if (b) realignBalance(db, b.account_id);
   });
 }
 
