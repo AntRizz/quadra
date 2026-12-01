@@ -57,6 +57,17 @@ jobs:
           git init -q -b apk && git add quadra-prova.apk
           git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -q -m "APK di prova da ${GITHUB_SHA::7}"
           git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:apk
+      - name: APK di prova della PR (ramo apk-pr)
+        # per provare una PR sul telefono prima di unirla: solo PR aperte da rami di questo repository
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          mkdir apk-branch && cp android/app/build/outputs/apk/debug/app-debug.apk apk-branch/quadra-prova.apk && cd apk-branch
+          git init -q -b apk-pr && git add quadra-prova.apk
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -q -m "APK di prova della PR #${PR_NUMBER} da ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:apk-pr
       - name: Bundle firmato per Google Play
         if: ${{ github.event_name != 'pull_request' }}
         env:

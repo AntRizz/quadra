@@ -3,8 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './ui/App';
 import { isNative } from './platform/native';
 import { NativeShell } from './ui/NativeShell';
-import '@fontsource-variable/inter';
-import '@fontsource-variable/source-serif-4';
+import './ui/fonts.css';
 import './ui/styles.css';
 
 createRoot(document.getElementById('root')!).render(

@@ -1,3 +1,4 @@
+import { euro } from './money';
 // Soldi prestati a persone (amici, parenti) o ricevuti in prestito, con le restituzioni.
 // I movimenti bancari collegati (l'uscita del prestito, i bonifici di restituzione) non contano come
 // spese o entrate: sono spostamenti di denaro che torna indietro. Si segnano con plan_ref
@@ -184,7 +185,7 @@ export function matchPeople(db: Db, txIds: number[]): number {
 
 export function peopleAlerts(db: Db, today = todayIso()): { level: 'rosso' | 'arancio'; text: string }[] {
   const out: { level: 'rosso' | 'arancio'; text: string }[] = [];
-  const eur = (c: number) => (c / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
+  const eur = (c: number) => euro(c / 100);
   for (const l of listPersonLoans(db, false)) {
     if (!l.due_date || l.residual_cents <= 0) continue;
     const d = daysUntil(l.due_date, today);

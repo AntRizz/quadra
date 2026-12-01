@@ -6,9 +6,27 @@ import { isNative } from '../platform/native';
 // senza impronta. Da quel segreto si ricava (HKDF) una chiave AES che cifra il PIN. Sul telefono resta
 // solo il PIN cifrato: senza impronta non si decifra. Il PIN resta comunque valido come alternativa.
 // Se il telefono o il browser non supportano PRF, la funzione non si attiva (niente finta sicurezza).
+//
+// Nell'app Android la WebView non offre PRF: lì il PIN si cifra con una chiave del Keystore di Android che si
+// usa solo dopo l'impronta (android/.../BiometricPlugin.java). Le funzioni qui sotto sono le stesse per i due casi.
+import { registerPlugin } from '@capacitor/core';
 import { deleteLocal, getLocal, putLocal } from '../storage/idb';
 
 const KEY = 'biometric';
+const NATIVE_KEY = 'biometric-android';
+
+interface NativeBio {
+  isAvailable(): Promise<{ available: boolean; enrolled: boolean }>;
+  encrypt(o: { secret: string }): Promise<{ data: string; iv: string }>;
+  decrypt(o: { data: string; iv: string }): Promise<{ secret: string }>;
+  remove(): Promise<void>;
+}
+const QuadraBiometric = registerPlugin<NativeBio>('QuadraBiometric');
+interface NativeRecord {
+  data: string;
+  iv: string;
+}
+const errCode = (e: unknown) => (e as { code?: string })?.code;
 
 interface BioRecord {
   credentialId: Uint8Array;
@@ -26,8 +44,13 @@ const buf = (b: Uint8Array) => b as BufferSource;
 type PrfResults = { prf?: { enabled?: boolean; results?: { first?: ArrayBuffer } } };
 
 export async function biometricAvailable(): Promise<boolean> {
-  // nell'app Android la WebView non offre WebAuthn con l'estensione PRF: lì si usa il PIN
-  if (isNative()) return false;
+  if (isNative()) {
+    try {
+      return (await QuadraBiometric.isAvailable()).available;
+    } catch {
+      return false;
+    }
+  }
   try {
     return !!window.PublicKeyCredential && (await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable());
   } catch {
@@ -37,13 +60,17 @@ export async function biometricAvailable(): Promise<boolean> {
 
 export async function biometricEnabled(): Promise<boolean> {
   try {
-    return (await getLocal<BioRecord>(KEY)) != null;
+    return (await getLocal<unknown>(isNative() ? NATIVE_KEY : KEY)) != null;
   } catch {
     return false;
   }
 }
 
-export function disableBiometric(): Promise<unknown> {
+export async function disableBiometric(): Promise<unknown> {
+  if (isNative()) {
+    await QuadraBiometric.remove().catch(() => undefined);
+    await deleteLocal(NATIVE_KEY).catch(() => undefined);
+  }
   return deleteLocal(KEY).catch(() => undefined);
 }
 
@@ -80,6 +107,17 @@ async function prfSecret(credentialId: Uint8Array, prfSalt: Uint8Array): Promise
 
 /** Registra l'impronta e salva il PIN cifrato. Il PIN va verificato prima. */
 export async function enableBiometric(pin: string): Promise<void> {
+  if (isNative()) {
+    if (!(await biometricAvailable())) throw new BiometricUnsupportedError('Nessuna impronta registrata nelle impostazioni del telefono.');
+    try {
+      const rec = await QuadraBiometric.encrypt({ secret: pin });
+      await putLocal(NATIVE_KEY, rec satisfies NativeRecord);
+    } catch (e) {
+      if (errCode(e) === 'CANCELLED') throw new BiometricCancelledError(String((e as Error)?.message ?? e));
+      throw e;
+    }
+    return;
+  }
   if (!(await biometricAvailable())) throw new BiometricUnsupportedError('Nessun sensore di impronta o volto disponibile.');
   const prfSalt = rand(32);
   let cred: PublicKeyCredential | null;
@@ -116,6 +154,19 @@ export async function enableBiometric(pin: string): Promise<void> {
 
 /** Chiede l'impronta e restituisce il PIN. */
 export async function pinFromBiometric(): Promise<string> {
+  if (isNative()) {
+    const rec = await getLocal<NativeRecord>(NATIVE_KEY);
+    if (!rec) throw new BiometricUnsupportedError('Sblocco con impronta non attivo.');
+    try {
+      return (await QuadraBiometric.decrypt(rec)).secret;
+    } catch (e) {
+      if (errCode(e) === 'INVALID') {
+        await disableBiometric();
+        throw new BiometricUnsupportedError('Le impronte del telefono sono cambiate: entra con il PIN e riattiva l’impronta.');
+      }
+      throw new BiometricCancelledError(String((e as Error)?.message ?? e));
+    }
+  }
   const rec = await getLocal<BioRecord>(KEY);
   if (!rec) throw new BiometricUnsupportedError('Sblocco con impronta non attivo.');
   const key = await aesFromPrf(await prfSecret(rec.credentialId, rec.prfSalt));

@@ -1,3 +1,4 @@
+import { euro } from './money';
 // Finanza dell'impresa: fidi, finanziamenti, beni strumentali con ammortamento, cash flow previsto, indicatori.
 // Tutto per cassa e a fini gestionali: bilancio e ammortamenti fiscali restano al consulente.
 import type { Db } from '../db/database';
@@ -346,7 +347,7 @@ export function indicators(db: Db, today = todayIso()): Indicator[] {
   const margin = revenue - costs;
   const dailyCost = costs / 365;
   const late = openItems(db, today).filter((o) => o.amount_cents > 0 && o.days < 0).reduce((s, o) => s + o.amount_cents, 0);
-  const eur = (c: number) => (c / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+  const eur = (c: number) => euro(c / 100, { maximumFractionDigits: 0 });
   const pct = (x: number) => `${(x * 100).toLocaleString('it-IT', { maximumFractionDigits: 1 })}%`;
   const out: Indicator[] = [];
   out.push({ key: 'margine', label: 'Margine ultimi 12 mesi', value: revenue ? `${eur(margin)} (${pct(margin / revenue)})` : eur(margin), level: margin < 0 ? 'critico' : revenue && margin / revenue < 0.1 ? 'attenzione' : 'ok', hint: 'Entrate meno uscite dell’impresa, senza investimenti, IVA versata e rate dei finanziamenti.' });

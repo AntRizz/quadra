@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
-import { BiometricCancelledError, biometricEnabled, pinFromBiometric } from '../crypto/biometric';
+import { BiometricCancelledError, BiometricUnsupportedError, biometricEnabled, pinFromBiometric } from '../crypto/biometric';
+import { isNative } from '../platform/native';
 import { ThemeButton } from './theme';
-import { createVault, restoreBackup, unlockVault, wipeDevice, type SaveCb, type Session } from './session';
+import { createVault, openDemo, restoreBackup, unlockVault, wipeDevice, type SaveCb, type Session } from './session';
 import { NotAVaultError, WrongPinError } from '../crypto/vault';
+import { readDeviceBackup } from '../platform/deviceBackup';
 
-type Mode = 'unlock' | 'create' | 'restore';
+type Mode = 'unlock' | 'create' | 'restore' | 'device';
 
 export function LockScreen({ hasData, onOpen, onSave }: { hasData: boolean; onOpen: (s: Session) => void; onSave: SaveCb }) {
   const [mode, setMode] = useState<Mode>(hasData ? 'unlock' : 'create');
@@ -14,9 +16,28 @@ export function LockScreen({ hasData, onOpen, onSave }: { hasData: boolean; onOp
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [bio, setBio] = useState(false);
+  // app reinstallata o telefono nuovo: Android ha rimesso la copia automatica dell'archivio
+  const [found, setFound] = useState<{ bytes: Uint8Array; savedAt: string | null } | null>(null);
 
   useEffect(() => {
-    if (hasData) void biometricEnabled().then((on) => { setBio(on); if (on) (document.activeElement as HTMLElement | null)?.blur(); });
+    if (hasData) return;
+    void readDeviceBackup().then((b) => {
+      if (!b) return;
+      setFound(b);
+      setMode('device');
+    });
+  }, [hasData]);
+
+  useEffect(() => {
+    if (!hasData) return;
+    void biometricEnabled().then((on) => {
+      setBio(on);
+      if (!on) return;
+      (document.activeElement as HTMLElement | null)?.blur();
+      // nell'app Android il sensore si apre da solo, come nelle app delle banche
+      if (isNative()) void unlockWithBio();
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasData]);
 
   async function unlockWithBio() {
@@ -27,6 +48,7 @@ export function LockScreen({ hasData, onOpen, onSave }: { hasData: boolean; onOp
       onOpen(await unlockVault(p, onSave));
     } catch (err) {
       if (err instanceof BiometricCancelledError) setError('Impronta non letta o annullata: riprova o usa il PIN.');
+      else if (err instanceof BiometricUnsupportedError) { setBio(false); setError(err.message); }
       else if (err instanceof WrongPinError) setError('L’impronta non è più valida (PIN cambiato): usa il PIN.');
       else setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -42,10 +64,12 @@ export function LockScreen({ hasData, onOpen, onSave }: { hasData: boolean; onOp
       if (pin !== pin2) return setError('I due PIN non coincidono.');
     }
     if (mode === 'restore' && !file) return setError('Scegli il file di backup.');
+    if (mode === 'create' && found && !window.confirm('Iniziando da zero, la copia trovata sul telefono verrà sostituita dal nuovo archivio. Continuare?')) return;
     setBusy(true);
     try {
       if (mode === 'unlock') onOpen(await unlockVault(pin, onSave));
       else if (mode === 'create') onOpen(await createVault(pin, onSave));
+      else if (mode === 'device') onOpen(await restoreBackup(found!.bytes, pin, onSave));
       else onOpen(await restoreBackup(new Uint8Array(await file!.arrayBuffer()), pin, onSave));
     } catch (err) {
       if (err instanceof WrongPinError) setError('PIN errato.');
@@ -72,6 +96,11 @@ export function LockScreen({ hasData, onOpen, onSave }: { hasData: boolean; onOp
         <div className="lock-logo" aria-hidden="true" />
         <h1>Quadra</h1>
         <p className="muted">I tuoi dati restano su questo telefono, cifrati.</p>
+        {mode === 'device' && found && (
+          <p className="ok-note">
+            Ho trovato una copia dei tuoi dati{found.savedAt ? ` del ${new Date(found.savedAt).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })}` : ''}, rimessa dal backup del telefono. Inserisci il PIN per riaprirla.
+          </p>
+        )}
         {bio && mode === 'unlock' && (
           <>
             <button type="button" className="btn primary wide bio-btn" disabled={busy} onClick={() => void unlockWithBio()}>
@@ -88,7 +117,7 @@ export function LockScreen({ hasData, onOpen, onSave }: { hasData: boolean; onOp
             </label>
           )}
           <label className="field">
-            <span className="field-label">{mode === 'create' ? 'Scegli un PIN' : mode === 'restore' ? 'PIN del backup' : 'PIN'}</span>
+            <span className="field-label">{mode === 'create' ? 'Scegli un PIN' : mode === 'restore' || mode === 'device' ? 'PIN del backup' : 'PIN'}</span>
             <input type="password" inputMode="numeric" autoComplete={mode === 'create' ? 'new-password' : 'current-password'} value={pin} onChange={(e) => setPin(e.target.value)} autoFocus={!bio} />
           </label>
           {mode === 'create' && (
@@ -102,12 +131,15 @@ export function LockScreen({ hasData, onOpen, onSave }: { hasData: boolean; onOp
           )}
           {error && <p className="error" role="alert">{error}</p>}
           <button className={bio && mode === 'unlock' ? 'btn wide' : 'btn primary wide'} disabled={busy}>
-            {busy ? 'Attendi…' : mode === 'create' ? 'Crea il mio archivio' : mode === 'restore' ? 'Ripristina' : 'Sblocca'}
+            {busy ? 'Attendi…' : mode === 'create' ? 'Crea il mio archivio' : mode === 'restore' ? 'Ripristina' : mode === 'device' ? 'Riapri i miei dati' : 'Sblocca'}
           </button>
         </form>
         <div className="lock-links">
-          {mode !== 'restore' && <button className="link" onClick={() => setMode('restore')}>Ripristina da un backup</button>}
-          {mode === 'restore' && <button className="link" onClick={() => setMode(hasData ? 'unlock' : 'create')}>Indietro</button>}
+          {mode !== 'restore' && <button className="link" onClick={() => setMode('restore')}>Ripristina da un file di backup</button>}
+          {mode === 'restore' && <button className="link" onClick={() => setMode(hasData ? 'unlock' : found ? 'device' : 'create')}>Indietro</button>}
+          {mode === 'device' && <button className="link" onClick={() => setMode('create')}>Inizia da zero</button>}
+          {mode === 'create' && <button className="link" disabled={busy} onClick={() => void openDemo(onSave).then(onOpen)}>Prima dai un&rsquo;occhiata con dati di esempio</button>}
+          {mode === 'create' && found && <button className="link" onClick={() => setMode('device')}>Riapri la copia trovata</button>}
           {hasData && mode === 'unlock' && <button className="link danger" onClick={wipe}>Ho dimenticato il PIN: cancella tutto</button>}
         </div>
         {hasData && mode === 'restore' && <p className="warn">Il ripristino sostituisce i dati attuali di questo telefono.</p>}

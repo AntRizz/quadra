@@ -12,6 +12,10 @@ const config: CapacitorConfig = {
     // Android 15+: l'app disegna sotto le barre di sistema; Capacitor aggiunge i margini
     adjustMarginsForEdgeToEdge: 'auto',
   },
+  plugins: {
+    // notifiche delle scadenze: icona bianca dell'app e colore terracotta
+    LocalNotifications: { smallIcon: 'ic_stat_quadra', iconColor: '#C15F3C' },
+  },
 };
 
 export default config;

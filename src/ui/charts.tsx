@@ -1,6 +1,6 @@
 // Grafici in SVG puro, senza librerie: torta ad anello, linea con cursore (come i titoli), barre.
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { formatCents } from '../domain/money';
+import { GROUP, formatCents } from '../domain/money';
 
 /** 8 colori in ordine fisso (validati per daltonismo, chiaro e scuro); il nono in poi va in "Altro". */
 export const SERIES = 8;
@@ -10,9 +10,9 @@ export function compactEuro(cents: number): string {
   const v = cents / 100;
   const a = Math.abs(v);
   if (a >= 1_000_000) return `${(v / 1_000_000).toLocaleString('it-IT', { maximumFractionDigits: 1 })} M€`;
-  if (a >= 10_000) return `${Math.round(v / 1000).toLocaleString('it-IT')}k €`;
+  if (a >= 10_000) return `${Math.round(v / 1000).toLocaleString('it-IT', GROUP)}k €`;
   if (a >= 1000) return `${(v / 1000).toLocaleString('it-IT', { maximumFractionDigits: 1 })}k €`;
-  return `${Math.round(v).toLocaleString('it-IT')} €`;
+  return `${Math.round(v).toLocaleString('it-IT', GROUP)} €`;
 }
 
 function niceTicks(min: number, max: number, n = 3): number[] {

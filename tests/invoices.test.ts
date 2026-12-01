@@ -115,7 +115,7 @@ describe('IVA e soglie', () => {
 
 describe('stime di imposte e contributi', () => {
   it('IRPEF 2026 e detrazione', () => {
-    expect(tax.irpef(30000_00)).toBe(6440_00 + 660_00);
+    expect(tax.irpef(30000_00, 2026)).toBe(6440_00 + 660_00);
     expect(tax.detrazioneAutonomi(5000_00)).toBe(1265_00);
   });
 

@@ -2,7 +2,9 @@ import initSqlJs, { type SqlJsStatic } from 'sql.js';
 import wasmUrl from 'sql.js/dist/sql-wasm-browser.wasm?url';
 import { Db } from '../db/database';
 import { isNative, shareFile } from '../platform/native';
+import { deleteDeviceBackup, mirrorToDevice } from '../platform/deviceBackup';
 import { upgradeData } from '../domain/repo';
+import { todayIso } from '../domain/dates';
 import { disableBiometric } from '../crypto/biometric';
 import { decrypt, decryptWithPin, deriveKey, encrypt, type VaultKey } from '../crypto/vault';
 import { clearSession, deleteVault, loadSession, loadVault, requestPersistence, saveSession, saveVault } from '../storage/idb';
@@ -25,6 +27,8 @@ export class Session {
   private saving: Promise<void> = Promise.resolve();
   private unsubscribe: (() => void) | null = null;
   saveError: string | null = null;
+  /** Dati di esempio: tutto in memoria, niente viene salvato né copiato. */
+  ephemeral = false;
   /** Ci sono modifiche non ancora incluse in un file di backup. */
   dirty = false;
   private dirtyListeners = new Set<(d: boolean) => void>();
@@ -50,6 +54,7 @@ export class Session {
   }
 
   private setDirty(d: boolean) {
+    if (this.ephemeral) d = false;
     if (this.dirty === d) return;
     this.dirty = d;
     this.dirtyListeners.forEach((f) => f(d));
@@ -71,10 +76,16 @@ export class Session {
       clearTimeout(this.timer);
       this.timer = null;
     }
+    if (this.ephemeral) {
+      this.onSaveState('salvato');
+      return;
+    }
     if (this.dirty) this.writeMeta('changed_at', new Date().toISOString());
     this.saving = this.saving.then(async () => {
       try {
-        await saveVault(await encrypt(this.vk, this.db.export()));
+        const blob = await encrypt(this.vk, this.db.export());
+        await saveVault(blob);
+        mirrorToDevice(blob); // nell'app Android: copia inclusa nel backup del telefono
         this.saveError = null;
         this.onSaveState('salvato');
       } catch (e) {
@@ -87,6 +98,7 @@ export class Session {
 
   /** File di backup: è lo stesso archivio cifrato, apribile solo con il PIN attuale. */
   async backupBlob(): Promise<Uint8Array> {
+    if (this.ephemeral) throw new Error('Questi sono dati di esempio: crea il tuo archivio per fare backup.');
     this.setDirty(false);
     this.writeMeta('last_backup_at', new Date().toISOString());
     await this.flush();
@@ -101,6 +113,7 @@ export class Session {
 
   /** Rinnova la sessione breve (ricaricare la pagina entro AUTO_LOCK_MS non chiede il PIN). */
   remember(): Promise<unknown> {
+    if (this.ephemeral) return Promise.resolve();
     return saveSession({ key: this.vk.key, salt: this.vk.salt, iterations: this.vk.iterations, expires: Date.now() + AUTO_LOCK_MS }).catch(() => undefined);
   }
 
@@ -112,6 +125,20 @@ export class Session {
     this.unsubscribe?.();
     this.db.close();
   }
+}
+
+/** Apre una famiglia di esempio solo in memoria, per provare l'app prima di crearsi l'archivio. */
+export async function openDemo(onSave: SaveCb): Promise<Session> {
+  const SQL = await sql();
+  const db = Db.create(SQL);
+  upgradeData(db);
+  const { seedDemo } = await import('../domain/demo');
+  seedDemo(db, todayIso());
+  const vk = await deriveKey('esempio', new Uint8Array(16), 1); // mai usata: niente viene cifrato o salvato
+  const s = new Session(db, vk, false, onSave);
+  s.ephemeral = true;
+  s.dirty = false;
+  return s;
 }
 
 export async function hasVault(): Promise<boolean> {
@@ -191,6 +218,7 @@ export async function verifyPin(pin: string): Promise<boolean> {
 
 export async function wipeDevice() {
   await deleteVault();
+  await deleteDeviceBackup();
   await disableBiometric();
 }
 
