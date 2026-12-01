@@ -18,6 +18,14 @@ android {
         }
     }
     signingConfigs {
+        // Chiave fissa per l'APK di prova: ogni nuova versione si installa sopra la vecchia senza perdere i dati.
+        // È solo una chiave di debug, non segreta e mai usata per Google Play (quella arriva dai segreti, sotto).
+        debug {
+            storeFile file("debug-prova.keystore")
+            storePassword "android"
+            keyAlias "androiddebugkey"
+            keyPassword "android"
+        }
         // chiave di caricamento per Google Play: arriva dai segreti del repository, mai salvata nel codice
         release {
             if (System.getenv("QUADRA_KEYSTORE")) {
