@@ -378,6 +378,45 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE transactions ADD COLUMN warranty_until TEXT;
   CREATE INDEX idx_tx_warranty ON transactions(warranty_until) WHERE warranty_until IS NOT NULL;
   `,
+  // v16: titoli e operazioni (PMA, plusvalenze, dividendi), budget mese per mese con riporto,
+  // scontrino diviso su più categorie (le parti puntano al movimento originale con split_of)
+  `
+  CREATE TABLE securities (
+    symbol TEXT PRIMARY KEY COLLATE NOCASE,
+    name TEXT,
+    asset_class TEXT NOT NULL DEFAULT 'azioni',
+    price REAL,
+    price_date TEXT
+  );
+  CREATE TABLE holding_ops (
+    id INTEGER PRIMARY KEY,
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('acquisto','vendita','dividendo')),
+    symbol TEXT NOT NULL COLLATE NOCASE,
+    quantity REAL NOT NULL DEFAULT 0,
+    price REAL NOT NULL DEFAULT 0,
+    fees_cents INTEGER NOT NULL DEFAULT 0,
+    amount_cents INTEGER,
+    notes TEXT
+  );
+  CREATE INDEX idx_holding_ops ON holding_ops(account_id, symbol, date);
+  ALTER TABLE budgets ADD COLUMN rollover INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE budgets ADD COLUMN since TEXT;
+  UPDATE budgets SET since = strftime('%Y-%m', 'now');
+  CREATE TABLE budget_months (
+    category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+    month TEXT NOT NULL,
+    amount_cents INTEGER NOT NULL,
+    PRIMARY KEY (category_id, month)
+  );
+  ALTER TABLE transactions ADD COLUMN split_of INTEGER REFERENCES transactions(id) ON DELETE CASCADE;
+  CREATE INDEX idx_tx_split ON transactions(split_of) WHERE split_of IS NOT NULL;
+  CREATE TRIGGER tx_split_part_back BEFORE DELETE ON transactions WHEN OLD.split_of IS NOT NULL
+  BEGIN
+    UPDATE transactions SET amount_cents = amount_cents + OLD.amount_cents WHERE id = OLD.split_of;
+  END;
+  `,
 ];
 
 /** SQL per caricare le categorie di partenza (solo al primo avvio). */

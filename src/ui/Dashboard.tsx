@@ -2,6 +2,7 @@ import { ScopeMonthCard } from './Ambiti';
 import { Suspense, lazy, useState } from 'react';
 import { Empty, Money, Segmented, useApp, useQuery } from './common';
 import { PaceCard } from './Pace';
+import { LiquidityCard, NetWorthHistory, OutlookKpis } from './Outlook';
 // statistiche e grafici: caricati alla prima apertura
 const StatsPage = lazy(() => import('./Stats').then((m) => ({ default: m.StatsPage })));
 import { buildDashboard, type MonthFlow, type CategorySpend } from '../domain/reports';
@@ -54,7 +55,7 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
               <div><button className="btn primary small" onClick={() => go('conti')}>Aggiungi un conto</button></div>
             </li>
             <li>
-              <b>I movimenti.</b> Scarica l&rsquo;estratto conto dall&rsquo;app o dal sito della banca (CSV, Excel, CAMT, OFX) e importalo: Quadra riconosce le colonne e propone le categorie.
+              <b>I movimenti.</b> Scarica l&rsquo;estratto conto dall&rsquo;app o dal sito della banca (CSV, Excel, CAMT, MT940, OFX) e importalo: Quadra riconosce le colonne e propone le categorie.
               <div><button className="btn small" onClick={() => go('importa')}>Importa un file</button></div>
             </li>
             <li>
@@ -131,24 +132,32 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
         </div>
       </div>
 
+      <OutlookKpis onOpenPlan={() => go('piano')} />
+
       {d.uncategorized > 0 && (
         <button className="banner soft" onClick={() => go('movimenti', { uncategorized: true })}>
           {d.uncategorized} movimenti da categorizzare →
         </button>
       )}
 
-      <PaceCard />
-
-      <div className="card">
-        <h2>Entrate e uscite, ultimi 6 mesi</h2>
-        <FlowChart months={d.months} />
+      <div className="desk-cols">
+        <LiquidityCard />
+        <NetWorthHistory />
       </div>
 
-      <div className="card">
-        <h2>Dove vanno i soldi in {formatMonth(d.currentMonth)}</h2>
-        {d.topCategories.length ? <SpendBars items={d.topCategories} /> : <Empty>Nessuna spesa questo mese.</Empty>}
+      <div className="desk-cols">
+        <PaceCard />
+        <div className="card">
+          <h2>Entrate e uscite, ultimi 6 mesi</h2>
+          <FlowChart months={d.months} />
+        </div>
       </div>
 
+      <div className="desk-cols">
+        <div className="card">
+          <h2>Dove vanno i soldi in {formatMonth(d.currentMonth)}</h2>
+          {d.topCategories.length ? <SpendBars items={d.topCategories} /> : <Empty>Nessuna spesa questo mese.</Empty>}
+        </div>
       <div className="card">
         <h2>Conti</h2>
         <ul className="list">
@@ -162,6 +171,7 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
             </li>
           ))}
         </ul>
+      </div>
       </div>
     </section>
   );

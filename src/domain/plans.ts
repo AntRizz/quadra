@@ -115,6 +115,79 @@ export function loanStatus(loan: Loan, today = todayIso()): LoanStatus {
   };
 }
 
+// ---------- Estinzione anticipata ----------
+
+export interface PrepayInput {
+  lump_cents?: number; // rimborso parziale una tantum, oggi
+  extra_cents?: number; // in più a ogni rata
+  mode?: 'durata' | 'rata'; // con il rimborso parziale: accorcia il piano o abbassa la rata
+}
+
+export interface PrepayResult {
+  residual_cents: number; // debito residuo oggi
+  rates_before: number; // rate che restano col piano attuale
+  rates_after: number;
+  end_before: string | null;
+  end_after: string | null;
+  interest_before_cents: number; // interessi ancora da pagare col piano attuale
+  interest_after_cents: number;
+  saved_cents: number;
+  payment_before_cents: number; // prossima rata
+  payment_after_cents: number;
+}
+
+/**
+ * Simula un rimborso parziale e/o versamenti extra sulle rate che restano.
+ * Per legge (art. 120-ter TUB) sui mutui per la casa delle persone fisiche l'estinzione anticipata è senza penale;
+ * negli altri casi la banca può chiedere una commissione, che qui non è considerata.
+ */
+export function earlyRepayment(loan: Loan, input: PrepayInput, today = todayIso()): PrepayResult {
+  const st = loanStatus(loan, today);
+  const rest = st.schedule.slice(st.paid);
+  const f = loan.freq && loan.freq > 0 ? loan.freq : 1;
+  const i = (loan.annual_rate / 100 / 12) * f;
+  const lump = Math.max(0, Math.min(input.lump_cents ?? 0, st.residual_cents));
+  const extra = Math.max(0, input.extra_cents ?? 0);
+  const before = rest.reduce((s, r) => s + r.interest_cents, 0);
+  const first = rest[0];
+  if (!first) {
+    return { residual_cents: 0, rates_before: 0, rates_after: 0, end_before: null, end_after: null, interest_before_cents: 0, interest_after_cents: 0, saved_cents: 0, payment_before_cents: 0, payment_after_cents: 0 };
+  }
+  let res = st.residual_cents - lump;
+  const n = rest.length;
+  // rata di riferimento: con "abbassa la rata" si ricalcola sul nuovo residuo e sulle stesse rate
+  const french = (cap: number, k: number) => (i === 0 ? cap / k : (cap * i) / (1 - Math.pow(1 + i, -k)));
+  const basePayment = input.mode === 'rata' && lump > 0 ? french(res, n) : loan.method === 'italiano' ? 0 : first.payment_cents;
+  const italianPrincipal = loan.method === 'italiano' ? (input.mode === 'rata' && lump > 0 ? res / n : loan.principal_cents / Math.max(1, Math.round(loan.months / f))) : 0;
+  let interest = 0;
+  let k = 0;
+  let firstPay = 0;
+  while (res > 0 && k < 1200) {
+    const int = Math.round(res * i);
+    let principal = loan.method === 'italiano' ? Math.round(italianPrincipal) : Math.round(basePayment) - int;
+    principal += extra;
+    if (principal <= 0) break; // la rata non copre gli interessi: non dovrebbe succedere con un piano valido
+    if (principal > res || (k === n - 1 && extra === 0)) principal = res;
+    if (k === 0) firstPay = principal + int;
+    res -= principal;
+    interest += int;
+    k++;
+  }
+  const day = Number(loan.first_date.slice(8, 10));
+  return {
+    residual_cents: st.residual_cents,
+    rates_before: n,
+    rates_after: k,
+    end_before: rest[n - 1].date,
+    end_after: k ? addMonths(first.date, (k - 1) * f, day) : null,
+    interest_before_cents: before,
+    interest_after_cents: interest,
+    saved_cents: before - interest,
+    payment_before_cents: first.payment_cents,
+    payment_after_cents: firstPay,
+  };
+}
+
 // ---------- Scadenze ----------
 
 export type Recurrence = 'nessuna' | 'mensile' | 'bimestrale' | 'trimestrale' | 'semestrale' | 'annuale';

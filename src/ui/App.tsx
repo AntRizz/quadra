@@ -282,6 +282,11 @@ function TabBar({ tab, go }: { tab: Tab; go: (t: Tab) => void }) {
   const tabs = TABS.filter((t) => t.id !== 'impresa' || hasBiz);
   return (
       <nav className={`tabbar ${tabs.length > 6 ? 'many' : ''}`}>
+        {/* sui computer la barra diventa una colonna a sinistra, con il nome dell'app in alto */}
+        <div className="side-brand" aria-hidden="true">
+          <span className="brand">Quadra</span>
+          <span className="side-sub">Conti, piani e patrimonio</span>
+        </div>
         {tabs.map((t) => (
           <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => go(t.id)} aria-current={tab === t.id ? 'page' : undefined}>
             <span className="tab-icon" aria-hidden="true">{t.icon}</span>

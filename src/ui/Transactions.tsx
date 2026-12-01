@@ -13,9 +13,12 @@ import * as work from '../domain/work';
 import { businessProfile } from '../domain/business';
 import { Receipts, PendingReceipts, saveReceipt } from './Receipts';
 import * as extras from '../domain/extras';
+import * as splits from '../domain/splits';
+import { formatCents } from '../domain/money';
 import { TagsSheet, TagPicker, WarrantiesSheet, WarrantyField, SavedFilters, BulkBar } from './TxExtras';
 
 const VKEY = 'quadra-tx-view';
+type TxView = 'lista' | 'tabella' | 'calendario';
 
 export function Transactions({ initialUncategorized }: { initialUncategorized?: boolean }) {
   const [accountId, setAccountId] = useState<number | null>(null);
@@ -30,10 +33,17 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
   const { db } = useApp();
   const toReview = useQuery((d) => repo.reviewCount(d));
   const [editing, setEditing] = useState<repo.TxRow | 'new' | null>(null);
-  const [view, setViewState] = useState<'lista' | 'calendario'>(() => {
-    try { return localStorage.getItem(VKEY) === 'calendario' && !initialUncategorized ? 'calendario' : 'lista'; } catch { return 'lista'; }
+  const [view, setViewState] = useState<TxView>(() => {
+    // sui computer la tabella è la vista di partenza (come nel gestionale desktop)
+    const wide = typeof window !== 'undefined' && window.matchMedia?.('(min-width: 1024px)').matches;
+    try {
+      const v = localStorage.getItem(VKEY);
+      if (v === 'calendario' && !initialUncategorized) return 'calendario';
+      if (v === 'tabella' || v === 'lista') return v;
+    } catch { /* comodità */ }
+    return wide ? 'tabella' : 'lista';
   });
-  const setView = (v: 'lista' | 'calendario') => {
+  const setView = (v: TxView) => {
     setViewState(v);
     try { localStorage.setItem(VKEY, v); } catch { /* comodità */ }
   };
@@ -69,7 +79,7 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
         )}
       </div>
       <div className="view-switch">
-        <Segmented label="Vista" value={view} onChange={setView} options={[{ value: 'lista', label: '☰ Lista' }, { value: 'calendario', label: '▦ Calendario' }]} />
+        <Segmented<TxView> label="Vista" value={view} onChange={setView} options={[{ value: 'lista', label: '☰ Lista' }, { value: 'tabella', label: '▤ Tabella' }, { value: 'calendario', label: '▦ Calendario' }]} />
       </div>
       {view === 'calendario' ? (
         <>
@@ -113,7 +123,9 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
 
       {!rows.length && <Empty>{hasAccounts ? 'Nessun movimento con questi filtri.' : 'Aggiungi un conto e importa i movimenti.'}</Empty>}
 
-      {groups.map((g) => (
+      {view === 'tabella' && rows.length > 0 && <TxTable rows={rows} onOpen={setEditing} />}
+
+      {view === 'lista' && groups.map((g) => (
         <div key={g.date} className="day">
           <div className="day-head">{formatDate(g.date)}</div>
           <ul className="list">
@@ -139,6 +151,7 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
                       {t.review ? <span className="chip todo">{repo.REVIEW_LABEL[t.review as repo.ReviewReason]}</span> : null}
                       {t.tag_names ? t.tag_names.split(', ').map((n) => <span key={n} className="chip tag">🏷 {n}</span>) : null}
                       {t.warranty_until && t.warranty_until >= todayIso() ? <span className="chip" title={`In garanzia fino al ${formatDate(t.warranty_until)}`}>🛡</span> : null}
+                      {t.split_of != null ? <span className="chip" title="Parte di uno scontrino diviso">✂ parte</span> : t.split_count ? <span className="chip" title="Scontrino diviso su più categorie">✂ diviso in {t.split_count + 1}</span> : null}
                     </div>
                   </div>
                   <Money cents={t.amount_cents} signed />
@@ -194,6 +207,9 @@ export function TxEditor({ tx, defaultAccount, onClose }: { tx: repo.TxRow | nul
   const [personSheet, setPersonSheet] = useState<'nuovo' | 'restituzione' | null>(null);
   const [pending, setPending] = useState<Uint8Array[]>([]);
   const [askShare, setAskShare] = useState<{ id: number; name: string } | null>(null);
+  const [splitting, setSplitting] = useState<number | null>(null);
+  const parts = useQuery((d) => (tx ? splits.splitParts(d, tx.id) : []), [tx?.id]);
+  const isPart = tx?.split_of != null;
   const jobs = useQuery((d) => (businessProfile(d) ? work.listJobs(d) : []));
   const [jobId, setJobId] = useState<number | null>(tx?.job_id ?? null);
   const [tagIds, setTagIds] = useState<number[]>(() => (tx ? extras.tagIdsOf(db, tx.id) : (() => { const a = extras.activeTag(db); return a ? [a] : []; })()));
@@ -234,6 +250,7 @@ export function TxEditor({ tx, defaultAccount, onClose }: { tx: repo.TxRow | nul
   }
 
   if (askShare) return <SharePrompt category={askShare} onClose={onClose} />;
+  if (splitting != null) return <SplitEditor parentId={splitting} onClose={onClose} />;
   // il foglio del prestito sostituisce quello del movimento (niente fogli sovrapposti)
   if (tx && personSheet === 'nuovo') return <PersonEditor loan={null} fromTx={tx} onClose={onClose} />;
   if (tx && personSheet === 'restituzione') return <LinkRepayment tx={tx} onClose={onClose} />;
@@ -258,6 +275,20 @@ export function TxEditor({ tx, defaultAccount, onClose }: { tx: repo.TxRow | nul
           <button className="btn" onClick={() => { repo.unlinkTransfer(db, tx.id); onClose(); }}>Non è un giroconto</button>
         </div>
       ) : null}
+      {isPart ? (
+        <div className="card soft">
+          <p>È una parte di uno <strong>scontrino diviso</strong>: l&rsquo;importo si cambia dalla divisione, così il totale resta quello della banca.</p>
+          <button className="btn" onClick={() => setSplitting(tx!.split_of!)}>Apri la divisione</button>
+        </div>
+      ) : parts.length > 0 ? (
+        <div className="card soft">
+          <p className="small">
+            Scontrino diviso: qui resta {formatCents(Math.abs(tx!.amount_cents))}, il resto è su {parts.map((p) => `${p.category_label ?? 'senza categoria'} ${formatCents(Math.abs(p.amount_cents))}`).join(', ')}.
+            Totale {formatCents(Math.abs(splits.splitTotal(db, tx!.id)))}.
+          </p>
+          <button className="btn small" onClick={() => setSplitting(tx!.id)}>Modifica la divisione</button>
+        </div>
+      ) : null}
       {!tx && (
         <Field label="Conto">
           <AccountSelect value={accountId} onChange={setAccountId} />
@@ -269,7 +300,7 @@ export function TxEditor({ tx, defaultAccount, onClose }: { tx: repo.TxRow | nul
       </div>
       <div className="grid2">
         <Field label="Importo (€)">
-          <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" />
+          <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" disabled={isPart || parts.length > 0} />
         </Field>
         <Field label="Data">
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
@@ -303,8 +334,11 @@ export function TxEditor({ tx, defaultAccount, onClose }: { tx: repo.TxRow | nul
       {error && <p className="error">{error}</p>}
       <div className="actions">
         {tx && <button className="btn danger" onClick={remove}>Elimina</button>}
-        {tx && !tx.is_transfer && (
+        {tx && !tx.is_transfer && !isPart && !parts.length && (
           <button className="btn" onClick={() => { repo.markTransfer(db, tx.id, true); onClose(); }}>È un giroconto</button>
+        )}
+        {tx && !tx.is_transfer && !isPart && !parts.length && (
+          <button className="btn" onClick={() => setSplitting(tx.id)}>Dividi su più categorie</button>
         )}
         <button className="btn primary" onClick={save}>Salva</button>
       </div>
@@ -381,5 +415,108 @@ function SharePrompt({ category, onClose }: { category: { id: number; name: stri
       </div>
       <p className="muted small">Vale per tutte le spese di questa categoria, anche quelle già registrate. Si cambia in Altro › Categorie.</p>
     </Sheet>
+  );
+}
+
+/** Uno scontrino su più categorie: le parti diventano movimenti, all'originale resta il resto. */
+function SplitEditor({ parentId, onClose }: { parentId: number; onClose: () => void }) {
+  const { db, toast } = useApp();
+  const parent = useQuery((d) => d.get<{ amount_cents: number; description: string; category_id: number | null }>('SELECT amount_cents, description, category_id FROM transactions WHERE id = ?', [parentId]), [parentId]);
+  const total = useQuery((d) => splits.splitTotal(d, parentId), [parentId]);
+  const existing = useQuery((d) => splits.splitParts(d, parentId), [parentId]);
+  const [rows, setRows] = useState<{ category: number | null; amount: string }[]>(() =>
+    existing.length ? existing.map((p) => ({ category: p.category_id, amount: centsToInput(Math.abs(p.amount_cents)) })) : [{ category: null, amount: '' }],
+  );
+  const [error, setError] = useState<string | null>(null);
+  if (!parent) return null;
+  const kind = total < 0 ? 'uscita' : 'entrata';
+  const sum = rows.reduce((s, r) => s + (inputToCents(r.amount) ?? 0), 0);
+  const rest = Math.abs(total) - sum;
+
+  function save() {
+    const parts = rows.filter((r) => r.amount.trim()).map((r) => ({ category_id: r.category, amount_cents: inputToCents(r.amount) ?? -1 }));
+    if (parts.some((p) => p.amount_cents <= 0)) return setError('Importo di una parte non valido.');
+    try {
+      splits.splitTransaction(db, parentId, parts);
+      toast(parts.length ? `Scontrino diviso in ${parts.length + 1} parti.` : 'Scontrino riunito.');
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  return (
+    <Sheet title="Dividi su più categorie" onClose={onClose}>
+      <p className="small">
+        <b>{parent.description || 'Movimento'}</b> · totale {formatCents(Math.abs(total))}. Scrivi le parti con la loro categoria: quello che resta rimane sulla categoria di partenza.
+      </p>
+      {rows.map((r, i) => (
+        <div key={i} className="split-row">
+          <CategorySelect value={r.category} onChange={(v) => setRows(rows.map((x, k) => (k === i ? { ...x, category: v } : x)))} kind={kind} label={`Parte ${i + 1}`} />
+          <Field label="€"><input inputMode="decimal" value={r.amount} onChange={(e) => setRows(rows.map((x, k) => (k === i ? { ...x, amount: e.target.value } : x)))} placeholder="0,00" /></Field>
+          <button className="btn small" aria-label={`Togli parte ${i + 1}`} onClick={() => setRows(rows.filter((_, k) => k !== i))}>✕</button>
+        </div>
+      ))}
+      <button className="btn small" onClick={() => setRows([...rows, { category: null, amount: '' }])}>+ Altra parte</button>
+      <p className={`small ${rest <= 0 ? 'error' : ''}`} style={{ marginTop: 10 }}>
+        Resta sulla categoria di partenza: <b>{formatCents(rest)}</b>
+      </p>
+      {error && <p className="error">{error}</p>}
+      <div className="actions">
+        {existing.length > 0 && (
+          <button className="btn danger" onClick={() => { splits.mergeSplit(db, parentId); toast('Scontrino riunito.'); onClose(); }}>Riunisci</button>
+        )}
+        <button className="btn primary" onClick={save}>Salva divisione</button>
+      </div>
+    </Sheet>
+  );
+}
+
+type SortKey = 'date' | 'description' | 'account' | 'category' | 'amount';
+
+/** Movimenti in tabella, colonne ordinabili: comoda su tablet e computer. */
+function TxTable({ rows, onOpen }: { rows: repo.TxRow[]; onOpen: (t: repo.TxRow) => void }) {
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'date', dir: -1 });
+  const val = (t: repo.TxRow, k: SortKey): string | number =>
+    k === 'date' ? t.date : k === 'amount' ? t.amount_cents : k === 'account' ? t.account_name : k === 'category' ? (t.is_transfer ? 'Giroconto' : t.category_label ?? '') : (t.description || '').toLowerCase();
+  const sorted = [...rows].sort((a, b) => {
+    const x = val(a, sort.key), y = val(b, sort.key);
+    return (x < y ? -1 : x > y ? 1 : b.id - a.id) * sort.dir;
+  });
+  const th = (k: SortKey, label: string, num = false) => (
+    <th
+      className={`sortable ${num ? 'num' : ''} ${sort.key === k ? (sort.dir === 1 ? 'asc' : 'desc') : ''}`}
+      onClick={() => setSort((s) => ({ key: k, dir: s.key === k ? (s.dir === 1 ? -1 : 1) : k === 'date' || k === 'amount' ? -1 : 1 }))}
+      aria-sort={sort.key === k ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}
+    >{label}</th>
+  );
+  const totIn = rows.filter((r) => !r.is_transfer && r.amount_cents > 0).reduce((s, r) => s + r.amount_cents, 0);
+  const totOut = rows.filter((r) => !r.is_transfer && r.amount_cents < 0).reduce((s, r) => s + r.amount_cents, 0);
+  return (
+    <div className="grid-wrap">
+      <table className="grid">
+        <thead>
+          <tr>{th('date', 'Data')}{th('description', 'Descrizione')}{th('category', 'Categoria')}{th('account', 'Conto')}<th>Etichette</th>{th('amount', 'Importo', true)}</tr>
+        </thead>
+        <tbody>
+          {sorted.map((t) => (
+            <tr key={t.id} className="clickable" onClick={() => onOpen(t)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onOpen(t)}>
+              <td style={{ whiteSpace: 'nowrap' }}>{formatDate(t.date)}</td>
+              <td>{t.att_count ? '📎 ' : ''}{t.description || '(senza descrizione)'}{t.split_of != null ? <span className="split-badge">✂ parte</span> : t.split_count ? <span className="split-badge">✂ diviso</span> : null}{t.review ? <span className="split-badge">da rivedere</span> : null}</td>
+              <td>{t.is_transfer ? <span className="muted">Giroconto{t.peer_account_name ? ` ${t.amount_cents < 0 ? '→' : '←'} ${t.peer_account_name}` : ''}</span> : t.category_label ?? <span className="chip todo">Da categorizzare</span>}</td>
+              <td>{t.account_name}</td>
+              <td>{t.tag_names ? t.tag_names.split(', ').map((n) => <span key={n} className="tagchip">{n}</span>) : null}</td>
+              <td className={`num ${t.amount_cents > 0 && !t.is_transfer ? 'in' : 'out'}`}><Money cents={t.amount_cents} signed /></td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr>
+            <td colSpan={5} className="muted small">{rows.length} movimenti · entrate {formatCents(totIn)} · uscite {formatCents(-totOut)} (giroconti esclusi)</td>
+            <td className="num"><b><Money cents={totIn + totOut} signed /></b></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
   );
 }

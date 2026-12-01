@@ -10,9 +10,10 @@
     <script>
       // tema scelto (chiaro di base), applicato prima del disegno per evitare lampi
       try {
-        if (localStorage.getItem('quadra-theme') === 'dark') {
-          document.documentElement.dataset.theme = 'dark';
-          document.querySelector('meta[name="theme-color"]').setAttribute('content', '#1f1e1d');
+        var t = localStorage.getItem('quadra-theme');
+        if (t === 'dark' || t === 'blu') {
+          document.documentElement.dataset.theme = t;
+          document.querySelector('meta[name="theme-color"]').setAttribute('content', t === 'blu' ? '#111827' : '#1f1e1d');
         }
       } catch (e) {}
     </script>

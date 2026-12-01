@@ -107,27 +107,78 @@ export function netWorth(db: Db, today = todayIso(), scope?: Scope | 'tutto' | n
 export interface BudgetRow {
   category_id: number;
   label: string;
-  budget_cents: number;
+  budget_cents: number; // disponibile nel mese: tetto del mese + riporto
   spent_cents: number;
+  base_cents: number; // tetto del mese (quello fisso o quello scritto per questo mese)
+  default_cents: number; // tetto fisso di tutti i mesi
+  carry_cents: number; // avanzo (+) o sforamento (−) portato dai mesi prima
+  rollover: number; // 1 = l'avanzo passa al mese dopo
+  custom_month: number; // 1 = per questo mese hai scritto un tetto diverso
 }
 
 export function setBudget(db: Db, categoryId: number, cents: number | null) {
-  if (!cents) db.run('DELETE FROM budgets WHERE category_id = ?', [categoryId]);
-  else db.run('INSERT INTO budgets (category_id, amount_cents) VALUES (?, ?) ON CONFLICT(category_id) DO UPDATE SET amount_cents = excluded.amount_cents', [categoryId, cents]);
+  if (!cents) {
+    db.run('DELETE FROM budget_months WHERE category_id = ?', [categoryId], false);
+    db.run('DELETE FROM budgets WHERE category_id = ?', [categoryId]);
+  } else
+    db.run(
+      "INSERT INTO budgets (category_id, amount_cents, since) VALUES (?, ?, strftime('%Y-%m', 'now')) ON CONFLICT(category_id) DO UPDATE SET amount_cents = excluded.amount_cents",
+      [categoryId, cents],
+    );
 }
 
-/** Budget del mese: per un gruppo conta la spesa di tutte le sue voci. */
-export function budgetStatus(db: Db, month: string): BudgetRow[] {
-  return db.all<BudgetRow>(
-    `SELECT b.category_id, CASE WHEN p.id IS NULL THEN c.name ELSE p.name || ' › ' || c.name END AS label, b.amount_cents AS budget_cents,
-            COALESCE((SELECT SUM(-t.amount_cents) FROM transactions t
-                       JOIN categories tc ON tc.id = t.category_id
-                      WHERE t.is_transfer = 0 AND t.amount_cents < 0 AND substr(t.date, 1, 7) = ?
-                        AND (tc.id = b.category_id OR tc.parent_id = b.category_id)), 0) AS spent_cents
-       FROM budgets b JOIN categories c ON c.id = b.category_id LEFT JOIN categories p ON p.id = c.parent_id
-      ORDER BY spent_cents * 1.0 / b.amount_cents DESC`,
-    [month],
+/** Riporto dell'avanzo: da questo mese in poi quello che non spendi resta disponibile (e lo sforamento si recupera). */
+export function setBudgetRollover(db: Db, categoryId: number, on: boolean, since?: string) {
+  db.run('UPDATE budgets SET rollover = ?, since = COALESCE(?, since, ?) WHERE category_id = ?', [on ? 1 : 0, since ?? null, todayIso().slice(0, 7), categoryId]);
+}
+
+/** Tetto diverso solo per un mese (es. dicembre con i regali); null torna a quello fisso. */
+export function setBudgetMonth(db: Db, categoryId: number, month: string, cents: number | null) {
+  if (cents == null) db.run('DELETE FROM budget_months WHERE category_id = ? AND month = ?', [categoryId, month]);
+  else db.run('INSERT INTO budget_months (category_id, month, amount_cents) VALUES (?, ?, ?) ON CONFLICT(category_id, month) DO UPDATE SET amount_cents = excluded.amount_cents', [categoryId, month, cents]);
+}
+
+function spentIn(db: Db, categoryId: number, month: string): number {
+  return Number(
+    db.get<{ s: number }>(
+      `SELECT COALESCE(SUM(-t.amount_cents), 0) AS s FROM transactions t JOIN categories tc ON tc.id = t.category_id
+        WHERE t.is_transfer = 0 AND t.amount_cents < 0 AND substr(t.date, 1, 7) = ? AND (tc.id = ? OR tc.parent_id = ?)`,
+      [month, categoryId, categoryId],
+    )?.s ?? 0,
   );
+}
+
+const nextMonth = (m: string) => addMonths(`${m}-01`, 1, 1).slice(0, 7);
+
+/** Budget del mese: per un gruppo conta la spesa di tutte le sue voci. Con il riporto, al tetto si somma l'avanzo dei mesi prima (al massimo 24). */
+export function budgetStatus(db: Db, month: string): BudgetRow[] {
+  const rows = db.all<{ category_id: number; label: string; amount_cents: number; rollover: number; since: string | null }>(
+    `SELECT b.category_id, CASE WHEN p.id IS NULL THEN c.name ELSE p.name || ' › ' || c.name END AS label, b.amount_cents, b.rollover, b.since
+       FROM budgets b JOIN categories c ON c.id = b.category_id LEFT JOIN categories p ON p.id = c.parent_id`,
+  );
+  const overrides = new Map(db.all<{ category_id: number; month: string; amount_cents: number }>('SELECT * FROM budget_months').map((o) => [`${o.category_id}|${o.month}`, o.amount_cents]));
+  const amountOf = (id: number, m: string, def: number) => overrides.get(`${id}|${m}`) ?? def;
+  const out = rows.map((r) => {
+    const base = amountOf(r.category_id, month, r.amount_cents);
+    let carry = 0;
+    if (r.rollover && r.since && r.since < month) {
+      let m = r.since < addMonths(`${month}-01`, -24, 1).slice(0, 7) ? addMonths(`${month}-01`, -24, 1).slice(0, 7) : r.since;
+      for (; m < month; m = nextMonth(m)) carry += amountOf(r.category_id, m, r.amount_cents) - spentIn(db, r.category_id, m);
+    }
+    return {
+      category_id: r.category_id,
+      label: r.label,
+      base_cents: base,
+      default_cents: r.amount_cents,
+      carry_cents: carry,
+      budget_cents: base + carry,
+      spent_cents: spentIn(db, r.category_id, month),
+      rollover: r.rollover,
+      custom_month: overrides.has(`${r.category_id}|${month}`) ? 1 : 0,
+    };
+  });
+  const ratio = (b: BudgetRow) => (b.budget_cents > 0 ? b.spent_cents / b.budget_cents : Number.POSITIVE_INFINITY);
+  return out.sort((a, b) => ratio(b) - ratio(a));
 }
 
 /** Spesa media mensile degli ultimi 3 mesi completi per categoria: base per proporre un budget. */
@@ -169,7 +220,7 @@ export function budgetForecast(db: Db, month: string, today = todayIso()): Budge
     const daily = averageSpend(db, b.category_id, today) / 30.44;
     const pace = Math.round(daily * left);
     const projected = b.spent_cents + Math.max(upcoming, pace);
-    const ratio = projected / b.budget_cents;
+    const ratio = b.budget_cents > 0 ? projected / b.budget_cents : Number.POSITIVE_INFINITY;
     const level: BudgetForecast['level'] = b.spent_cents >= b.budget_cents || ratio > 1.1 ? 'rosso' : ratio > 1 || b.spent_cents >= b.budget_cents * 0.9 ? 'arancio' : 'verde';
     return { ...b, projected_cents: projected, upcoming_cents: upcoming, level };
   });
@@ -410,7 +461,8 @@ export function alerts(db: Db, today = todayIso()): Alert[] {
   }
   for (const b of budgetForecast(db, today.slice(0, 7), today)) {
     const eur = (c: number) => euro(c / 100);
-    if (b.spent_cents >= b.budget_cents) out.push({ level: 'rosso', text: `Budget ${b.label} superato: ${Math.round((b.spent_cents / b.budget_cents) * 100)}%`, target: 'piano' });
+    if (b.budget_cents <= 0) out.push({ level: 'rosso', text: `Budget ${b.label}: lo sforamento dei mesi scorsi ha già consumato il tetto di questo mese`, target: 'piano' });
+    else if (b.spent_cents >= b.budget_cents) out.push({ level: 'rosso', text: `Budget ${b.label} superato: ${Math.round((b.spent_cents / b.budget_cents) * 100)}%`, target: 'piano' });
     else if (b.level !== 'verde') out.push({ level: b.level === 'rosso' ? 'rosso' : 'arancio', text: `Budget ${b.label}${b.spent_cents >= b.budget_cents * 0.9 ? ` quasi finito (${Math.round((b.spent_cents / b.budget_cents) * 100)}%)` : ''}: a questo ritmo arrivi a ${eur(b.projected_cents)} su ${eur(b.budget_cents)}`, target: 'piano' });
   }
   for (const a of peopleAlerts(db, today)) out.push({ ...a, target: 'conti', scope: 'casa' });

@@ -1,9 +1,12 @@
 // Dati di esempio per provare Quadra senza importare nulla: una famiglia inventata, sei mesi di movimenti,
-// un mutuo, scadenze, budget e un salvadanaio. Vivono solo in memoria: niente viene salvato sul telefono.
+// un mutuo, scadenze, budget (uno con riporto), un salvadanaio, un portafoglio titoli e uno scontrino diviso. Vivono solo in memoria: niente viene salvato sul telefono.
 import type { Db } from '../db/database';
 import { addDays, addMonths } from './dates';
 import { addTransaction, createAccount, detectTransfers } from './repo';
-import { addGoalMove, saveGoal, saveLoan, saveReminder, setBudget, setOwnerName } from './planRepo';
+import { addGoalMove, saveGoal, saveLoan, saveReminder, setBudget, setBudgetRollover, setOwnerName } from './planRepo';
+import { addOp, setPrice } from './holdings';
+import { setValuation } from './investRepo';
+import { splitTransaction } from './splits';
 
 function catId(db: Db, name: string): number | null {
   return db.get<{ id: number }>('SELECT id FROM categories WHERE name = ? ORDER BY id LIMIT 1', [name])?.id ?? null;
@@ -57,7 +60,31 @@ export function seedDemo(db: Db, today: string): void {
     tx(cash, day(m, 25), -Math.round(10_00 + r() * 15_00), 'Mercato', null); // da categorizzare
   }
 
-  detectTransfers(db, ids); // le ricariche della carta sono giroconti
+  // un conto titoli: versamenti mensili dal conto corrente, ETF comprati ogni mese, un BTP, un dividendo
+  const broker = createAccount(db, { name: 'Conto titoli', kind: 'investimenti', institution: 'Broker di esempio', opening_balance_cents: 4000_00, opening_date: start });
+  const etfPrices = [104.2, 106.9, 103.8, 108.4, 111.1, 113.6, 116.3];
+  for (let i = 0; i <= 6; i++) {
+    const m = ym(addMonths(start, i));
+    if (day(m, 2) > today) break;
+    tx(conto, day(m, 2), -150_00, 'Bonifico verso conto titoli', null);
+    tx(broker, day(m, 2), 150_00, 'Bonifico dal conto corrente', null);
+    addOp(db, { account_id: broker, date: day(m, 3), kind: 'acquisto', symbol: 'VWCE', name: 'ETF azionario globale (esempio)', asset_class: 'etf', quantity: i === 0 ? 30 : 1, price: etfPrices[i], fees_cents: 1_00 });
+  }
+  addOp(db, { account_id: broker, date: day(ym(addMonths(start, 1)), 10), kind: 'acquisto', symbol: 'BTP-ESEMPIO', name: 'BTP 2033 (esempio)', asset_class: 'titoli_stato', quantity: 8, price: 98.4, fees_cents: 2_95 });
+  addOp(db, { account_id: broker, date: day(ym(addMonths(start, 3)), 15), kind: 'dividendo', symbol: 'BTP-ESEMPIO', quantity: 0, price: 0, amount_cents: 13_72 });
+  addOp(db, { account_id: broker, date: day(ym(addMonths(start, 5)), 8), kind: 'vendita', symbol: 'VWCE', quantity: 4, price: 111.5, fees_cents: 1_00 });
+  setPrice(db, 'VWCE', 117.4, today);
+  setPrice(db, 'BTP-ESEMPIO', 100.15, today);
+  setValuation(db, broker, addMonths(start, 3), 4720_00);
+  setValuation(db, broker, addDays(today, -1), 5060_00);
+
+  detectTransfers(db, ids); // le ricariche della carta e i bonifici al broker sono giroconti
+
+  // uno scontrino del supermercato con dentro anche cibo per il gatto e prodotti per la casa
+  const sup = db.get<{ id: number }>("SELECT id FROM transactions WHERE description = 'Supermercato' AND date <= ? ORDER BY date DESC LIMIT 1", [today]);
+  const animali = C('Animali');
+  const manut = C('Manutenzione');
+  if (sup && animali && manut) splitTransaction(db, sup.id, [{ category_id: animali, amount_cents: 18_40 }, { category_id: manut, amount_cents: 9_90 }]);
 
   const mutuoStart = addMonths(`${ym(today)}-01`, -36);
   saveLoan(db, { name: 'Mutuo casa', kind: 'mutuo', lender: 'Banca di esempio', principal_cents: 120000_00, annual_rate: 3.1, first_date: mutuoStart, months: 300, method: 'francese', account_id: conto, notes: null });
@@ -67,7 +94,10 @@ export function seedDemo(db: Db, today: string): void {
   const spesa = C('Spesa');
   if (spesa) setBudget(db, spesa, 400_00);
   const risto = C('Ristoranti e bar');
-  if (risto) setBudget(db, risto, 100_00);
+  if (risto) {
+    setBudget(db, risto, 100_00);
+    setBudgetRollover(db, risto, true, ym(addMonths(today, -3)));
+  }
   const g = saveGoal(db, { name: 'Vacanze estive', target_cents: 1500_00, target_date: `${Number(today.slice(0, 4)) + 1}-07-01`, scope: 'casa' });
   addGoalMove(db, g, 400_00, addDays(today, -20), 'Primo accantonamento');
 }
