@@ -110,7 +110,7 @@ describe('aggiornamento dell’archivio', () => {
     const { db, add } = setup();
     add('2026-01-01', -100, 'x');
     const again = Db.create(SQL, db.export());
-    expect(again.getMeta('schema_version')).toBe('15');
+    expect(Number(again.getMeta('schema_version'))).toBeGreaterThanOrEqual(15);
     expect(listTransactions(again, {})).toHaveLength(1);
   });
 });

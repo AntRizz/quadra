@@ -1,12 +1,17 @@
 import { useState } from 'react';
 
-// Tema: chiaro di base, notte a scelta. La scelta resta solo su questo telefono.
-type Theme = 'light' | 'dark';
+// Tema: chiaro di base, notte calda o "Notte blu" (lo stile del gestionale desktop: blu notte, card scure, numeri colorati).
+// La scelta resta solo su questo dispositivo.
+export type Theme = 'light' | 'dark' | 'blu';
 const KEY = 'quadra-theme';
-const BAR: Record<Theme, string> = { light: '#f0eee6', dark: '#1f1e1d' };
+const BAR: Record<Theme, string> = { light: '#f0eee6', dark: '#1f1e1d', blu: '#111827' };
+const ORDER: Theme[] = ['light', 'dark', 'blu'];
+const LABEL: Record<Theme, string> = { light: 'Tema chiaro', dark: 'Modalità notte', blu: 'Notte blu' };
+const ICON: Record<Theme, string> = { light: '☀️', dark: '🌙', blu: '🌌' };
 
 export function currentTheme(): Theme {
-  return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+  const t = document.documentElement.dataset.theme;
+  return t === 'dark' || t === 'blu' ? t : 'light';
 }
 
 export function applyTheme(t: Theme) {
@@ -19,17 +24,33 @@ export function applyTheme(t: Theme) {
   }
 }
 
+/** Il pulsante passa al tema successivo: chiaro → notte → notte blu → chiaro. Mostra l'icona del tema in arrivo. */
 export function ThemeButton({ className = '' }: { className?: string }) {
   const [t, setT] = useState<Theme>(currentTheme);
-  const next: Theme = t === 'dark' ? 'light' : 'dark';
+  const next = ORDER[(ORDER.indexOf(t) + 1) % ORDER.length];
   return (
     <button
       className={`icon-btn theme-btn ${className}`}
       onClick={() => { applyTheme(next); setT(next); }}
-      aria-label={next === 'dark' ? 'Modalità notte' : 'Modalità giorno'}
-      title={next === 'dark' ? 'Modalità notte' : 'Modalità giorno'}
+      aria-label={`Passa a: ${LABEL[next]}`}
+      title={`Passa a: ${LABEL[next]}`}
     >
-      {t === 'dark' ? '☀️' : '🌙'}
+      {ICON[next]}
     </button>
+  );
+}
+
+/** Scelta esplicita del tema (in Altro), con anteprima dei colori. */
+export function ThemePicker() {
+  const [t, setT] = useState<Theme>(currentTheme);
+  return (
+    <div className="theme-picker" role="radiogroup" aria-label="Tema">
+      {ORDER.map((x) => (
+        <button key={x} role="radio" aria-checked={t === x} className={`theme-swatch ${x} ${t === x ? 'on' : ''}`} onClick={() => { applyTheme(x); setT(x); }}>
+          <span className="sw" aria-hidden="true"><i /><i /><i /></span>
+          <span>{ICON[x]} {LABEL[x]}</span>
+        </button>
+      ))}
+    </div>
   );
 }

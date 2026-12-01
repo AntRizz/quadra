@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AccountSelect, Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
 import * as plan from '../domain/planRepo';
-import { LOAN_FREQS, LOAN_KINDS, amortization, type AmortMethod, type LoanKind } from '../domain/plans';
+import { LOAN_FREQS, LOAN_KINDS, amortization, earlyRepayment, type AmortMethod, type LoanKind } from '../domain/plans';
 import { addMonths, formatDate, todayIso } from '../domain/dates';
 import { formatCents } from '../domain/money';
 import { ScopeField, useScopeValue } from './Business';
@@ -51,6 +51,43 @@ export function LoansSection() {
 
 const FREQ_LABEL: Record<number, string> = { 1: 'mensili', 3: 'trimestrali', 6: 'semestrali', 12: 'annuali' };
 
+/** Rientro anticipato: rimborso parziale una tantum e/o qualcosa in più a ogni rata. */
+function Prepay({ loan }: { loan: plan.LoanWithStatus }) {
+  const [lump, setLump] = useState('');
+  const [extra, setExtra] = useState('');
+  const [mode, setMode] = useState<'durata' | 'rata'>('durata');
+  const l = inputToCents(lump) ?? 0;
+  const e = inputToCents(extra) ?? 0;
+  const r = earlyRepayment(loan, { lump_cents: l, extra_cents: e, mode }, todayIso());
+  const touched = l > 0 || e > 0;
+  return (
+    <div className="card soft" style={{ marginTop: 12 }}>
+      <h3 style={{ marginTop: 0 }}>Rientro anticipato</h3>
+      <div className="grid2">
+        <Field label="Rimborso parziale oggi (€)"><input inputMode="decimal" value={lump} onChange={(ev) => setLump(ev.target.value)} placeholder="0,00" /></Field>
+        <Field label="In più a ogni rata (€)"><input inputMode="decimal" value={extra} onChange={(ev) => setExtra(ev.target.value)} placeholder="0,00" /></Field>
+      </div>
+      {l > 0 && (
+        <Field label="Dopo il rimborso" group>
+          <Segmented label="Effetto del rimborso" value={mode} onChange={setMode} options={[{ value: 'durata', label: 'Stessa rata, finisce prima' }, { value: 'rata', label: 'Stessa durata, rata più bassa' }]} />
+        </Field>
+      )}
+      {touched ? (
+        <>
+          <div className="bigline"><span>Rate che restano</span><span>{r.rates_before} → <b>{r.rates_after}</b></span></div>
+          <div className="bigline"><span>Ultima rata</span><span>{r.end_before ? formatDate(r.end_before) : '—'} → <b>{r.end_after ? formatDate(r.end_after) : '—'}</b></span></div>
+          <div className="bigline"><span>Prossima rata</span><span>{formatCents(r.payment_before_cents)} → <b>{formatCents(r.payment_after_cents)}</b></span></div>
+          <div className="bigline"><span>Interessi ancora da pagare</span><span>{formatCents(r.interest_before_cents)} → <b>{formatCents(r.interest_after_cents)}</b></span></div>
+          <div className="bigline"><span>Risparmi di interessi</span><b className="pos">{formatCents(r.saved_cents)}</b></div>
+        </>
+      ) : (
+        <p className="muted small">Scrivi una cifra per vedere quante rate e quanti interessi risparmi.</p>
+      )}
+      <p className="muted small">Sui mutui per la casa delle persone fisiche l&rsquo;estinzione anticipata è senza penale (art. 120-ter TUB). Per gli altri finanziamenti controlla il contratto: la commissione non è inclusa.</p>
+    </div>
+  );
+}
+
 function LoanDetail({ loan, onClose, onEdit }: { loan: plan.LoanWithStatus; onClose: () => void; onEdit: () => void }) {
   const s = loan.status;
   const matched = useQuery((d) => plan.paidInstallments(d, loan.id), [loan.id]);
@@ -89,6 +126,7 @@ function LoanDetail({ loan, onClose, onEdit }: { loan: plan.LoanWithStatus; onCl
       </div>
       {matched.size > 0 && <p className="muted small">✓ = pagamento trovato tra i movimenti importati ({matched.size} rate).</p>}
       {!all && s.schedule.length > rows.length && <button className="btn small" onClick={() => setAll(true)}>Mostra tutte le {s.schedule.length} rate</button>}
+      {s.residual_cents > 0 && <Prepay loan={loan} />}
       <div className="actions">
         <button className="btn primary" onClick={onEdit}>Modifica</button>
       </div>

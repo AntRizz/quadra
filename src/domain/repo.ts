@@ -120,6 +120,7 @@ export interface TxRow extends Transaction {
   cat_scope?: string | null;
   tag_names?: string | null;
   warranty_until?: string | null;
+  split_count?: number; // parti in cui è stato diviso (scontrino su più categorie)
 }
 
 export interface TxFilter {
@@ -165,7 +166,8 @@ export function listTransactions(db: Db, f: TxFilter = {}): TxRow[] {
             CASE WHEN c.id IS NULL THEN NULL WHEN p.id IS NULL THEN c.name ELSE p.name || ' › ' || c.name END AS category_label,
             pa.name AS peer_account_name, a.scope AS acc_scope, c.scope AS cat_scope,
             (SELECT COUNT(*) FROM attachments x WHERE x.tx_id = t.id) AS att_count,
-            (SELECT group_concat(g.name, ', ') FROM tx_tags tt JOIN tags g ON g.id = tt.tag_id WHERE tt.tx_id = t.id) AS tag_names
+            (SELECT group_concat(g.name, ', ') FROM tx_tags tt JOIN tags g ON g.id = tt.tag_id WHERE tt.tx_id = t.id) AS tag_names,
+            (SELECT COUNT(*) FROM transactions st WHERE st.split_of = t.id) AS split_count
        FROM transactions t
        JOIN accounts a ON a.id = t.account_id
        LEFT JOIN categories c ON c.id = t.category_id

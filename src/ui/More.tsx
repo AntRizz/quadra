@@ -1,5 +1,6 @@
 import { categoryShares, setCategoryShare } from '../domain/ambiti';
 import { useEffect, useState } from 'react';
+import { ThemePicker } from './theme';
 import { BiometricCancelledError, BiometricUnsupportedError, biometricAvailable, biometricEnabled, disableBiometric, enableBiometric } from '../crypto/biometric';
 import { AccountSelect, CategorySelect, Empty, Field, Segmented, Sheet, inputToCents, useApp, useQuery } from './common';
 import * as repo from '../domain/repo';
@@ -40,6 +41,11 @@ export function More({ initialView = 'menu' }: { initialView?: MoreView }) {
         <li><button className="row" onClick={() => setView('legale')}><div><div className="row-title">Privacy e note legali</div><div className="row-sub">Dove stanno i dati, termini d&rsquo;uso, limiti delle stime fiscali</div></div>›</button></li>
         <li><button className="row" onClick={() => void report()}><div><div className="row-title">Segnala un problema</div><div className="row-sub">Messaggio già pronto con versione e telefono, senza i tuoi dati</div></div>›</button></li>
       </ul>
+      <div className="card">
+        <h2>Aspetto</h2>
+        <ThemePicker />
+        <p className="muted small">Notte blu riprende lo stile del gestionale desktop: blu notte, card scure, numeri colorati. Sul computer i menu stanno in una colonna a sinistra.</p>
+      </div>
       <p className="muted small center">Versione {APP_VERSION} · i dati restano su questo dispositivo</p>
     </section>
   );

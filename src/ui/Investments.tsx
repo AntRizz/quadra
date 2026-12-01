@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Empty, Field, Money, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
+import { HoldingsPanel, PortfolioCard } from './Holdings';
+import { Empty, Field, Money, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
 import * as repo from '../domain/repo';
 import * as inv from '../domain/investRepo';
 import { formatDate, todayIso } from '../domain/dates';
@@ -34,6 +35,7 @@ export function InvestmentsSection() {
           </li>
         ))}
       </ul>
+      <PortfolioCard />
       {sel && <InvestmentDetail account={sel.a} status={sel.s} onClose={() => setOpen(null)} />}
     </>
   );
@@ -45,6 +47,7 @@ function InvestmentDetail({ account, status: s, onClose }: { account: repo.Accou
   const [value, setValue] = useState('');
   const [date, setDate] = useState(todayIso());
   const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<'valore' | 'titoli'>('valore');
   function save() {
     const c = inputToCents(value);
     if (c == null || c < 0) return setError('Valore non valido (es. 12.345,67).');
@@ -55,6 +58,9 @@ function InvestmentDetail({ account, status: s, onClose }: { account: repo.Accou
   }
   return (
     <Sheet title={account.name} onClose={onClose}>
+      <Segmented label="Sezione" value={tab} onChange={setTab} options={[{ value: 'valore', label: 'Valore e rendimento' }, { value: 'titoli', label: 'Titoli' }]} />
+      <div className="spacer" />
+      {tab === 'titoli' ? <HoldingsPanel accountId={account.id} /> : <>
       <div className="kpis">
         <div className="kpi"><span className="kpi-label">Valore</span><span className="kpi-value">{formatCents(s.value_cents)}</span></div>
         <div className="kpi"><span className="kpi-label">Versato netto</span><span className="kpi-value">{formatCents(s.contributed_cents)}</span></div>
@@ -90,6 +96,7 @@ function InvestmentDetail({ account, status: s, onClose }: { account: repo.Accou
         </>
       )}
       {!vals.length && <Empty>Nessun valore inserito: per ora vale quanto hai versato.</Empty>}
+      </>}
     </Sheet>
   );
 }

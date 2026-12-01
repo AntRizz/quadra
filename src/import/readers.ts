@@ -41,15 +41,15 @@ export async function readFileToGrid(file: File): Promise<Grid> {
 
 export type ReadResult = { kind: 'grid'; grid: Grid } | { kind: 'structured'; res: StructuredResult };
 
-/** Come readFileToGrid, ma riconosce prima i formati standard (CAMT.053, OFX, QIF) dal contenuto. */
+/** Come readFileToGrid, ma riconosce prima i formati standard (CAMT.053, MT940, OFX, QIF) dal contenuto. */
 export async function readBankFile(file: File): Promise<ReadResult> {
   const name = file.name.toLowerCase();
   if (!/\.(xlsx|xls|pdf)$/.test(name)) {
     const text = decodeText(new Uint8Array(await file.arrayBuffer()));
     const res = parseStructured(text);
     if (res) return { kind: 'structured', res };
-    if (/\.(xml|ofx|qfx|qif)$/.test(name)) {
-      throw new UnsupportedFileError('Non riconosco questo file come estratto conto CAMT.053, OFX o QIF. Prova a scaricare la lista movimenti in CSV o Excel.');
+    if (/\.(xml|ofx|qfx|qif|sta|mt940|940)$/.test(name)) {
+      throw new UnsupportedFileError('Non riconosco questo file come estratto conto CAMT.053, MT940, OFX o QIF. Prova a scaricare la lista movimenti in CSV o Excel.');
     }
     return { kind: 'grid', grid: parseCsvText(text) };
   }

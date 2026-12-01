@@ -2,13 +2,14 @@
 // - CAMT.053 (ISO 20022, XML): lo standard europeo SEPA, offerto da molte banche italiane in home banking.
 // - OFX/QFX (Open Financial Exchange, versioni 1 SGML e 2 XML).
 // - QIF (Quicken Interchange Format).
+// - MT940 (SWIFT): estratto conto testuale ancora offerto da molte banche (anche italiane) per i gestionali.
 import { parseAmount } from '../domain/money';
 import { parseDate } from '../domain/dates';
 import { lightNormalize } from '../domain/rules';
 import type { ParsedRow } from './mapping';
 
 export interface StructuredResult {
-  format: 'CAMT.053' | 'OFX' | 'QIF';
+  format: 'CAMT.053' | 'OFX' | 'QIF' | 'MT940';
   rows: ParsedRow[];
   skipped: { row: number; reason: string }[];
   endBalance: { date: string; balance_cents: number } | null;
@@ -21,6 +22,7 @@ export function detectStructured(text: string): StructuredResult['format'] | nul
   if (/<(?:\w+:)?BkToCstmrStmt\b/.test(text) || /camt\.05[234]/.test(head)) return 'CAMT.053';
   if (/OFXHEADER|<OFX>/i.test(head)) return 'OFX';
   if (/^\s*!Type:/im.test(head)) return 'QIF';
+  if (/^:20:/m.test(head) && /^:61:/m.test(text) && /^:6[02][FM]:/m.test(text)) return 'MT940';
   return null;
 }
 
@@ -29,6 +31,7 @@ export function parseStructured(text: string): StructuredResult | null {
   if (f === 'CAMT.053') return parseCamt(text);
   if (f === 'OFX') return parseOfx(text);
   if (f === 'QIF') return parseQif(text);
+  if (f === 'MT940') return parseMt940(text);
   return null;
 }
 
@@ -145,4 +148,77 @@ function parseQif(text: string): StructuredResult {
     raw.push({ date, amount: amt, description: [get('P'), get('M')].filter(Boolean).join(' · '), currency: null });
   });
   return finish('QIF', raw, skipped, null, null);
+}
+
+// ---------- MT940 ----------
+// Campi usati: :60F:/:60M: saldo iniziale, :61: movimento (data valuta AAMMGG, data contabile MMGG facoltativa,
+// D/C/RD/RC, importo con virgola), :86: descrizione (anche su più righe, con o senza sottocampi ?20…?29, ?32/?33),
+// :62F:/:62M: saldo finale. Gli storni (RD/RC) hanno il segno opposto di D/C.
+
+const mtDate = (yymmdd: string) => {
+  const yy = Number(yymmdd.slice(0, 2));
+  return `${yy < 70 ? 2000 + yy : 1900 + yy}-${yymmdd.slice(2, 4)}-${yymmdd.slice(4, 6)}`;
+};
+const mtAmount = (s: string) => parseAmount(s.replace(',', '.'));
+
+/** Descrizione leggibile dal campo :86: (formato libero o strutturato con ?NN). */
+function mt86(text: string): string {
+  const flat = text.replace(/\r?\n/g, '');
+  if (!/\?\d\d/.test(flat)) return text.replace(/\s*\r?\n\s*/g, ' ').trim();
+  const parts = new Map<string, string>();
+  for (const m of flat.matchAll(/\?(\d\d)([^?]*)/g)) parts.set(m[1], (parts.get(m[1]) ?? '') + m[2]);
+  const who = [parts.get('32'), parts.get('33')].filter(Boolean).join('');
+  const purpose = Array.from({ length: 10 }, (_, k) => parts.get(String(20 + k)) ?? '').join('').trim();
+  const kind = parts.get('00')?.trim();
+  return [who.trim(), purpose || kind].filter(Boolean).join(' · ');
+}
+
+function parseMt940(text: string): StructuredResult {
+  const raw: { date: string; amount: number; description: string; currency: string | null }[] = [];
+  const skipped: StructuredResult['skipped'] = [];
+  // ogni campo inizia con :NN: o :NNx: a inizio riga; le righe successive lo continuano
+  const fields: { tag: string; value: string }[] = [];
+  for (const line of text.replace(/\r/g, '').split('\n')) {
+    const m = /^:(\d\d[A-Z]?):(.*)$/.exec(line);
+    if (m) fields.push({ tag: m[1], value: m[2] });
+    else if (fields.length && line.trim() && !/^-\}?$/.test(line.trim()) && !/^\{/.test(line)) fields[fields.length - 1].value += '\n' + line;
+  }
+  let currency: string | null = null;
+  let endBalance: StructuredResult['endBalance'] = null;
+  let n = 0;
+  for (let i = 0; i < fields.length; i++) {
+    const { tag, value } = fields[i];
+    if (tag === '60F' || tag === '60M') {
+      const m = /^([CD])(\d{6})([A-Z]{3})/.exec(value);
+      if (m) currency = m[3];
+    } else if (tag === '62F' || tag === '62M') {
+      const m = /^([CD])(\d{6})([A-Z]{3})([\d,]+)/.exec(value);
+      const amt = m ? mtAmount(m[4]) : null;
+      if (m && amt != null) endBalance = { date: mtDate(m[2]), balance_cents: m[1] === 'D' ? -amt : amt };
+    } else if (tag === '61') {
+      n++;
+      const first = value.split('\n')[0];
+      const m = /^(\d{6})(\d{4})?(RC|RD|C|D)[A-Z]?([\d,]+)N?([A-Z0-9]{3})?(.*)$/.exec(first);
+      const amt = m ? mtAmount(m[4]) : null;
+      if (!m || amt == null) {
+        skipped.push({ row: n, reason: 'riga :61: illeggibile' });
+        continue;
+      }
+      // data contabile (MMGG) se presente, altrimenti data valuta; a cavallo d'anno si aggiusta l'anno
+      let date = mtDate(m[1]);
+      if (m[2]) {
+        let y = Number(date.slice(0, 4));
+        const mm = m[2].slice(0, 2);
+        if (mm === '12' && date.slice(5, 7) === '01') y--;
+        else if (mm === '01' && date.slice(5, 7) === '12') y++;
+        date = `${y}-${mm}-${m[2].slice(2, 4)}`;
+      }
+      const debit = m[3] === 'D' || m[3] === 'RC';
+      const ref = (m[6] ?? '').replace(/^NONREF/, '').replace(/\/\/.*$/, '').trim();
+      const next = fields[i + 1];
+      const desc = next && next.tag === '86' ? mt86(next.value) : ref;
+      raw.push({ date, amount: debit ? -amt : amt, description: desc || ref || 'Movimento', currency });
+    }
+  }
+  return finish('MT940', raw, skipped, endBalance, currency);
 }

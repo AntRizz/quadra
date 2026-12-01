@@ -52,6 +52,7 @@ export interface Transaction {
   plan_ref?: string | null;
   job_id?: number | null;
   review?: string | null; // motivo per cui è nella coda "Da rivedere"
+  split_of?: number | null; // parte di uno scontrino diviso: id del movimento originale
 }
 
 export type MatchType = 'contiene' | 'inizia' | 'uguale';

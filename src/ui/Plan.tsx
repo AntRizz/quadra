@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { AccountSelect, CategorySelect, Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
 import * as plan from '../domain/planRepo';
+import * as repo from '../domain/repo';
 import { RECURRENCES, SUGGESTED_REMINDERS, daysUntil, type Recurrence, type Reminder } from '../domain/plans';
 import { addDays, addMonths, formatDate, formatMonth, todayIso } from '../domain/dates';
 import { formatCents } from '../domain/money';
 import { downloadBytes } from './session';
 import { SubscriptionsView } from './Subscriptions';
 import { ScopeField, useScopeValue } from './Business';
+import { CalculatorsView } from './Calculators';
 
-type View = 'scadenze' | 'abbonamenti' | 'budget' | 'previsione';
+type View = 'scadenze' | 'abbonamenti' | 'budget' | 'previsione' | 'calcolatori';
 
 export function PlanPage() {
   const [view, setView] = useState<View>('scadenze');
@@ -20,7 +22,7 @@ export function PlanPage() {
         label="Sezione"
         value={view}
         onChange={setView}
-        options={[{ value: 'scadenze', label: 'Scadenze' }, { value: 'abbonamenti', label: 'Abbonamenti' }, { value: 'budget', label: 'Budget' }, { value: 'previsione', label: 'Previsione' }]}
+        options={[{ value: 'scadenze', label: 'Scadenze' }, { value: 'abbonamenti', label: 'Abbonamenti' }, { value: 'budget', label: 'Budget' }, { value: 'previsione', label: 'Previsione' }, { value: 'calcolatori', label: 'Calcolatori' }]}
       />
       </div>
       <div className="spacer" />
@@ -28,6 +30,7 @@ export function PlanPage() {
       {view === 'abbonamenti' && <SubscriptionsView />}
       {view === 'budget' && <Budgets />}
       {view === 'previsione' && <ForecastView />}
+      {view === 'calcolatori' && <CalculatorsView />}
     </section>
   );
 }
@@ -114,6 +117,8 @@ function Deadlines() {
 
 function CompleteSheet({ r, onClose }: { r: Reminder; onClose: () => void }) {
   const { db, toast } = useApp();
+  const acc = useQuery((d) => (r.account_id ? repo.listAccounts(d).find((a) => a.id === r.account_id) ?? null : null), [r.account_id]);
+  const short = acc && r.amount_cents && r.amount_cents < 0 && acc.balance_cents + r.amount_cents < 0 ? acc : null;
   const done = (record: boolean) => {
     plan.completeReminder(db, r.id, { record });
     toast(record ? 'Fatto, e movimento registrato.' : 'Segnata come fatta.');
@@ -126,6 +131,9 @@ function CompleteSheet({ r, onClose }: { r: Reminder; onClose: () => void }) {
         {r.amount_cents ? <> · <Money cents={r.amount_cents} signed /></> : null}.
         {r.recurrence !== 'nessuna' ? ' Passerà alla scadenza successiva.' : ''}
       </p>
+      {short && (
+        <p className="warn">Su {short.name} ci sono {formatCents(short.balance_cents)}: dopo il pagamento andresti a {formatCents(short.balance_cents + r.amount_cents!)}. Controlla di avere il fido o paga da un altro conto.</p>
+      )}
       <div className="stack">
         {r.amount_cents && r.account_id ? (
           <button className="btn primary wide" onClick={() => done(true)}>Pagata: registra anche il movimento</button>
@@ -216,11 +224,14 @@ function ReminderEditor({ reminder, preset, onClose }: { reminder: Reminder | nu
 
 function Budgets() {
   const { db } = useApp();
-  const month = todayIso().slice(0, 7);
+  const [month, setMonth] = useState(todayIso().slice(0, 7));
   const rows = useQuery((d) => plan.budgetForecast(d, month), [month]);
   const [adding, setAdding] = useState<plan.BudgetRow | 'new' | null>(null);
   const tot = rows.reduce((s, r) => ({ b: s.b + r.budget_cents, s: s.s + r.spent_cents, p: s.p + r.projected_cents }), { b: 0, s: 0, p: 0 });
-  const dayShare = Number(todayIso().slice(8, 10)) / 30;
+  const today = todayIso();
+  const isCurrent = month === today.slice(0, 7);
+  const daysInMonth = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
+  const dayShare = Number(today.slice(8, 10)) / daysInMonth;
   return (
     <>
       <div className="actions left">
@@ -230,22 +241,26 @@ function Budgets() {
         <Empty>Un budget è un tetto di spesa mensile per una categoria (es. Alimentari 500 €). Ti dico come finirai il mese al ritmo attuale, con un semaforo, e ti avviso prima di sforare.</Empty>
       ) : (
         <div className="card">
-          <h2>{formatMonth(month)}</h2>
-          <p className="muted small">Speso {formatCents(tot.s)} su {formatCents(tot.b)} · previsione a fine mese <b>{formatCents(tot.p)}</b>. La barra chiara è la previsione, la linea verticale indica a che punto del mese siamo.</p>
+          <div className="month-nav">
+            <button className="btn small" aria-label="Mese prima" onClick={() => setMonth(addMonths(`${month}-01`, -1, 1).slice(0, 7))}>‹</button>
+            <h2>{formatMonth(month)}</h2>
+            <button className="btn small" aria-label="Mese dopo" onClick={() => setMonth(addMonths(`${month}-01`, 1, 1).slice(0, 7))}>›</button>
+          </div>
+          <p className="muted small">Speso {formatCents(tot.s)} su {formatCents(tot.b)} · previsione a fine mese <b>{formatCents(tot.p)}</b>. {isCurrent ? 'La barra chiara è la previsione, la linea verticale indica a che punto del mese siamo.' : month < today.slice(0, 7) ? 'Mese chiuso: la barra mostra quanto hai speso.' : 'Mese futuro: la barra mostra le scadenze già note.'}</p>
           <ul className="list">
             {rows.map((r) => {
-              const p = r.spent_cents / r.budget_cents;
+              const p = r.budget_cents > 0 ? r.spent_cents / r.budget_cents : 1;
               return (
                 <li key={r.category_id}>
                   <button className="row budget-row" onClick={() => setAdding(r)}>
                     <div>
-                      <div className="row-title"><span className={`lamp small ${r.level}`} aria-label={r.level === 'verde' ? 'In linea' : r.level === 'arancio' ? 'Attenzione' : 'Fuori budget'} /> {r.label}</div>
+                      <div className="row-title"><span className={`lamp small ${r.level}`} aria-label={r.level === 'verde' ? 'In linea' : r.level === 'arancio' ? 'Attenzione' : 'Fuori budget'} /> {r.label}{r.rollover ? <span className="split-badge" title="L'avanzo passa al mese dopo">↻ riporto</span> : null}{r.custom_month ? <span className="split-badge">tetto del mese</span> : null}</div>
                       <div className="meter">
                         <div className="meter-proj" style={{ width: `${Math.min(100, (r.projected_cents / r.budget_cents) * 100)}%` }} />
                         <div className={`meter-fill ${p >= 1 ? 'm-over' : r.level === 'rosso' ? 'm-over' : r.level === 'arancio' ? 'm-warn' : ''}`} style={{ width: `${Math.min(100, p * 100)}%` }} />
-                        <div className="meter-today" style={{ left: `${Math.min(100, dayShare * 100)}%` }} />
+                        {isCurrent && <div className="meter-today" style={{ left: `${Math.min(100, dayShare * 100)}%` }} />}
                       </div>
-                      <div className="row-sub">{formatCents(r.spent_cents)} di {formatCents(r.budget_cents)} · {p >= 1 ? `superato di ${formatCents(r.spent_cents - r.budget_cents)}` : `restano ${formatCents(r.budget_cents - r.spent_cents)}`} · a fine mese circa {formatCents(r.projected_cents)}{r.upcoming_cents ? ` (con ${formatCents(r.upcoming_cents)} di scadenze)` : ''}</div>
+                      <div className="row-sub">{formatCents(r.spent_cents)} di {formatCents(r.budget_cents)} · {p >= 1 ? `superato di ${formatCents(r.spent_cents - r.budget_cents)}` : `restano ${formatCents(r.budget_cents - r.spent_cents)}`} · a fine mese circa {formatCents(r.projected_cents)}{r.upcoming_cents ? ` (con ${formatCents(r.upcoming_cents)} di scadenze)` : ''}{r.carry_cents ? ` · ${r.carry_cents > 0 ? 'avanzo' : 'sforamento'} dai mesi prima ${formatCents(r.carry_cents)}` : ''}</div>
                     </div>
                   </button>
                 </li>
@@ -254,22 +269,30 @@ function Budgets() {
           </ul>
         </div>
       )}
-      {adding && <BudgetEditor row={adding === 'new' ? null : adding} onClose={() => setAdding(null)} db={db} />}
+      {adding && <BudgetEditor row={adding === 'new' ? null : adding} month={month} onClose={() => setAdding(null)} db={db} />}
     </>
   );
 }
 
-function BudgetEditor({ row, onClose }: { row: plan.BudgetRow | null; onClose: () => void; db: unknown }) {
+function BudgetEditor({ row, month, onClose }: { row: plan.BudgetRow | null; month: string; onClose: () => void; db: unknown }) {
   const { db } = useApp();
   const [cat, setCat] = useState<number | null>(row?.category_id ?? null);
-  const [amount, setAmount] = useState(row ? centsToInput(row.budget_cents) : '');
+  const [amount, setAmount] = useState(row ? centsToInput(row.default_cents) : '');
+  const [rollover, setRollover] = useState(!!row?.rollover);
+  const [monthAmount, setMonthAmount] = useState(row?.custom_month ? centsToInput(row.base_cents) : '');
   const avg = useQuery((d) => (cat ? plan.averageSpend(d, cat) : 0), [cat]);
   const [error, setError] = useState<string | null>(null);
   function save() {
     if (!cat) return setError('Scegli la categoria.');
     const c = inputToCents(amount);
     if (c == null || c <= 0) return setError('Importo non valido.');
-    plan.setBudget(db, cat, c);
+    const mc = monthAmount.trim() ? inputToCents(monthAmount) : null;
+    if (monthAmount.trim() && (mc == null || mc < 0)) return setError('Tetto del mese non valido.');
+    db.transaction(() => {
+      plan.setBudget(db, cat, c);
+      if (rollover !== !!row?.rollover) plan.setBudgetRollover(db, cat, rollover, rollover ? month : undefined);
+      plan.setBudgetMonth(db, cat, month, mc);
+    });
     onClose();
   }
   return (
@@ -283,6 +306,16 @@ function BudgetEditor({ row, onClose }: { row: plan.BudgetRow | null; onClose: (
         <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" />
       </Field>
       {avg > 0 && !amount && <button className="btn small" onClick={() => setAmount(centsToInput(avg))}>Usa la media ({formatCents(avg)})</button>}
+      <label className="check">
+        <input type="checkbox" checked={rollover} onChange={(e) => setRollover(e.target.checked)} />
+        <span>Riporta l&rsquo;avanzo al mese dopo <span className="muted small">(e lo sforamento si recupera nei mesi seguenti)</span></span>
+      </label>
+      <Field label={`Solo per ${formatMonth(month)}: tetto diverso (€)`} hint="Es. dicembre con i regali. Lascia vuoto per usare il tetto mensile.">
+        <input inputMode="decimal" value={monthAmount} onChange={(e) => setMonthAmount(e.target.value)} placeholder={amount || '0,00'} />
+      </Field>
+      {row && row.carry_cents !== 0 && (
+        <p className="small">{row.carry_cents > 0 ? 'Avanzo' : 'Sforamento'} portato dai mesi prima: <b>{formatCents(row.carry_cents)}</b> · disponibile in {formatMonth(month)}: <b>{formatCents(row.budget_cents)}</b></p>
+      )}
       {error && <p className="error">{error}</p>}
       <div className="actions">
         {row && <button className="btn danger" onClick={() => { plan.setBudget(db, row.category_id, null); onClose(); }}>Togli budget</button>}
