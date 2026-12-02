@@ -1,71 +1,212 @@
-# Quadra · finanza personale
+# Quadra · finanza personale, familiare e d'impresa
 
-Web app installabile (PWA) per la gestione delle finanze personali e familiari.
-I dati restano **solo sul telefono**, in un database SQLite cifrato con il PIN dell'utente.
-Nessun server riceve movimenti, saldi o file della banca.
+Quadra è un'app per tenere i conti di casa e di una piccola impresa (anche agricola) **senza mandare i propri dati a nessuno**.
+Si importano gli estratti conto della banca, Quadra li ordina, li categorizza, calcola budget, scadenze, previsioni, patrimonio e tasse stimate.
+Tutto resta **sul telefono di chi la usa**, cifrato con il suo PIN.
 
-Stato: **fase 1a** (conti, import da file, categorie e regole, giroconti, cruscotto, backup cifrato).
-Piano completo: documento "Web app finanza personale e agricola: analisi e piano".
+- **Sito (PWA, versione web):** https://antrizz.github.io/quadra/
+- **App Android:** stessa app impacchettata con Capacitor, in preparazione per Google Play
+- **Versione attuale:** 1.3 (vedi `src/version.ts`)
+- **Roadmap e diagramma PERT:** [docs/ROADMAP.md](docs/ROADMAP.md)
 
-## Come funziona
+---
+
+## Indice
+
+1. [Principi](#principi)
+2. [Cosa fa](#cosa-fa)
+3. [Privacy: nessun dato raccolto](#privacy-nessun-dato-raccolto)
+4. [Architettura](#architettura)
+5. [Struttura del codice](#struttura-del-codice)
+6. [Sviluppo in locale](#sviluppo-in-locale)
+7. [Pubblicazione](#pubblicazione)
+8. [Installazione sul telefono](#installazione-sul-telefono)
+9. [Regole per chi contribuisce](#regole-per-chi-contribuisce)
+10. [Limiti noti](#limiti-noti)
+11. [Licenza](#licenza)
+
+---
+
+## Principi
+
+| Principio | Cosa significa in pratica |
+| --- | --- |
+| **Locale prima di tutto** | Nessun server di Quadra, nessun account, nessuna sincronizzazione. Ogni persona usa il proprio telefono e il proprio PIN. |
+| **Nessun dato raccolto** | Quadra non riceve movimenti, saldi, file, statistiche d'uso né crash. Il browser blocca per regola (CSP) ogni connessione verso altri siti. |
+| **Funziona offline** | Nell'app Android i file sono dentro l'APK; sul sito un service worker li tiene in cache. |
+| **Import da file** | Niente open banking: si caricano CSV, Excel o estratti conto standard scaricati dall'home banking. |
+| **Contesto italiano** | IRPEF, IMU, regimi fiscali, INPS (anche coltivatori diretti e IAP), fattura elettronica, formati delle banche italiane. |
+| **Intelligente, ma spiegabile** | Categorie automatiche con regole visibili, previsioni di cassa, avvisi e promemoria. L'AI è facoltativa e spenta di default. |
+
+## Cosa fa
+
+Le schede in basso sono: **Cruscotto · Movimenti · Importa · Conti · Piano · Impresa · Altro**.
+
+### Casa e famiglia
+
+- **Cruscotto:** panoramica a riquadri personalizzabile, statistiche, "Ti restano da spendere" in base a budget e obiettivi. Si può scegliere su quali conti ragionare: tutto si ricalcola sui conti selezionati.
+- **Movimenti:** ricerca, filtri salvati, selezione multipla, etichette, scontrino diviso su più categorie, allegati e garanzie.
+- **Importa:** CSV (UTF-8 o Windows-1252, separatore riconosciuto da solo), Excel `.xlsx` e i formati standard **CAMT.053, OFX/QFX, QIF, MT940**. Riconoscimento automatico delle colonne, ricordato per ogni conto. Formati provati: Revolut, Satispay, BancoPosta/Postepay, BBVA, PayPal, Scalable Capital e banche tradizionali. Duplicati e giroconti tra i propri conti vengono riconosciuti.
+- **Conti:** conti correnti, carte, contanti, buoni pasto e welfare, conti titoli, fondo pensione (aggiornato dal rendiconto annuale), mutui, prestiti e linee di credito con piano di ammortamento.
+- **Piano:** scadenze e promemoria (con notifiche locali e calendario `.ics`), abbonamenti, budget mensili con riporto, previsione di cassa, calcolatori.
+- **Patrimonio e investimenti:** patrimonio netto nel tempo, titoli con prezzo medio di carico, obiettivi con quota mensile, salvadanai, scenari Monte Carlo e PAC fino a 30 anni, calcolo FIRE.
+- **Persone:** prestiti tra persone e chi deve cosa a chi.
+
+### Impresa (anche agricola)
+
+Scheda **Impresa** con sezioni Fatture, IVA, Tasse, Finanza, Campo (solo attività agricole) e Lavoro:
+
+- fatture emesse e ricevute, lettura della fattura elettronica (FatturaPA XML);
+- liquidazione IVA mensile o trimestrale;
+- stima di imposte e contributi per regime fiscale e gestione INPS, con regole fiscali per anno (sono **stime**, non sostituiscono il commercialista);
+- terreni, operazioni colturali, beni strumentali, lavori e ore dei collaboratori;
+- ambiti **Casa / Impresa / Insieme** per tenere separati o vedere insieme i conti personali e quelli dell'attività.
+
+### Sicurezza e backup
+
+- PIN obbligatorio, sblocco con impronta proposto all'accesso, codice di recupero del PIN.
+- Backup cifrato in un file `.finbak` (lo stesso formato del salvataggio interno), salvabile sul telefono o condivisibile.
+- Spia di stato del backup in alto (verde / arancio / rosso).
+
+### Aiuto AI (facoltativo)
+
+In **Altro › Aiuto AI** si può accendere un aiuto per organizzare i movimenti importati. È **spento di default**. Se l'utente lo accende, inserisce la **propria** chiave di un fornitore (Anthropic, OpenAI o Google) e preme "Organizza con l'AI": solo allora le descrizioni dei movimenti partono **dal telefono direttamente verso quel fornitore**, senza passare da server di Quadra.
+
+## Privacy: nessun dato raccolto
+
+Quadra **non raccoglie alcun dato**. Non c'è un backend, non ci sono analytics, non c'è un account.
+
+| Dato | Dove sta | Chi lo vede |
+| --- | --- | --- |
+| Movimenti, conti, fatture, allegati | Database SQLite cifrato sul dispositivo (IndexedDB) | Solo chi conosce il PIN |
+| Backup `.finbak` | Dove lo salva l'utente | Solo chi conosce il PIN |
+| Abbonamento | Gestito da Google Play | Google (come per ogni acquisto su Play) |
+| Movimenti inviati all'AI | Solo se l'utente accende l'aiuto AI con la sua chiave | Il fornitore AI scelto dall'utente |
+
+Garanzie tecniche:
+
+- **Content Security Policy** in `index.html`: `connect-src` permette solo l'app stessa e i tre servizi AI facoltativi; `img-src`, `font-src` e `form-action` non permettono siti esterni. Anche un errore nel codice non può spedire dati altrove.
+- **Font inclusi** nell'app (`@fontsource`), nessuna richiesta a Google Fonts.
+- **Backup automatico di Android disattivato** (`allowBackup=false`): i dati non finiscono su cloud senza che l'utente lo scelga.
+- **WebView senza debug** nelle build di rilascio.
+
+Testi legali: [`public/privacy.html`](public/privacy.html) e [`public/termini.html`](public/termini.html), visibili anche in **Altro › Privacy e note legali**.
+
+> **Nota sulla pubblicità (in programma).** Se nella versione gratuita verrà aggiunto un banner pubblicitario, la rete pubblicitaria (es. Google AdMob) tratta dati propri, come l'ID pubblicitario del dispositivo. I dati finanziari restano comunque solo sul telefono, ma privacy policy, consenso (UMP/GDPR) e scheda "Sicurezza dei dati" di Google Play andranno aggiornati prima di attivarla. Vedi la [roadmap](docs/ROADMAP.md).
+
+## Architettura
+
+```mermaid
+flowchart LR
+  subgraph Telefono["Telefono dell'utente"]
+    UI["Interfaccia<br/>React + TypeScript"]
+    DB[("SQLite in WebAssembly<br/>sql.js, in memoria")]
+    VAULT["Cifratura<br/>AES-GCM 256<br/>chiave da PIN (PBKDF2)"]
+    IDB[("IndexedDB<br/>archivio cifrato")]
+    FILE["File .finbak<br/>backup cifrato"]
+    UI <--> DB
+    DB -- "dopo ogni modifica" --> VAULT --> IDB
+    VAULT --> FILE
+  end
+  BANCA["Estratti conto<br/>CSV, XLSX, CAMT, OFX, QIF, MT940"] -- "import dal file" --> UI
+  UI -. "solo se acceso,<br/>con la chiave dell'utente" .-> AI["Fornitore AI<br/>scelto dall'utente"]
+  PLAY["Google Play<br/>abbonamento"] <-. "solo app Android" .-> UI
+```
 
 | Parte | Scelta |
 | --- | --- |
-| Interfaccia | React + TypeScript + Vite, installabile come PWA |
-| Database | SQLite in WebAssembly (sql.js), tenuto in memoria |
-| Salvataggio | Dopo ogni modifica il database viene cifrato (AES-GCM 256, chiave da PIN con PBKDF2-SHA256, 600.000 iterazioni) e salvato in IndexedDB |
-| Backup | Lo stesso archivio cifrato, scaricato come file `.finbak` |
-| Import | CSV (UTF-8 o Windows-1252, separatore riconosciuto da solo) ed Excel `.xlsx`, letti nel browser |
-| Offline | Service worker che tiene in cache i file dell'app |
+| Interfaccia | React 19 + TypeScript + Vite, icone `lucide-react`, font Inter e Source Serif 4 inclusi |
+| Database | SQLite in WebAssembly (`sql.js`), tenuto in memoria; schema e migrazioni in `src/db/` |
+| Salvataggio | Dopo ogni modifica il database è cifrato (AES-GCM 256, chiave dal PIN con PBKDF2-SHA256, 600.000 iterazioni) e salvato in IndexedDB |
+| Importi | Sempre in **centesimi interi**, mai numeri decimali |
+| Versione web | PWA installabile, service worker per l'offline, pubblicata su GitHub Pages |
+| Versione Android | Stessa app con [Capacitor](https://capacitorjs.com) 8: file dentro l'APK, condivisione e stampa native, notifiche locali, impronta |
+| Abbonamento | `cordova-plugin-purchase`, prodotto `quadra_mensile` su Google Play, senza server (verifica sul dispositivo) |
 
-Struttura del codice:
+Differenze tra sito e app Android: `src/platform/native.ts`.
 
-- `src/crypto/vault.ts` cifratura e formato del file
-- `src/db/` schema e accesso al database (le migrazioni si aggiungono in coda)
-- `src/domain/` logica: importi in centesimi, date, regole, giroconti, report
-- `src/import/` lettura file e riconoscimento automatico delle colonne
-- `src/ui/` schermate
-- `tests/` test automatici della logica
+## Struttura del codice
 
-## Comandi
+```text
+src/
+  ai/         aiuto AI facoltativo (motore e chiamate dirette ai fornitori)
+  crypto/     cifratura (vault.ts), impronta, codice di recupero
+  db/         schema SQLite e accesso al database (migrazioni in coda)
+  domain/     logica: importi, date, regole, giroconti, report, budget, prestiti,
+              investimenti, fisco, IVA, fatture, impresa e campo, scenari
+  import/     lettura dei file, riconoscimento colonne, formati standard
+  platform/   Android: abbonamento, backup sul telefono, notifiche, funzioni native
+  storage/    IndexedDB
+  ui/         schermate React
+  version.ts  versione mostrata nell'app (da aumentare a ogni pubblicazione)
+tests/        test automatici della logica (Vitest)
+public/       icone, manifest PWA, service worker, pagine legali
+android/      progetto Android generato da Capacitor (+ PrintPlugin.java)
+scripts/      generazione icone Android
+docs/         roadmap e diagramma PERT
+.github/workflows/
+  pages.yml   pubblica il sito su GitHub Pages a ogni push su main
+  android.yml compila l'APK di prova (e il bundle firmato se ci sono le chiavi)
+```
+
+## Sviluppo in locale
+
+Serve **Node.js 22**.
 
 ```bash
 npm install
-npm run dev       # sviluppo su http://localhost:5173
-npm test          # test della logica
-npm run build     # versione da pubblicare in dist/
+npm run dev         # sviluppo su http://localhost:5173
+npm test            # test della logica (Vitest)
+npm run typecheck   # controllo dei tipi
+npm run build       # versione da pubblicare in dist/
+```
+
+Per l'app Android serve anche Android Studio (o l'SDK Android) e Java 21:
+
+```bash
+npm run android:sync   # build web + copia in android/
+npx cap open android   # apre il progetto in Android Studio
+npm run android:icons  # rigenera icone e schermate di avvio
 ```
 
 ## Pubblicazione
 
-`dist/` contiene solo file statici: si può pubblicare su qualsiasi hosting statico in HTTPS.
-Il workflow `.github/workflows/pages.yml` pubblica automaticamente su GitHub Pages a ogni push su `main`
-(in Settings → Pages scegliere "GitHub Actions" come sorgente).
-
-## Installazione sul telefono Android
-
-1. Apri l'indirizzo dell'app con Chrome.
-2. Menu ⋮ → "Installa app" (o "Aggiungi a schermata Home").
-3. Ogni persona usa il proprio telefono e il proprio PIN: i dati non passano tra dispositivi.
-
-## Limiti noti della fase 1a
-
-- Se si dimentica il PIN i dati non sono recuperabili (by design).
-- Non legge PDF né il vecchio formato `.xls`.
-- I formati di Revolut, BBVA e delle banche tradizionali vanno verificati su file reali; il riconoscimento delle colonne è automatico ma modificabile, e la scelta viene ricordata per ogni conto.
-
-## App Android (Google Play)
-
-L'app Android è la stessa app web impacchettata con [Capacitor](https://capacitorjs.com): i file stanno dentro l'APK,
-quindi funziona offline dal primo avvio e non dipende da un sito pubblico.
-
-| Cosa | Dove |
+| Cosa | Come |
 | --- | --- |
-| Configurazione | `capacitor.config.ts` (id `io.github.antrizz.quadra`) |
-| Progetto Android | `android/` (stampa nativa in `PrintPlugin.java`, backup automatico di Android disattivato) |
-| Differenze sito/app | `src/platform/native.ts`: file condivisi con "Condividi" di Android, stampa nativa, niente service worker né impronta |
-| Abbonamento | `src/platform/billing.ts` e `src/ui/NativeShell.tsx`: 30 giorni di prova, poi abbonamento `quadra_mensile` su Google Play; se scade, il backup resta esportabile |
-| Build | `.github/workflows/android.yml`: APK di prova a ogni modifica; bundle firmato se nei segreti c'è la chiave di caricamento |
+| **Sito** | Ogni push su `main` esegue `.github/workflows/pages.yml` e pubblica `dist/` su GitHub Pages (Settings › Pages › Source: GitHub Actions). |
+| **APK di prova** | `.github/workflows/android.yml` compila un APK debug a ogni modifica. Da `main` va nella pre-release `apk-di-prova` e nel ramo `apk`; da una PR nel ramo `apk-pr`. La chiave di firma di prova è fissa, così l'APK si aggiorna senza disinstallare. |
+| **Google Play** | Su `main`, se nei segreti del repository ci sono `QUADRA_KEYSTORE_BASE64` e gli altri dati della chiave di caricamento, il workflow produce anche il bundle firmato `.aab` da caricare in Play Console. |
 
-Comandi in locale (serve Android Studio o l'SDK Android): `npm run android:sync`, poi `npx cap open android`.
-Icone e schermate di avvio si rigenerano con `npm run android:icons`.
+Prima di ogni pubblicazione: aumentare `APP_VERSION` in `src/version.ts`, far passare `npm test` e `npm run build`.
+
+> Attenzione: cambiare indirizzo del sito (per esempio passando da GitHub Pages ad altro hosting) **non sposta i dati** degli utenti, perché IndexedDB è legato all'indirizzo. Prima di un cambio serve far fare a tutti un backup `.finbak` e il ripristino sul nuovo indirizzo.
+
+## Installazione sul telefono
+
+**App Android (consigliata):** installare l'APK di prova (o, quando sarà pubblicata, l'app da Google Play).
+
+**Sito come app:**
+
+1. Aprire https://antrizz.github.io/quadra/ con Chrome.
+2. Menu ⋮ › "Installa app" (o "Aggiungi a schermata Home").
+3. Scegliere il PIN. Alla prima apertura una configurazione guidata aiuta a creare i conti.
+
+## Regole per chi contribuisce
+
+- **Mai dati reali nel repository:** né estratti conto, né saldi, PIN, nomi di fondi o persone. Nei test si usano solo valori di fantasia.
+- **Nessun servizio esterno nuovo** senza aggiornare CSP, privacy policy e questo README.
+- Importi sempre in centesimi; date in formato `YYYY-MM-DD`.
+- Le modifiche allo schema si aggiungono **in coda** come migrazioni, mai modificando quelle già pubblicate.
+- Ogni nuova funzione deve funzionare **offline**.
+- Testi dell'interfaccia in italiano semplice; le spiegazioni più tecniche vanno dietro un "?".
+
+## Limiti noti
+
+- Se si dimenticano PIN **e** codice di recupero, i dati non sono recuperabili (by design: nessuno ha una copia).
+- Niente sincronizzazione tra dispositivi: per spostare i dati si usa il backup `.finbak`.
+- Non legge PDF né il vecchio formato Excel `.xls`.
+- Le stime fiscali dipendono dalle regole dell'anno inserite nel codice e vanno verificate col commercialista.
+
+## Licenza
+
+Software proprietario: vedi [LICENSE](LICENSE). Il codice è visibile ma non è concessa alcuna licenza d'uso, copia o modifica senza permesso scritto del titolare.
