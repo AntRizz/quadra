@@ -27,8 +27,9 @@ function precacheList(): Plugin {
     closeBundle() {
       const path = join(outDir, 'sw.js');
       const src = readFileSync(path, 'utf8');
-      // anche i file di public/ (icone, pagine statiche), tranne il service worker stesso
-      const statics = publicDir ? readdirSync(publicDir).filter((f) => f !== 'sw.js' && !f.startsWith('.') && statSync(join(publicDir, f)).isFile()) : [];
+      // anche i file di public/ (icone, pagine statiche), tranne il service worker stesso e i file di configurazione
+      // dell'hosting come _headers (Cloudflare li legge ma non li serve: in cache farebbero fallire l'installazione)
+      const statics = publicDir ? readdirSync(publicDir).filter((f) => f !== 'sw.js' && !f.startsWith('.') && !f.startsWith('_') && statSync(join(publicDir, f)).isFile()) : [];
       const list = ['./', ...[...new Set(['index.html', ...files, ...statics])].sort().map((f) => `./${f}`)];
       const version = createHash('sha256').update(list.join('\n')).digest('hex').slice(0, 10);
       const out = src
@@ -40,7 +41,7 @@ function precacheList(): Plugin {
   };
 }
 
-// base relativa: l'app funziona anche se pubblicata in una sottocartella (es. GitHub Pages)
+// base relativa: l'app funziona anche se pubblicata in una sottocartella (GitHub Pages) o alla radice (Cloudflare Pages)
 export default defineConfig({
   base: './',
   plugins: [react(), precacheList()],

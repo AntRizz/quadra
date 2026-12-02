@@ -39,8 +39,12 @@ npm run build     # versione da pubblicare in dist/
 ## Pubblicazione
 
 `dist/` contiene solo file statici: si può pubblicare su qualsiasi hosting statico in HTTPS.
-Il workflow `.github/workflows/pages.yml` pubblica automaticamente su GitHub Pages a ogni push su `main`
-(in Settings → Pages scegliere "GitHub Actions" come sorgente).
+- `.github/workflows/cloudflare.yml` pubblica su **Cloudflare Pages** (piano gratuito) a ogni push su `main`,
+  appena nei segreti del repository ci sono `CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID`.
+  Cloudflare riceve solo `dist/` già testata: non ha accesso al codice. Funziona anche con il repository privato.
+- `.github/workflows/pages.yml` pubblica su GitHub Pages finché il repository è pubblico; con il repository privato si salta da solo.
+
+Passaggi per rendere privato il repository senza perdere i dati: [docs/repo-privato-cloudflare.md](docs/repo-privato-cloudflare.md).
 
 ## Installazione sul telefono Android
 

@@ -1,0 +1,11 @@
+# Intestazioni di sicurezza per Cloudflare Pages (GitHub Pages ignora questo file).
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()
+  Cross-Origin-Opener-Policy: same-origin
+
+# il service worker va sempre ricontrollato, così gli aggiornamenti arrivano subito
+/sw.js
+  Cache-Control: no-cache
