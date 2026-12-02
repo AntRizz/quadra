@@ -22,18 +22,23 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(s);
 }
 
-/**
- * Nell'app: scrive il file nella cache privata dell'app e apre "Condividi" di Android,
- * da cui l'utente sceglie dove metterlo (Download, Drive, email…). Il file in cache viene sovrascritto al prossimo salvataggio.
- */
-export async function shareFile(bytes: Uint8Array | string, fileName: string): Promise<void> {
-  const data = typeof bytes === 'string' ? new TextEncoder().encode(bytes) : bytes;
-  const [{ Filesystem, Directory }, { Share }] = await Promise.all([import('@capacitor/filesystem'), import('@capacitor/share')]);
-  const { uri } = await Filesystem.writeFile({ path: fileName, data: toBase64(data), directory: Directory.Cache });
-  try {
-    await Share.share({ title: fileName, files: [uri], dialogTitle: 'Salva o invia il file' });
-  } catch (e) {
-    // chiudere la finestra di condivisione non è un errore
-    if (!/cancel/i.test(String((e as Error)?.message ?? e))) throw e;
-  }
+interface FilesPlugin {
+  save(o: { name: string; data: string; mime: string }): Promise<{ folder: string }>;
+  open(o: { name: string; data: string; mime: string; title?: string }): Promise<void>;
+}
+// plugin scritto nell'app Android: android/app/src/main/java/io/github/antrizz/quadra/FilesPlugin.java
+const QuadraFiles = registerPlugin<FilesPlugin>('QuadraFiles');
+
+const asBytes = (b: Uint8Array | string) => (typeof b === 'string' ? new TextEncoder().encode(b) : b);
+const bareMime = (m: string) => m.split(';')[0].trim();
+
+/** Nell'app: salva il file nel telefono, in Download/Quadra, senza passare da "Condividi". Restituisce la cartella. */
+export async function saveToDevice(bytes: Uint8Array | string, fileName: string, mime: string): Promise<string> {
+  const r = await QuadraFiles.save({ name: fileName, data: toBase64(asBytes(bytes)), mime: bareMime(mime) });
+  return r.folder;
+}
+
+/** Nell'app: apre il file con un'altra app ("Apri con", es. Calendario per le scadenze .ics). */
+export async function openWithApp(bytes: Uint8Array | string, fileName: string, mime: string, title?: string): Promise<void> {
+  await QuadraFiles.open({ name: fileName, data: toBase64(asBytes(bytes)), mime: bareMime(mime), title });
 }

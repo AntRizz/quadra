@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
+import { AccountDot, Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
 import * as repo from '../domain/repo';
-import { ACCOUNT_KINDS, type AccountKind, type Scope } from '../domain/types';
+import { ACCOUNT_KINDS, isValued, type AccountKind, type Scope } from '../domain/types';
 import { businessProfile } from '../domain/business';
 import { GoalsSection, LoansSection } from './Wealth';
 import { PropertiesSection } from './Fisco';
@@ -13,7 +13,7 @@ import { formatDate, todayIso } from '../domain/dates';
 const INSTITUTIONS = ['Revolut', 'Satispay', 'BBVA', 'Poste Italiane', 'Scalable Capital', 'PayPal', 'Intesa Sanpaolo', 'UniCredit', 'BPER', 'Banco BPM', 'Crédit Agricole', 'Fineco', 'Altra banca'];
 
 export function Accounts() {
-  const accounts = useQuery((db) => repo.listAccounts(db, true).map((a) => (a.kind === 'investimenti' ? { ...a, balance_cents: marketValue(db, a) } : a)));
+  const accounts = useQuery((db) => repo.listAccounts(db, true).map((a) => (isValued(a.kind) ? { ...a, balance_cents: marketValue(db, a) } : a)));
   const [editing, setEditing] = useState<repo.AccountWithBalance | 'new' | null>(null);
   const hasImpresa = accounts.some((a) => a.scope === 'impresa');
   return (
@@ -34,8 +34,8 @@ export function Accounts() {
                 <li key={a.id}>
                   <button className={`row ${a.archived ? 'archived' : ''}`} onClick={() => setEditing(a)}>
                     <div>
-                      <div className="row-title">{a.name}{a.archived ? ' (archiviato)' : ''}</div>
-                      <div className="row-sub">{ACCOUNT_KINDS.find((k) => k.value === a.kind)?.label}{a.institution ? ` · ${a.institution}` : ''} · {a.tx_count} movimenti</div>
+                      <div className="row-title"><AccountDot color={a.color} />{a.name}{a.archived ? ' (archiviato)' : ''}</div>
+                      <div className="row-sub">{a.note ? `${a.note} · ` : ''}{ACCOUNT_KINDS.find((k) => k.value === a.kind)?.label}{a.institution ? ` · ${a.institution}` : ''} · {a.tx_count} movimenti</div>
                     </div>
                     <Money cents={a.balance_cents} currency={a.currency} />
                   </button>
@@ -68,6 +68,8 @@ function AccountEditor({ account, onClose }: { account: repo.AccountWithBalance 
   const [openingDate, setOpeningDate] = useState(account?.opening_date ?? '');
   const [archived, setArchived] = useState(!!account?.archived);
   const [scope, setScope] = useState<Scope>(account?.scope ?? 'casa');
+  const [color, setColor] = useState(account?.color ?? '');
+  const [note, setNote] = useState(account?.note ?? '');
   const hasBiz = useQuery((d) => businessProfile(d) != null);
   const [error, setError] = useState<string | null>(null);
 
@@ -75,7 +77,7 @@ function AccountEditor({ account, onClose }: { account: repo.AccountWithBalance 
     if (!name.trim()) return setError('Dai un nome al conto.');
     const cents = inputToCents(opening);
     if (cents == null) return setError('Saldo iniziale non valido (es. 1250,00 oppure -30,00).');
-    const data = { name, kind, institution: institution || null, currency, opening_balance_cents: cents, opening_date: openingDate || null, scope };
+    const data = { name, kind, institution: institution || null, currency, opening_balance_cents: cents, opening_date: openingDate || null, scope, color: color || null, note };
     if (account) repo.updateAccount(db, account.id, { ...data, archived });
     else repo.createAccount(db, data);
     onClose();
@@ -96,6 +98,17 @@ function AccountEditor({ account, onClose }: { account: repo.AccountWithBalance 
       <Field label="Tipo">
         <Picker value={kind} onChange={setKind} title="Tipo di conto" options={ACCOUNT_KINDS.map((k) => ({ value: k.value, label: k.label }))} />
       </Field>
+      <div className="grid2">
+        <Field label="A cosa serve" hint="Facoltativo, es. Spese, Domiciliazioni, Cuscinetto.">
+          <input value={note} onChange={(e) => setNote(e.target.value)} />
+        </Field>
+        <Field label="Colore">
+          <span className="color-pick">
+            <input type="color" value={color || '#888888'} onChange={(e) => setColor(e.target.value)} aria-label="Colore del conto" />
+            {color && <button type="button" className="btn small" onClick={() => setColor('')}>Nessuno</button>}
+          </span>
+        </Field>
+      </div>
       <Field label="Istituto">
         <input list="institutions" value={institution} onChange={(e) => setInstitution(e.target.value)} />
         <datalist id="institutions">
@@ -110,7 +123,7 @@ function AccountEditor({ account, onClose }: { account: repo.AccountWithBalance 
           <input type="date" value={openingDate} onChange={(e) => setOpeningDate(e.target.value)} />
         </Field>
       </div>
-      {account && account.kind !== 'investimenti' && <RealBalance account={account} onDone={onClose} />}
+      {account && !isValued(account.kind) && <RealBalance account={account} onDone={onClose} />}
       {(hasBiz || scope === 'impresa') && (
         <Field label="Di chi è" group>
           <Segmented label="Di chi è" value={scope} onChange={setScope} options={[{ value: 'casa', label: '🏠 Casa' }, { value: 'impresa', label: '🚜 Impresa' }]} />

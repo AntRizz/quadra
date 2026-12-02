@@ -70,7 +70,7 @@ export function HoldingsPanel({ accountId }: { accountId: number }) {
           <div className="grid-wrap" style={{ marginTop: 10 }}>
             <table className="grid">
               <thead>
-                <tr><th>Titolo</th><th>Tipo</th><th className="num">Quote</th><th className="num">PMA</th><th className="num">Prezzo</th><th className="num">Valore</th><th className="num">Risultato</th></tr>
+                <tr><th>Titolo</th><th>Tipo</th><th className="num">Quote</th><th className="num">PMA</th><th className="num">Prezzo</th><th className="num">Valore</th><th className="num">Risultato</th><th /></tr>
               </thead>
               <tbody>
                 {pos.map((p) => (
@@ -82,9 +82,20 @@ export function HoldingsPanel({ accountId }: { accountId: number }) {
                     <td className="num">{eur(p.price)}{p.price_date ? <div className="small muted">{formatDate(p.price_date)}</div> : null}</td>
                     <td className="num">{formatCents(p.value_cents)}</td>
                     <td className={`num ${p.unrealized_cents >= 0 ? 'in' : ''}`}><Money cents={p.unrealized_cents} signed /><div className="small muted">{pct(p.unrealized_pct)}</div></td>
+                    <td>
+                      <button
+                        className="btn small"
+                        aria-label={`Elimina ${p.symbol}`}
+                        onClick={() => {
+                          if (!window.confirm(`Togliere ${p.symbol} e tutte le sue operazioni da questo conto? Non si può annullare.`)) return;
+                          h.deleteSymbol(db, accountId, p.symbol);
+                          toast(`${p.symbol} eliminato.`);
+                        }}
+                      >✕</button>
+                    </td>
                   </tr>
                 ))}
-                {!pos.length && <tr><td colSpan={7} className="muted">Nessun titolo in portafoglio: hai venduto tutto.</td></tr>}
+                {!pos.length && <tr><td colSpan={8} className="muted">Nessun titolo in portafoglio: hai venduto tutto.</td></tr>}
               </tbody>
             </table>
           </div>

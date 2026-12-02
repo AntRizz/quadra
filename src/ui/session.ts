@@ -1,7 +1,7 @@
 import initSqlJs, { type SqlJsStatic } from 'sql.js';
 import wasmUrl from 'sql.js/dist/sql-wasm-browser.wasm?url';
 import { Db } from '../db/database';
-import { isNative, shareFile } from '../platform/native';
+import { isNative, openWithApp, saveToDevice } from '../platform/native';
 import { deleteDeviceBackup, mirrorToDevice } from '../platform/deviceBackup';
 import { upgradeData } from '../domain/repo';
 import { todayIso } from '../domain/dates';
@@ -224,7 +224,8 @@ export async function wipeDevice() {
 
 export function downloadBytes(bytes: Uint8Array | string, fileName: string, mime: string) {
   if (isNative()) {
-    void shareFile(bytes, fileName).catch((e) => window.dispatchEvent(new CustomEvent('quadra-error', { detail: `File non salvato: ${(e as Error)?.message ?? e}` })));
+    // nel telefono, in Download/Quadra: niente finestra "Condividi"
+    void saveToDevice(bytes, fileName, mime).catch((e) => window.dispatchEvent(new CustomEvent('quadra-error', { detail: `File non salvato: ${(e as Error)?.message ?? e}` })));
     return;
   }
   const blob = new Blob([bytes as BlobPart], { type: mime });
@@ -236,4 +237,10 @@ export function downloadBytes(bytes: Uint8Array | string, fileName: string, mime
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+/** Nell'app apre il file con un'altra app (es. Calendario); sul sito lo scarica. */
+export function openOrDownload(bytes: Uint8Array | string, fileName: string, mime: string, title?: string) {
+  if (!isNative()) return downloadBytes(bytes, fileName, mime);
+  void openWithApp(bytes, fileName, mime, title).catch((e) => window.dispatchEvent(new CustomEvent('quadra-error', { detail: (e as Error)?.message ?? String(e) })));
 }

@@ -11,7 +11,7 @@ import { f24Schedule, reserveStatus, thresholds } from './tax';
 import { imuSchedule } from './fisco';
 import { businessProfile } from './business';
 import { listWarranties } from './extras';
-import type { Scope } from './types';
+import { isValued, type Scope } from './types';
 import {
   buildIcs,
   daysUntil,
@@ -71,6 +71,8 @@ export interface NetWorth {
   debts_cents: number; // debito residuo mutui e prestiti + saldi negativi delle carte di credito
   net_cents: number;
   credits_cents: number; // soldi prestati a persone, ancora da riavere
+  vouchers_cents: number; // buoni pasto e welfare: patrimonio ma non liquidità
+  pension_cents: number; // fondo pensione: patrimonio vincolato, a valore dell'ultimo rendiconto
 }
 
 /** Ambito di un finanziamento: esplicito, altrimenti dal conto di addebito. */
@@ -94,12 +96,14 @@ export function netWorth(db: Db, today = todayIso(), scope?: Scope | 'tutto' | n
   const accounts = listAccounts(db).filter((a) => a.currency === 'EUR' && (!sc || (a.scope ?? 'casa') === sc));
   const liquidity = accounts.filter((a) => LIQUID.has(a.kind)).reduce((s, a) => s + a.balance_cents, 0);
   const investments = accounts.filter((a) => a.kind === 'investimenti').reduce((s, a) => s + marketValue(db, a), 0);
-  const otherDebts = accounts.filter((a) => !LIQUID.has(a.kind) && a.kind !== 'investimenti' && a.balance_cents < 0).reduce((s, a) => s - a.balance_cents, 0);
+  const pension = accounts.filter((a) => a.kind === 'previdenza').reduce((s, a) => s + marketValue(db, a), 0);
+  const vouchers = accounts.filter((a) => a.kind === 'buoni').reduce((s, a) => s + Math.max(0, a.balance_cents), 0);
+  const otherDebts = accounts.filter((a) => !LIQUID.has(a.kind) && !isValued(a.kind) && a.kind !== 'buoni' && a.balance_cents < 0).reduce((s, a) => s - a.balance_cents, 0);
   const loans = loansWithStatus(db, today).filter((l) => !sc || loanScopeOf(db, l) === sc).reduce((s, l) => s + l.status.residual_cents, 0);
   const goals = listGoals(db, sc).reduce((s, g) => s + g.saved_cents, 0);
   const people = sc === 'impresa' ? { debts_cents: 0, credits_cents: 0 } : peopleTotals(db);
   const debts = loans + otherDebts + people.debts_cents;
-  return { liquidity_cents: liquidity, investments_cents: investments, goals_cents: goals, credits_cents: people.credits_cents, debts_cents: debts, net_cents: liquidity + investments + people.credits_cents - debts };
+  return { liquidity_cents: liquidity, investments_cents: investments, goals_cents: goals, credits_cents: people.credits_cents, vouchers_cents: vouchers, pension_cents: pension, debts_cents: debts, net_cents: liquidity + investments + vouchers + pension + people.credits_cents - debts };
 }
 
 // ---------- Budget ----------

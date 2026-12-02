@@ -54,6 +54,7 @@ export function netWorthHistory(db: Db, months = 24, today = todayIso(), scope?:
     let liq = 0;
     let inv = 0;
     let debts = 0;
+    let vouchers = 0;
     for (const a of accounts) {
       if (a.opening_date && a.opening_date > at && !txs.some((t) => t.account_id === a.id && t.date <= at)) continue;
       let bal = a.opening_balance_cents;
@@ -62,7 +63,8 @@ export function netWorthHistory(db: Db, months = 24, today = todayIso(), scope?:
         if (t.account_id === a.id) bal += t.amount_cents;
       }
       if (LIQUID.has(a.kind)) liq += bal;
-      else if (a.kind === 'investimenti') {
+      else if (a.kind === 'buoni') vouchers += Math.max(0, bal);
+      else if (a.kind === 'investimenti' || a.kind === 'previdenza') {
         const v = vals.filter((x) => x.account_id === a.id && x.date <= at).at(-1);
         if (v) {
           const after = txs.filter((t) => t.account_id === a.id && t.date > v.date && t.date <= at).reduce((s, t) => s + t.amount_cents, 0);
@@ -75,7 +77,7 @@ export function netWorthHistory(db: Db, months = 24, today = todayIso(), scope?:
       if (addMonths(l.first_date, -1) > at) continue;
       debts += loanStatus(l, at).residual_cents;
     }
-    out.push({ date: at, liquidity_cents: liq, investments_cents: inv, debts_cents: debts, net_cents: liq + inv - debts });
+    out.push({ date: at, liquidity_cents: liq, investments_cents: inv, debts_cents: debts, net_cents: liq + inv + vouchers - debts });
   }
   return out;
 }

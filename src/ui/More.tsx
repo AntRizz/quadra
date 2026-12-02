@@ -289,7 +289,7 @@ function Backup({ back }: { back: () => void }) {
   async function backup() {
     const bytes = await session.backupBlob();
     downloadBytes(bytes, `quadra-backup-${todayIso()}.finbak`, 'application/octet-stream');
-    toast('Backup scaricato. Copialo sul PC o su Google Drive.');
+    toast(isNative() ? 'Backup salvato nel telefono, in Download/Quadra. Copiane ogni tanto uno sul PC o su Google Drive.' : 'Backup scaricato. Copialo sul PC o su Google Drive.');
   }
 
   function exportCsv() {
