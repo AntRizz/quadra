@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BiometricCancelledError, BiometricUnsupportedError, biometricEnabled, pinFromBiometric } from '../crypto/biometric';
+import { BiometricCancelledError, BiometricUnsupportedError, biometricAvailable, biometricEnabled, enableBiometric, pinFromBiometric } from '../crypto/biometric';
 import { isNative } from '../platform/native';
 import { ThemeButton } from './theme';
 import { createVault, openDemo, restoreBackup, unlockVault, wipeDevice, type SaveCb, type Session } from './session';
@@ -16,6 +16,9 @@ export function LockScreen({ hasData, onOpen, onSave }: { hasData: boolean; onOp
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [bio, setBio] = useState(false);
+  // impronta non ancora attiva ma possibile: si propone di attivarla insieme al PIN
+  const [bioAvail, setBioAvail] = useState(false);
+  const [useBio, setUseBio] = useState(true);
   // app reinstallata o telefono nuovo: Android ha rimesso la copia automatica dell'archivio
   const [found, setFound] = useState<{ bytes: Uint8Array; savedAt: string | null } | null>(null);
 
@@ -27,6 +30,10 @@ export function LockScreen({ hasData, onOpen, onSave }: { hasData: boolean; onOp
       setMode('device');
     });
   }, [hasData]);
+
+  useEffect(() => {
+    void biometricAvailable().then(setBioAvail).catch(() => setBioAvail(false));
+  }, []);
 
   useEffect(() => {
     if (!hasData) return;
@@ -66,11 +73,18 @@ export function LockScreen({ hasData, onOpen, onSave }: { hasData: boolean; onOp
     if (mode === 'restore' && !file) return setError('Scegli il file di backup.');
     if (mode === 'create' && found && !window.confirm('Iniziando da zero, la copia trovata sul telefono verrà sostituita dal nuovo archivio. Continuare?')) return;
     setBusy(true);
+    const p = pin;
     try {
-      if (mode === 'unlock') onOpen(await unlockVault(pin, onSave));
-      else if (mode === 'create') onOpen(await createVault(pin, onSave));
-      else if (mode === 'device') onOpen(await restoreBackup(found!.bytes, pin, onSave));
-      else onOpen(await restoreBackup(new Uint8Array(await file!.arrayBuffer()), pin, onSave));
+      let s: Session;
+      if (mode === 'unlock') s = await unlockVault(p, onSave);
+      else if (mode === 'create') s = await createVault(p, onSave);
+      else if (mode === 'device') s = await restoreBackup(found!.bytes, p, onSave);
+      else s = await restoreBackup(new Uint8Array(await file!.arrayBuffer()), p, onSave);
+      if (offerBio && useBio) {
+        // se l'impronta non va o viene annullata si entra lo stesso: si può riattivare da Altro › Backup e sicurezza
+        await enableBiometric(p).catch(() => undefined);
+      }
+      onOpen(s);
     } catch (err) {
       if (err instanceof WrongPinError) setError('PIN errato.');
       else if (err instanceof NotAVaultError) setError('Questo file non è un backup dell’app.');
@@ -81,6 +95,8 @@ export function LockScreen({ hasData, onOpen, onSave }: { hasData: boolean; onOp
       setPin2('');
     }
   }
+
+  const offerBio = isNative() && bioAvail && !(bio && mode === 'unlock');
 
   async function wipe() {
     const ok = window.prompt('Tutti i dati su questo telefono verranno cancellati per sempre. Scrivi CANCELLA per confermare.');
@@ -128,6 +144,11 @@ export function LockScreen({ hasData, onOpen, onSave }: { hasData: boolean; onOp
               </label>
               <p className="warn">Se dimentichi il PIN i dati non si possono recuperare: nessuno, nemmeno chi ha creato l&rsquo;app, ha una copia.</p>
             </>
+          )}
+          {offerBio && (
+            <label className="check">
+              <input type="checkbox" checked={useBio} onChange={(e) => setUseBio(e.target.checked)} /> Le prossime volte apri con l&rsquo;impronta
+            </label>
           )}
           {error && <p className="error" role="alert">{error}</p>}
           <button className={bio && mode === 'unlock' ? 'btn wide' : 'btn primary wide'} disabled={busy}>

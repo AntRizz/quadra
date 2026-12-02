@@ -51,3 +51,21 @@ describe('fondo pensione', () => {
     expect(investmentStatus(db, acc, '2026-12-02')).toMatchObject({ contributed_cents: 500000, value_cents: 530000, gain_cents: 30000 });
   });
 });
+
+describe('eliminare un conto titoli o un fondo', () => {
+  it('si cancella con titoli, valori e scadenze collegate', async () => {
+    const { setValuation } = await import('../src/domain/investRepo');
+    const { addOp } = await import('../src/domain/holdings');
+    const { saveReminder, saveLoan } = await import('../src/domain/planRepo');
+    const db = Db.create(SQL);
+    const id = repo.createAccount(db, { name: 'Cometa', kind: 'investimenti', opening_balance_cents: 100000, opening_date: '2026-10-01' });
+    addOp(db, { account_id: id, date: '2026-10-01', kind: 'acquisto', symbol: 'VWCE', quantity: 2, price: 100 });
+    setValuation(db, id, '2026-11-01', 110000);
+    repo.setBalanceOn(db, id, '2026-11-01', 100000);
+    saveReminder(db, { title: 'PAC', amount_cents: -10000, due_date: '2026-12-10', recurrence: 'mensile', category_id: null, account_id: id, notice_days: 3, notes: null });
+    saveLoan(db, { name: 'x', kind: 'prestito', lender: null, principal_cents: 1000, annual_rate: 0, first_date: '2026-12-01', months: 1, method: 'francese', account_id: id, notes: null });
+    repo.addTransaction(db, { account_id: id, date: '2026-10-05', amount_cents: 5000, description: 'versamento', category_id: null });
+    repo.deleteAccount(db, id);
+    expect(repo.listAccounts(db, true)).toHaveLength(0);
+  });
+});

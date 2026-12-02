@@ -112,6 +112,14 @@ function InvestmentDetail({ account, status: s, onClose }: { account: repo.Accou
       )}
       {!vals.length && <Empty>Nessun valore inserito: per ora vale quanto hai versato.</Empty>}
       </>}
+      <div className="actions">
+        <button className="btn danger" onClick={() => {
+          if (!window.confirm(`Eliminare "${account.name}" con titoli, valori e movimenti? Non si può annullare.`)) return;
+          repo.deleteAccount(db, account.id);
+          toast(`${account.name} eliminato.`);
+          onClose();
+        }}>Elimina questo conto</button>
+      </div>
     </Sheet>
   );
 }

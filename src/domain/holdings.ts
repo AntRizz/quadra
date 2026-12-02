@@ -101,6 +101,11 @@ export function deleteOp(db: Db, id: number) {
   });
 }
 
+/** Toglie un titolo inserito per errore: tutte le sue operazioni in quel conto. */
+export function deleteSymbol(db: Db, accountId: number, symbol: string) {
+  db.run('DELETE FROM holding_ops WHERE account_id = ? AND symbol = ?', [accountId, symbol]);
+}
+
 export function addOp(db: Db, o: OpInput): number {
   const sym = saveSecurity(db, { symbol: o.symbol, name: o.name, asset_class: o.asset_class });
   if (!o.date) throw new HoldingError('Manca la data.');

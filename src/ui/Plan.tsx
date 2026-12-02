@@ -5,7 +5,8 @@ import * as repo from '../domain/repo';
 import { RECURRENCES, SUGGESTED_REMINDERS, daysUntil, type Recurrence, type Reminder } from '../domain/plans';
 import { addDays, addMonths, formatDate, formatMonth, todayIso } from '../domain/dates';
 import { formatCents } from '../domain/money';
-import { downloadBytes } from './session';
+import { openOrDownload } from './session';
+import { isNative } from '../platform/native';
 import { SubscriptionsView } from './Subscriptions';
 import { ScopeField, useScopeValue } from './Business';
 import { CalculatorsView } from './Calculators';
@@ -56,8 +57,8 @@ function Deadlines() {
   }
 
   function exportIcs() {
-    downloadBytes(plan.calendarIcs(db), 'quadra-scadenze.ics', 'text/calendar;charset=utf-8');
-    toast('File calendario scaricato: aprilo per aggiungere le scadenze a Google Calendar.');
+    openOrDownload(plan.calendarIcs(db), 'quadra-scadenze.ics', 'text/calendar;charset=utf-8', 'Apri con Calendario');
+    if (!isNative()) toast('File calendario scaricato: aprilo per aggiungere le scadenze a Google Calendar.');
   }
 
   return (
