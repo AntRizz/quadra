@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AccountSelect, Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
+import { AccountSelect, Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery, Help } from './common';
 import { LoanEditor } from './Wealth';
 import * as fin from '../domain/finance';
 import * as plan from '../domain/planRepo';
@@ -15,7 +15,7 @@ export function FinanceView() {
       <CreditLines />
       <BusinessLoans />
       <Assets />
-      <p className="muted small">Valori gestionali per cassa, calcolati dai movimenti e dai dati che inserisci. Bilancio, ammortamenti fiscali e Centrale Rischi restano da verificare col consulente e con la banca.</p>
+      <div className="help-inline"><Help>Valori gestionali per cassa, calcolati dai movimenti e dai dati che inserisci. Bilancio, ammortamenti fiscali e Centrale Rischi restano da verificare col consulente e con la banca.</Help></div>
     </>
   );
 }
@@ -308,7 +308,7 @@ function ScenarioEditor({ onClose }: { onClose: () => void }) {
       {f('pDel', 'Ritardo dei clienti (giorni)')}
       <h3>Migliore</h3>
       <div className="grid2">{f('mIn', 'Incassi (%)', 'es. 10')}{f('mOut', 'Spese (%)', 'es. -5')}</div>
-      <p className="small muted">F24 e rate dei finanziamenti restano fissi in tutti gli scenari.</p>
+      <div className="help-inline"><Help>F24 e rate dei finanziamenti restano fissi in tutti gli scenari.</Help></div>
       <div className="actions">
         <button className="btn" onClick={() => { fin.saveScenario(db, 'peggiore', fin.DEFAULT_SCENARIOS.peggiore); fin.saveScenario(db, 'migliore', fin.DEFAULT_SCENARIOS.migliore); onClose(); }}>Valori di partenza</button>
         <button className="btn primary" onClick={save}>Salva</button>

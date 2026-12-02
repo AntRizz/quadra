@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AccountSelect, Empty, Field, Money, Picker, Segmented, useApp, useQuery } from './common';
+import { AccountSelect, Empty, Field, Money, Picker, Segmented, useApp, useQuery, Help } from './common';
 import * as repo from '../domain/repo';
 import { matchPlans, type MatchResult } from '../domain/planRepo';
 import { matchPeople } from '../domain/peopleRepo';
@@ -113,7 +113,7 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
     <section className="page">
       <h1>Importa movimenti</h1>
       <div className="card">
-        <p className="muted small">Il file viene letto solo su questo telefono: non viene caricato da nessuna parte.</p>
+        <div className="help-inline"><Help>Il file viene letto solo su questo telefono: non viene caricato da nessuna parte.</Help></div>
         {pendingFile && <p className="ok-note">Ho ricevuto <b>{pendingFile.name}</b>: scegli il conto e lo leggo.</p>}
         <Field label="1. In quale conto?">
           <AccountSelect value={accountId} onChange={(id) => { setAccountId(id); setGrid(null); setStructured(null); setSummary(null); }} placeholder="Scegli il conto" />
@@ -141,7 +141,7 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
           {parsed.skipped.length > 0 && (
             <details className="small">
               <summary>Perché alcune righe non vengono importate</summary>
-              <p className="muted">Operazioni annullate, rifiutate o in sospeso (riconosciute dalla colonna stato) non hanno mosso denaro, quindi non contano nel saldo. Le altre sono righe senza data o importo leggibili.</p>
+              <div className="help-inline"><Help>Operazioni annullate, rifiutate o in sospeso (riconosciute dalla colonna stato) non hanno mosso denaro, quindi non contano nel saldo. Le altre sono righe senza data o importo leggibili.</Help></div>
               <ul className="plain">
                 {parsed.skipped.slice(0, 20).map((k) => (
                   <li key={k.row}>Riga {k.row}: {k.reason}{grid[k.row - 1] ? ` · ${headerLabels(grid, k.row - 1).filter((_, i) => mapping.description.includes(i) || i === mapping.amount).join(' · ')}` : ''}</li>
@@ -164,7 +164,7 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
             <p className="small muted">Saldo nel file: <Money cents={fileBal.balance_cents} /> al {formatDate(fileBal.date)}. Dopo l&rsquo;import il conto avrà questo saldo.</p>
           )}
           {mapping.invertSign && parsed.rows.length > 0 && parsed.rows.every((r) => r.amount_cents <= 0) && (
-            <p className="small muted">Nel file gli importi sono tutti positivi ma sono pagamenti fatti: li leggo come uscite. Se non è così, togli «Inverti i segni».</p>
+            <div className="help-inline"><Help>Nel file gli importi sono tutti positivi ma sono pagamenti fatti: li leggo come uscite. Se non è così, togli «Inverti i segni».</Help></div>
           )}
           {zero && zero.zeros > 0 && (
             <p className="warn">

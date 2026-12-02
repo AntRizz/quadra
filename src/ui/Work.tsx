@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
+import { Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery, Help } from './common';
 import * as work from '../domain/work';
 import { businessProfile, isAgricultural } from '../domain/business';
 import { addMonths, formatDate, formatMonth, todayIso } from '../domain/dates';
@@ -176,7 +176,7 @@ function Jobs({ agri }: { agri: boolean }) {
           ))}
         </ul>
       )}
-      <p className="muted small">Margine = ricavi − spese collegate − costo del lavoro dal diario. Collega vendite e spese aprendo il movimento e scegliendo &ldquo;Lavoro&rdquo;. &ldquo;Per ora&rdquo; = (ricavi − spese) diviso le ore segnate.</p>
+      <div className="help-inline"><Help>Margine = ricavi − spese collegate − costo del lavoro dal diario. Collega vendite e spese aprendo il movimento e scegliendo &ldquo;Lavoro&rdquo;. &ldquo;Per ora&rdquo; = (ricavi − spese) diviso le ore segnate.</Help></div>
       {editing && <JobEditor job={editing === 'new' ? null : editing} agri={agri} onClose={() => setEditing(null)} />}
     </>
   );
@@ -364,7 +364,7 @@ function Month() {
           <button className="btn wide" onClick={exportCsv}>⬇ Scarica il riepilogo per il consulente (CSV)</button>
         </>
       )}
-      <p className="muted small">Il costo è una stima per i margini. Buste paga, LUL e denunce INPS restano al consulente del lavoro: questo riepilogo gli dà giorni e ore.</p>
+      <div className="help-inline"><Help>Il costo è una stima per i margini. Buste paga, LUL e denunce INPS restano al consulente del lavoro: questo riepilogo gli dà giorni e ore.</Help></div>
     </>
   );
 }

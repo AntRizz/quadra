@@ -65,6 +65,7 @@ interface Row {
   acc_scope: string | null;
   cat_scope: string | null;
   peer_scope: string | null;
+  peer_account: number | null;
   parent_id: number | null;
 }
 
@@ -78,10 +79,11 @@ export function impresaPart(amount: number, accScope: Scope, catScope: Scope | n
  * Movimenti del periodo visti da un ambito. Senza ambito ('tutto' o null): i movimenti come sono,
  * con i giroconti esclusi. Con un ambito: la sua quota come flusso, e il passaggio di soldi con l'altro ambito come 'ext'.
  */
-export function legs(db: Db, from: string, to: string, scope: ScopeView | null | undefined, accountId?: number | null): Leg[] {
-  const rows = db.all<Row>(
+export function legs(db: Db, from: string, to: string, scope: ScopeView | null | undefined, accountId?: number | null, accountIds?: number[] | null): Leg[] {
+  const sel = accountIds && accountIds.length ? new Set(accountIds) : null;
+  const rows0 = db.all<Row>(
     `SELECT t.id, t.account_id, t.date, t.amount_cents, t.description, t.category_id, t.is_transfer, t.transfer_peer_id, t.plan_ref,
-            a.scope AS acc_scope, c.scope AS cat_scope, c.parent_id, pa.scope AS peer_scope
+            a.scope AS acc_scope, c.scope AS cat_scope, c.parent_id, pa.scope AS peer_scope, p.account_id AS peer_account
        FROM transactions t
        JOIN accounts a ON a.id = t.account_id
        LEFT JOIN categories c ON c.id = t.category_id
@@ -90,6 +92,8 @@ export function legs(db: Db, from: string, to: string, scope: ScopeView | null |
       WHERE t.date BETWEEN ? AND ? ${accountId ? 'AND t.account_id = ?' : ''}`,
     accountId ? [from, to, accountId] : [from, to],
   );
+  // conti scelti in alto: solo i loro movimenti; un giroconto con un conto non scelto diventa "ext" (soldi che entrano o escono dalla selezione)
+  const rows = sel ? rows0.filter((r) => sel.has(r.account_id)) : rows0;
   const sc = scope && scope !== 'tutto' ? scope : null;
   const shares = sc ? categoryShares(db) : {};
   const out: Leg[] = [];
@@ -97,7 +101,7 @@ export function legs(db: Db, from: string, to: string, scope: ScopeView | null |
     const base = { id: r.id, account_id: r.account_id, date: r.date, description: r.description, category_id: r.category_id };
     const acc = (r.acc_scope ?? 'casa') as Scope;
     if (r.is_transfer) {
-      const unmatched = r.transfer_peer_id == null && r.plan_ref == null;
+      const unmatched = (r.transfer_peer_id == null && r.plan_ref == null) || (sel != null && r.peer_account != null && !sel.has(r.peer_account));
       if (!sc) out.push({ ...base, amount_cents: r.amount_cents, kind: unmatched ? 'ext' : 'skip' });
       else if (acc === sc) out.push({ ...base, amount_cents: r.amount_cents, kind: unmatched || (r.peer_scope != null && r.peer_scope !== sc) ? 'ext' : 'skip' });
       continue;

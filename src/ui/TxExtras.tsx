@@ -1,6 +1,6 @@
 // Etichette, filtri salvati, selezione multipla e garanzie nella pagina Movimenti.
 import { useState } from 'react';
-import { CategorySelect, Empty, Field, Money, Picker, Sheet, useApp, useQuery } from './common';
+import { CategorySelect, Empty, Field, Money, Picker, Sheet, useApp, useQuery, Help } from './common';
 import * as extras from '../domain/extras';
 import { formatDate } from '../domain/dates';
 
@@ -153,7 +153,7 @@ export function TagsSheet({ onClose, onFilter }: { onClose: () => void; onFilter
   const [name, setName] = useState('');
   return (
     <Sheet title="Etichette" onClose={onClose}>
-      <p className="muted small">Un'etichetta attraversa le categorie: &ldquo;Viaggio Sicilia&rdquo; raccoglie benzina, alberghi e ristoranti. Quella <b>attiva</b> va da sola su ogni movimento che aggiungi a mano, finché non la spegni.</p>
+      <div className="help-inline"><Help>Un'etichetta attraversa le categorie: &ldquo;Viaggio Sicilia&rdquo; raccoglie benzina, alberghi e ristoranti. Quella <b>attiva</b> va da sola su ogni movimento che aggiungi a mano, finché non la spegni.</Help></div>
       {!tags.length && <Empty>Nessuna etichetta. Creane una qui o dentro un movimento.</Empty>}
       <ul className="list">
         {tags.map((t) => (
@@ -185,7 +185,7 @@ export function WarrantiesSheet({ onClose, onOpen }: { onClose: () => void; onOp
   const list = useQuery((d) => extras.listWarranties(d, undefined, expired), [expired]);
   return (
     <Sheet title="Garanzie" onClose={onClose}>
-      <p className="muted small">La garanzia legale è di 24 mesi dalla consegna (Codice del consumo, art. 133). Il difetto va segnalato al venditore entro 2 mesi da quando lo scopri. Tieni lo scontrino allegato al movimento.</p>
+      <div className="help-inline"><Help>La garanzia legale è di 24 mesi dalla consegna (Codice del consumo, art. 133). Il difetto va segnalato al venditore entro 2 mesi da quando lo scopri. Tieni lo scontrino allegato al movimento.</Help></div>
       {!list.length && <Empty>Nessun acquisto in garanzia.</Empty>}
       <ul className="list">
         {list.map((w) => (

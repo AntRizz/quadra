@@ -13,6 +13,7 @@ import { PlanPage } from './Plan';
 // la parte Impresa si carica solo quando serve (chi non ha la partita IVA non la scarica mai)
 const BusinessPage = lazy(() => import('./BusinessPage').then((m) => ({ default: m.BusinessPage })));
 import { GlobalScopeSwitch, ScopeProvider } from './Business';
+import { SelectionProvider } from './Selection';
 import { businessProfile } from '../domain/business';
 import { onTakeOverRequest, takeOver, tryAcquire } from './singleTab';
 import { flushDeviceBackup } from '../platform/deviceBackup';
@@ -216,6 +217,7 @@ export function App() {
   return (
     <AppProvider session={session} lock={lock} toast={toast}>
       <ScopeProvider>
+      <SelectionProvider>
       <header className="topbar">
         <span className="brand">Quadra</span>
         {/* etichette sotto le icone: il pallino sul backup dice se ci sono modifiche non ancora salvate in un file */}
@@ -273,6 +275,7 @@ export function App() {
         </div>
       )}
       <TabBar tab={tab} go={go} />
+      </SelectionProvider>
       </ScopeProvider>
     </AppProvider>
   );
@@ -300,6 +303,7 @@ function TabBar({ tab, go }: { tab: Tab; go: (t: Tab) => void }) {
 
 function QuickAddButton({ onAdd, onNoAccounts }: { onAdd: () => void; onNoAccounts: () => void }) {
   const hasAccounts = useQuery((db) => listAccounts(db).length > 0);
+  if (!hasAccounts) return null; // durante la prima configurazione il + darebbe solo fastidio
   return (
     <button className="fab" onClick={hasAccounts ? onAdd : onNoAccounts} aria-label="Aggiungi un movimento a mano">+</button>
   );

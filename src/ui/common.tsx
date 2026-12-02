@@ -3,6 +3,7 @@ import type { Db } from '../db/database';
 import type { Session } from './session';
 import { formatCents } from '../domain/money';
 import { categoryOptions, listAccounts, listCategories } from '../domain/repo';
+import { CatIcon } from './icons';
 
 interface AppCtx {
   session: Session;
@@ -73,7 +74,7 @@ export function CategorySelect({ value, onChange, allowEmpty = true, kind, extra
     ...(allowEmpty ? [{ value: null, label: 'Da categorizzare', group: '' }] : []),
     ...shown.map((o) => {
       const [group, name] = o.label.split(' › ');
-      return { value: o.id, label: o.label, short: name, group: `${o.kind === 'entrata' ? 'Entrate · ' : ''}${group}` };
+      return { value: o.id, label: o.label, short: name, group: `${o.kind === 'entrata' ? 'Entrate · ' : ''}${group}`, icon: <CatIcon name={name ?? group} group={group} size={16} /> };
     }),
   ];
   return <Picker value={value} options={options} onChange={onChange} title={label} placeholder="Scegli la categoria" searchable chips />;
@@ -96,6 +97,8 @@ export interface PickOption<T> {
   short?: string; // testo breve sul pulsante, se diverso
   sub?: string;
   group?: string;
+  /** icona minimal davanti al nome (es. categoria) */
+  icon?: ReactNode;
 }
 
 /** Pulsante che apre un pannello dal basso con le opzioni come pulsanti; con ricerca se le opzioni sono tante. */
@@ -112,6 +115,18 @@ export function Picker<T>({ value, options, onChange, title, placeholder = 'Sceg
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const current = options.find((o) => o.value === value);
+  // poche scelte senza gruppi: bottoni subito visibili, niente pannello da aprire
+  if (options.length <= 5 && !options.some((o) => o.group) && options.every((o) => (o.short ?? o.label).length <= 28)) {
+    return (
+      <div className="chip-row" role="radiogroup" aria-label={title} id={id}>
+        {options.map((o, i) => (
+          <button key={i} type="button" role="radio" aria-checked={o.value === value} aria-label={o.label} className={`chip-opt ${o.value === value ? 'on' : ''}`} onClick={() => onChange(o.value)}>
+            {o.icon}{o.short ?? o.label}
+          </button>
+        ))}
+      </div>
+    );
+  }
   const norm = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const shown = q ? options.filter((o) => norm(`${o.group ?? ''} ${o.label} ${o.sub ?? ''}`).includes(norm(q))) : options;
   const groups: { name: string; items: PickOption<T>[] }[] = [];
@@ -149,7 +164,7 @@ export function Picker<T>({ value, options, onChange, title, placeholder = 'Sceg
                         className={`pick-opt ${on ? 'on' : ''}`}
                         onClick={() => { onChange(o.value); setOpen(false); }}
                       >
-                        <span className="pick-main">{o.short ?? o.label}</span>
+                        <span className="pick-main">{o.icon}{o.short ?? o.label}</span>
                         {o.sub && <span className="pick-sub">{o.sub}</span>}
                         {on && <span className="pick-check" aria-hidden="true">✓</span>}
                       </button>
@@ -181,13 +196,43 @@ export function Segmented<T extends string | number>({ value, options, onChange,
 
 export function Field({ label, hint, children, group }: { label: string; hint?: string; children: ReactNode; group?: boolean }) {
   // group: il contenuto ha più pulsanti, quindi non si usa <label> (attiverebbe il primo)
-  const Tag = group ? 'div' : 'label';
+  const Tag = group || hint ? 'div' : 'label';
   return (
     <Tag className="field">
-      <span className="field-label">{label}</span>
+      <span className="field-label">{label}{hint && <Help text={hint} />}</span>
       {children}
-      {hint && <span className="field-hint">{hint}</span>}
     </Tag>
+  );
+}
+
+/**
+ * Spiegazione nascosta: un piccolo "?" in un cerchio accanto al titolo. Chi vuole lo tocca e la legge;
+ * gli altri vedono solo i comandi. Tutte le spiegazioni dell'app passano da qui.
+ */
+export function Help({ text, children }: { text?: string; children?: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className="help-dot" aria-label="Spiegazione" aria-expanded={open} onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen(true); }}>?</button>
+      {open && (
+        <span className="help-pop" role="dialog" onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen(false); }}>
+          <span className="help-card" onClick={(e) => e.stopPropagation()}>
+            <span className="help-text">{text}{children}</span>
+            <button type="button" className="btn small" onClick={() => setOpen(false)}>Ho capito</button>
+          </span>
+        </span>
+      )}
+    </>
+  );
+}
+
+/** Interruttore on/off (al posto di Sì/No e delle caselle). */
+export function Toggle({ label, checked, onChange, sub }: { label: ReactNode; checked: boolean; onChange: (v: boolean) => void; sub?: ReactNode }) {
+  return (
+    <button type="button" role="switch" aria-checked={checked} className={`toggle-row ${checked ? 'on' : ''}`} onClick={() => onChange(!checked)}>
+      <span className="toggle-text"><span>{label}</span>{sub && <span className="toggle-sub">{sub}</span>}</span>
+      <span className="switch" aria-hidden="true"><i /></span>
+    </button>
   );
 }
 

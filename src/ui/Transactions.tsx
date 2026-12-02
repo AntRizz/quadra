@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AccountSelect, CategorySelect, Empty, Field, Money, Picker, Segmented, Sheet, type PickOption, centsToInput, inputToCents, useApp, useQuery } from './common';
+import { AccountSelect, CategorySelect, Empty, Field, Money, Picker, Segmented, Sheet, type PickOption, centsToInput, inputToCents, useApp, useQuery, Help } from './common';
 import * as repo from '../domain/repo';
 import { setCategoryShare, shouldAskShare } from '../domain/ambiti';
 import * as people from '../domain/peopleRepo';
@@ -364,8 +364,7 @@ function GroupCategorizer({ accountId }: { accountId: number | null }) {
   if (!groups.length) return null;
   return (
     <div className="card">
-      <h2>Categorizza a gruppi</h2>
-      <p className="muted small">Una scelta vale per tutti i movimenti dello stesso esercente, e i prossimi import la ricordano.</p>
+      <h2>Categorizza a gruppi<Help>Una scelta vale per tutti i movimenti dello stesso esercente, e i prossimi import la ricordano.</Help></h2>
       <ul className="list">
         {shown.map((g) => (
           <li key={g.key} className="row group-row">
@@ -415,7 +414,7 @@ function SharePrompt({ category, onClose }: { category: { id: number; name: stri
         <button className="btn" onClick={onClose}>Decido dopo</button>
         <button className="btn primary" disabled={!free.trim()} onClick={() => pick(Number(free.replace(',', '.')) || 0)}>Usa questa</button>
       </div>
-      <p className="muted small">Vale per tutte le spese di questa categoria, anche quelle già registrate. Si cambia in Altro › Categorie.</p>
+      <div className="help-inline"><Help>Vale per tutte le spese di questa categoria, anche quelle già registrate. Si cambia in Altro › Categorie.</Help></div>
     </Sheet>
   );
 }

@@ -1,10 +1,13 @@
 import { useState } from 'react';
-import { AccountSelect, Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
+import { AccountSelect, Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery, Help } from './common';
 import * as plan from '../domain/planRepo';
 import { LOAN_FREQS, LOAN_KINDS, amortization, earlyRepayment, type AmortMethod, type LoanKind } from '../domain/plans';
-import { addMonths, formatDate, todayIso } from '../domain/dates';
+import { addMonths, formatDate, formatMonth, todayIso } from '../domain/dates';
 import { formatCents } from '../domain/money';
 import { ScopeField, useScopeValue } from './Business';
+import { GoalPlanFields } from './Goals';
+import { goalPlans, goalProjection, setGoalPlan } from '../domain/month';
+import { CatIcon } from './icons';
 
 // ---------- Mutui e prestiti ----------
 
@@ -81,9 +84,9 @@ function Prepay({ loan }: { loan: plan.LoanWithStatus }) {
           <div className="bigline"><span>Risparmi di interessi</span><b className="pos">{formatCents(r.saved_cents)}</b></div>
         </>
       ) : (
-        <p className="muted small">Scrivi una cifra per vedere quante rate e quanti interessi risparmi.</p>
+        <div className="help-inline"><Help>Scrivi una cifra per vedere quante rate e quanti interessi risparmi.</Help></div>
       )}
-      <p className="muted small">Sui mutui per la casa delle persone fisiche l&rsquo;estinzione anticipata è senza penale (art. 120-ter TUB). Per gli altri finanziamenti controlla il contratto: la commissione non è inclusa.</p>
+      <div className="help-inline"><Help>Sui mutui per la casa delle persone fisiche l&rsquo;estinzione anticipata è senza penale (art. 120-ter TUB). Per gli altri finanziamenti controlla il contratto: la commissione non è inclusa.</Help></div>
     </div>
   );
 }
@@ -214,30 +217,33 @@ export function LoanEditor({ loan, onClose, defaultScope }: { loan: plan.LoanWit
 export function GoalsSection() {
   const sc = useScopeValue();
   const goals = useQuery((d) => plan.listGoals(d, sc), [sc]);
+  const plans = useQuery((d) => goalPlans(d));
   const [editing, setEditing] = useState<plan.Goal | 'new' | null>(null);
   const [moving, setMoving] = useState<plan.Goal | null>(null);
   return (
     <>
       <div className="page-head">
-        <h2>Salvadanai</h2>
+        <h2>Obiettivi</h2>
         <button className="btn small" onClick={() => setEditing('new')}>+ Aggiungi</button>
       </div>
       {!goals.length ? (
-        <Empty>Un salvadanaio è un obiettivo di risparmio (vacanze, auto, fondo emergenze): segna quanto metti da parte e ti dico quanto serve al mese.</Empty>
+        <GoalQuickStart onPick={(n) => setEditing({ id: 0, name: n, target_cents: 0, target_date: null, archived: 0, saved_cents: 0, scope: sc ?? 'casa' })} />
       ) : (
         <ul className="list card">
           {goals.map((g) => {
             const p = g.target_cents ? Math.min(1, g.saved_cents / g.target_cents) : 0;
             const need = plan.monthlyNeeded(g);
+            const pr = goalProjection(g, plans[g.id] ?? null);
             return (
               <li key={g.id} className="row goal-row">
                 <button className="agenda-main" onClick={() => setEditing(g)}>
-                  <div className="row-title">🐷 {g.name}</div>
+                  <div className="row-title"><CatIcon name={g.name} size={16} />{g.name}</div>
                   <div className="meter"><div className="meter-fill good" style={{ width: `${Math.round(p * 100)}%` }} /></div>
                   <div className="row-sub">
                     {formatCents(g.saved_cents)} di {formatCents(g.target_cents)} ({Math.round(p * 100)}%)
                     {g.target_date ? ` · entro ${formatDate(g.target_date)}` : ''}
-                    {need ? ` · servono ${formatCents(need)}/mese` : need === 0 ? ' · obiettivo raggiunto 🎉' : ''}
+                    {pr.plan ? ` · ${formatCents(pr.plan.monthly_cents)}/mese il ${pr.plan.day}` : need ? ` · servono ${formatCents(need)}/mese` : ''}
+                    {pr.eta && g.saved_cents < g.target_cents ? ` · ci arrivi a ${formatMonth(pr.eta.slice(0, 7))}` : g.saved_cents >= g.target_cents ? ' · raggiunto 🎉' : ''}
                   </div>
                 </button>
                 <button className="btn small" onClick={() => setMoving(g)}>± Versa</button>
@@ -256,28 +262,35 @@ function GoalEditor({ goal, onClose, defaultScope }: { goal: plan.Goal | null; o
   const { db } = useApp();
   const [scope, setScope] = useState<'casa' | 'impresa'>(goal?.scope ?? defaultScope);
   const [name, setName] = useState(goal?.name ?? '');
-  const [target, setTarget] = useState(goal ? centsToInput(goal.target_cents) : '');
+  const [target, setTarget] = useState(goal?.target_cents ? centsToInput(goal.target_cents) : '');
   const [date, setDate] = useState(goal?.target_date ?? '');
+  const existing = goal ? goalPlans(db)[goal.id] : undefined;
+  const [monthly, setMonthly] = useState(existing ? centsToInput(existing.monthly_cents) : '');
+  const [day, setDay] = useState(existing?.day ?? 27);
   const [error, setError] = useState<string | null>(null);
   function save() {
     const c = inputToCents(target);
-    if (!name.trim()) return setError('Dai un nome al salvadanaio.');
+    if (!name.trim()) return setError('Dai un nome all’obiettivo.');
     if (c == null || c <= 0) return setError('Obiettivo non valido.');
-    plan.saveGoal(db, { name, target_cents: c, target_date: date || null, scope }, goal?.id);
+    const id = plan.saveGoal(db, { name, target_cents: c, target_date: date || null, scope }, goal?.id || undefined);
+    const m = inputToCents(monthly);
+    // la quota vale dal mese in corso; se la cambi, i mesi già accantonati restano
+    setGoalPlan(db, id, m && m > 0 ? { monthly_cents: m, day, since: existing?.since ?? todayIso().slice(0, 7) } : null);
     onClose();
   }
   return (
-    <Sheet title={goal ? 'Modifica salvadanaio' : 'Nuovo salvadanaio'} onClose={onClose}>
+    <Sheet title={goal?.id ? 'Modifica obiettivo' : 'Nuovo obiettivo'} onClose={onClose}>
       <Field label="Nome"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="es. Fondo emergenze, Vacanze, Auto" /></Field>
       <div className="grid2">
         <Field label="Obiettivo (€)"><input inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="3000,00" /></Field>
         <Field label="Entro (facoltativo)"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
       </div>
+      <GoalPlanFields goal={goal} monthly={monthly} day={day} onMonthly={setMonthly} onDay={setDay} target={inputToCents(target)} date={date} />
       <ScopeField value={scope} onChange={(v) => setScope(v ?? 'casa')} />
-      <p className="muted small">Consiglio diffuso: un fondo emergenze pari a 3–6 mesi di spese.</p>
+      <div className="help-inline"><Help>Ogni mese, il giorno scelto, Quadra mette da parte la quota nell&rsquo;obiettivo e la toglie da &ldquo;Ti restano da spendere&rdquo;. È un accantonamento: non sposta soldi tra i conti. Consiglio diffuso: un fondo emergenze pari a 3–6 mesi di spese.</Help></div>
       {error && <p className="error">{error}</p>}
       <div className="actions">
-        {goal && <button className="btn danger" onClick={() => { if (window.confirm('Eliminare questo salvadanaio?')) { plan.deleteGoal(db, goal.id); onClose(); } }}>Elimina</button>}
+        {goal?.id ? <button className="btn danger" onClick={() => { if (window.confirm('Eliminare questo obiettivo?')) { plan.deleteGoal(db, goal.id); onClose(); } }}>Elimina</button> : null}
         <button className="btn primary" onClick={save}>Salva</button>
       </div>
     </Sheet>
@@ -307,9 +320,23 @@ function GoalMove({ goal, onClose }: { goal: plan.Goal; onClose: () => void }) {
           <button key={v} className="pick-opt" onClick={() => setAmount(`${v},00`)}><span className="pick-main">{v} €</span></button>
         ))}
       </div>
-      <p className="muted small">Il salvadanaio è un accantonamento: non sposta soldi tra i conti. Se li sposti davvero (es. su un conto deposito), registralo anche come giroconto.</p>
+      <div className="help-inline"><Help>Il salvadanaio è un accantonamento: non sposta soldi tra i conti. Se li sposti davvero (es. su un conto deposito), registralo anche come giroconto.</Help></div>
       {error && <p className="error">{error}</p>}
       <div className="actions"><button className="btn primary" onClick={save}>Conferma</button></div>
     </Sheet>
+  );
+}
+
+const QUICK_GOALS = ['Fondo emergenze', 'Auto', 'Casa', 'Viaggio', 'Matrimonio', 'Telefono nuovo', 'Corso', 'Qualcosa per me'];
+
+/** Primo obiettivo con un tocco (come Pennii): si sceglie il nome, il resto nell'editor. */
+function GoalQuickStart({ onPick }: { onPick: (name: string) => void }) {
+  return (
+    <div className="card">
+      <p className="small">Per cosa stai risparmiando?</p>
+      <div className="chip-row">
+        {QUICK_GOALS.map((n) => <button key={n} type="button" className="chip-opt" onClick={() => onPick(n)}><CatIcon name={n} size={15} />{n}</button>)}
+      </div>
+    </div>
   );
 }

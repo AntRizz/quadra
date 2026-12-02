@@ -25,10 +25,14 @@ export interface Outlook {
   items: AgendaItem[];
 }
 
-export function outlook(db: Db, today = todayIso(), scope?: Scope | null, days = 365): Outlook {
+export function outlook(db: Db, today = todayIso(), scope?: Scope | null, days = 365, selected?: number[] | null): Outlook {
   const end = addDays(today, days);
-  const items = agenda(db, today, end).filter((i) => i.amount_cents != null && (!scope || i.scope === scope));
-  const start = netWorth(db, today, scope ?? null).liquidity_cents;
+  const sel = selected && selected.length ? selected : null;
+  // con dei conti scelti: solo scadenze e rate che passano da quei conti
+  const loanAcc = new Map(sel ? loansWithStatus(db, today).map((l) => [l.id, l.account_id] as const) : []);
+  const accOf = (i: AgendaItem) => i.reminder?.account_id ?? (i.loan_id != null ? loanAcc.get(i.loan_id) : null) ?? null;
+  const items = agenda(db, today, end).filter((i) => i.amount_cents != null && (!scope || i.scope === scope) && (!sel || (accOf(i) != null && sel.includes(accOf(i)!))));
+  const start = netWorth(db, today, scope ?? null, sel).liquidity_cents;
   const overdue = items.filter((i) => i.date < today);
   const overdueSum = overdue.reduce((s, i) => s + i.amount_cents!, 0);
   const sumOut = (to: string) => items.filter((i) => i.date >= today && i.date <= to && i.amount_cents! < 0).reduce((s, i) => s - i.amount_cents!, 0);
@@ -53,7 +57,7 @@ export function outlook(db: Db, today = todayIso(), scope?: Scope | null, days =
     if (bal < 0 && !firstNeg) firstNeg = d;
   }
 
-  const loans = loansWithStatus(db, today).filter((l) => !scope || loanScopeOf(db, l) === scope);
+  const loans = loansWithStatus(db, today).filter((l) => (!scope || loanScopeOf(db, l) === scope) && (!sel || (l.account_id != null && sel.includes(l.account_id))));
   const loanInterest = loans.reduce((s, l) => s + (l.status.residual_cents * l.annual_rate) / 100, 0);
   const credit = listCredit(db, today).reduce((s, c) => s + (c.used * c.rate) / 100, 0);
 
@@ -68,7 +72,7 @@ export function outlook(db: Db, today = todayIso(), scope?: Scope | null, days =
     min30,
     min365,
     first_negative: firstNeg,
-    interest_year_cents: Math.round(loanInterest + (scope === 'casa' ? 0 : credit)),
+    interest_year_cents: Math.round(loanInterest + (scope === 'casa' || sel ? 0 : credit)),
     curve,
     items,
   };

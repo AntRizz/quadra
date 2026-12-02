@@ -2,6 +2,7 @@ import type { Db, Param } from '../db/database';
 import type { ParsedRow } from '../import/mapping';
 import { categorize, merchantKey, ruleMatches, type DictionaryResolver, type HistoryEntry } from './rules';
 import { dictionaryMatches } from './dictionary';
+import { EXTRA_CATEGORIES } from './categories';
 import { findTransferPairs, type TransferCandidate } from './transfers';
 import { addDays } from './dates';
 import { businessCategories, isAgricultural, type BusinessProfile } from './business';
@@ -579,14 +580,33 @@ export function undoImport(db: Db, batchId: number) {
 }
 
 /** Aggiornamenti una tantum dei dati esistenti (es. applicare il dizionario a movimenti già importati). */
-const DATA_VERSION = '3';
+const DATA_VERSION = '4';
 export function upgradeData(db: Db): boolean {
   const from = Number(db.getMeta('data_version') ?? 0);
   if (from >= Number(DATA_VERSION)) return false;
   if (from < 2) categorizeUncategorized(db);
   if (from < 3) db.transaction(() => fixBusinessLoanCategory(db));
+  if (from < 4) db.transaction(() => addCatalogCategories(db));
   db.setMeta('data_version', DATA_VERSION);
   return true;
+}
+
+/** v4: aggiunge le voci del catalogo esteso che mancano (per nome; i gruppi mancanti si creano). */
+export function addCatalogCategories(db: Db): number {
+  let added = 0;
+  for (const g of EXTRA_CATEGORIES) {
+    let gid = db.get<{ id: number }>('SELECT id FROM categories WHERE parent_id IS NULL AND name = ? AND kind = ?', [g.name, g.kind])?.id;
+    if (!gid) {
+      gid = db.run('INSERT INTO categories (name, parent_id, kind) VALUES (?, NULL, ?)', [g.name, g.kind], false);
+    }
+    for (const c of g.children) {
+      const before = db.get<{ n: number }>('SELECT COUNT(*) AS n FROM categories WHERE parent_id = ? AND name = ?', [gid, c.name])!.n;
+      if (before) continue;
+      db.run('INSERT INTO categories (name, parent_id, kind, tax_tag) VALUES (?, ?, ?, ?)', [c.name, gid, g.kind, c.taxTag ?? null], false);
+      added++;
+    }
+  }
+  return added;
 }
 
 /**

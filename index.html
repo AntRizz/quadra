@@ -7,14 +7,15 @@
          Uniche eccezioni in connect-src: i tre servizi AI dell'aiuto facoltativo, usati solo se l'utente lo accende, mette la sua chiave e preme "Organizza con l'AI".
          Gli script in linea restano permessi perché l'app Android (Capacitor) inietta il suo ponte nella pagina. -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' data: blob: https://api.anthropic.com https://api.openai.com https://generativelanguage.googleapis.com; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'" />
-    <meta name="theme-color" content="#f0eee6" />
+    <meta name="theme-color" content="#f6f1e8" />
     <script>
       // tema scelto (chiaro di base), applicato prima del disegno per evitare lampi
       try {
         var t = localStorage.getItem('quadra-theme');
         if (t === 'dark' || t === 'blu') {
+          t = 'dark';
           document.documentElement.dataset.theme = t;
-          document.querySelector('meta[name="theme-color"]').setAttribute('content', t === 'blu' ? '#111827' : '#1f1e1d');
+          document.querySelector('meta[name="theme-color"]').setAttribute('content', '#131a26');
         }
       } catch (e) {}
     </script>

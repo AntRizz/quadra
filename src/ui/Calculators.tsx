@@ -1,7 +1,7 @@
 // Calcolatori nel Piano: indipendenza finanziaria (FIRE) e piano di accumulo (PAC).
 // I valori di partenza vengono dai tuoi dati (spese e risparmio degli ultimi 12 mesi, patrimonio investito).
 import { useMemo, useState } from 'react';
-import { Field, Segmented, centsToInput, inputToCents, useQuery } from './common';
+import { Field, Segmented, centsToInput, inputToCents, useQuery, Help } from './common';
 import { LineChart } from './charts';
 import { fire, simulatePac } from '../domain/fire';
 import { lastMonths, monthlyFlows } from '../domain/reports';
@@ -129,7 +129,7 @@ function PacCalc() {
           />
         </>
       )}
-      <p className="muted small">Stima a rendimento costante: i mercati veri salgono e scendono. Non è una consulenza finanziaria.</p>
+      <div className="help-inline"><Help>Stima a rendimento costante: i mercati veri salgono e scendono. Non è una consulenza finanziaria.</Help></div>
     </div>
   );
 }

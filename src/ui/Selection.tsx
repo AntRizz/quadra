@@ -1,0 +1,84 @@
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { useQuery } from './common';
+import { listAccounts } from '../domain/repo';
+import { marketValue } from '../domain/investRepo';
+import { isValued } from '../domain/types';
+import { formatCents } from '../domain/money';
+import { AccountKindIcon } from './icons';
+
+// Conti scelti in alto, come in Fast Budget: si toccano i conti che interessano e tutto
+// (totali, grafici, previsioni, statistiche) si ricalcola solo su quelli. Nessuno scelto = tutti.
+// La scelta resta su questo dispositivo.
+const KEY = 'quadra-selected-accounts';
+
+function load(): number[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY) ?? '[]') as unknown;
+    return Array.isArray(v) ? v.filter((x): x is number => typeof x === 'number') : [];
+  } catch {
+    return [];
+  }
+}
+
+const Ctx = createContext<[number[], (ids: number[]) => void]>([[], () => {}]);
+
+export function SelectionProvider({ children }: { children: ReactNode }) {
+  const [ids, setIds] = useState<number[]>(load);
+  const set = (v: number[]) => {
+    setIds(v);
+    try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* comodità: vale solo per questa apertura */ }
+  };
+  return <Ctx.Provider value={[ids, set]}>{children}</Ctx.Provider>;
+}
+
+/** Conti scelti, oppure null se si guardano tutti. I conti cancellati si ignorano. */
+export function useSelectedAccounts(): number[] | null {
+  const [ids, set] = useContext(Ctx);
+  const existing = useQuery((db) => new Set(listAccounts(db).map((a) => a.id)));
+  const valid = ids.filter((id) => existing.has(id));
+  useEffect(() => {
+    if (valid.length !== ids.length) set(valid);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [valid.length, ids.length]);
+  return valid.length ? valid : null;
+}
+
+/** Striscia di conti da toccare: "Tutti" più un bottone per conto, con colore e saldo. */
+export function AccountStrip() {
+  const [ids, set] = useContext(Ctx);
+  const accounts = useQuery((db) => listAccounts(db).map((a) => ({ ...a, value: isValued(a.kind) ? marketValue(db, a) : a.balance_cents })));
+  if (accounts.length < 2) return null;
+  const sel = new Set(ids.filter((id) => accounts.some((a) => a.id === id)));
+  const toggle = (id: number) => {
+    const next = new Set(sel);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    set(next.size === accounts.length ? [] : [...next]);
+  };
+  const total = accounts.filter((a) => !sel.size || sel.has(a.id)).reduce((s, a) => s + (a.currency === 'EUR' ? a.value : 0), 0);
+  return (
+    <div className="acc-strip-wrap">
+      <div className="acc-strip" role="group" aria-label="Conti da guardare">
+        <button type="button" className={`acc-chip all ${sel.size ? '' : 'on'}`} aria-pressed={!sel.size} onClick={() => set([])}>
+          <span className="acc-chip-name">Tutti</span>
+          <span className="acc-chip-val">{accounts.length} conti</span>
+        </button>
+        {accounts.map((a) => {
+          const on = sel.has(a.id);
+          return (
+            <button key={a.id} type="button" className={`acc-chip ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => toggle(a.id)} style={a.color ? { ['--acc' as string]: a.color } : undefined}>
+              <span className="acc-chip-name"><AccountKindIcon kind={a.kind} size={14} />{a.name}</span>
+              <span className="acc-chip-val">{formatCents(a.value, a.currency)}</span>
+            </button>
+          );
+        })}
+      </div>
+      {sel.size > 0 && (
+        <div className="acc-strip-sum">
+          <span>{sel.size === 1 ? '1 conto scelto' : `${sel.size} conti scelti`} · {formatCents(total)}</span>
+          <button type="button" className="link" onClick={() => set([])}>Tutti</button>
+        </div>
+      )}
+    </div>
+  );
+}

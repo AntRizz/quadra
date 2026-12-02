@@ -91,17 +91,19 @@ export function reminderScope(db: Db, r: Reminder): Scope {
   return (a as Scope) ?? 'casa';
 }
 
-export function netWorth(db: Db, today = todayIso(), scope?: Scope | 'tutto' | null): NetWorth {
+export function netWorth(db: Db, today = todayIso(), scope?: Scope | 'tutto' | null, selected?: number[] | null): NetWorth {
   const sc = scope && scope !== 'tutto' ? scope : null;
-  const accounts = listAccounts(db).filter((a) => a.currency === 'EUR' && (!sc || (a.scope ?? 'casa') === sc));
+  const sel = selected && selected.length ? selected : null;
+  const accounts = listAccounts(db).filter((a) => a.currency === 'EUR' && (!sc || (a.scope ?? 'casa') === sc) && (!sel || sel.includes(a.id)));
   const liquidity = accounts.filter((a) => LIQUID.has(a.kind)).reduce((s, a) => s + a.balance_cents, 0);
   const investments = accounts.filter((a) => a.kind === 'investimenti').reduce((s, a) => s + marketValue(db, a), 0);
   const pension = accounts.filter((a) => a.kind === 'previdenza').reduce((s, a) => s + marketValue(db, a), 0);
   const vouchers = accounts.filter((a) => a.kind === 'buoni').reduce((s, a) => s + Math.max(0, a.balance_cents), 0);
   const otherDebts = accounts.filter((a) => !LIQUID.has(a.kind) && !isValued(a.kind) && a.kind !== 'buoni' && a.balance_cents < 0).reduce((s, a) => s - a.balance_cents, 0);
-  const loans = loansWithStatus(db, today).filter((l) => !sc || loanScopeOf(db, l) === sc).reduce((s, l) => s + l.status.residual_cents, 0);
-  const goals = listGoals(db, sc).reduce((s, g) => s + g.saved_cents, 0);
-  const people = sc === 'impresa' ? { debts_cents: 0, credits_cents: 0 } : peopleTotals(db);
+  // con dei conti scelti: solo i finanziamenti legati a quei conti; salvadanai e persone non hanno un conto e restano fuori
+  const loans = loansWithStatus(db, today).filter((l) => (!sc || loanScopeOf(db, l) === sc) && (!sel || (l.account_id != null && sel.includes(l.account_id)))).reduce((s, l) => s + l.status.residual_cents, 0);
+  const goals = sel ? 0 : listGoals(db, sc).reduce((s, g) => s + g.saved_cents, 0);
+  const people = sc === 'impresa' || sel ? { debts_cents: 0, credits_cents: 0 } : peopleTotals(db);
   const debts = loans + otherDebts + people.debts_cents;
   return { liquidity_cents: liquidity, investments_cents: investments, goals_cents: goals, credits_cents: people.credits_cents, vouchers_cents: vouchers, pension_cents: pension, debts_cents: debts, net_cents: liquidity + investments + vouchers + pension + people.credits_cents - debts };
 }

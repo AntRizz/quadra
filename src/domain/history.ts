@@ -36,11 +36,12 @@ export function firstDataMonth(db: Db): string | null {
   return r?.d ? r.d.slice(0, 7) : null;
 }
 
-export function netWorthHistory(db: Db, months = 24, today = todayIso(), scope?: Scope | null): NetWorthPoint[] {
+export function netWorthHistory(db: Db, months = 24, today = todayIso(), scope?: Scope | null, selected?: number[] | null): NetWorthPoint[] {
   const first = firstDataMonth(db);
   if (!first) return [];
-  const accounts = listAccounts(db, true).filter((a) => a.currency === 'EUR' && (!scope || (a.scope ?? 'casa') === scope));
-  const loans = listLoans(db, true).filter((l) => !scope || loanScopeOf(db, l) === scope);
+  const sel = selected && selected.length ? selected : null;
+  const accounts = listAccounts(db, true).filter((a) => a.currency === 'EUR' && (!scope || (a.scope ?? 'casa') === scope) && (!sel || sel.includes(a.id)));
+  const loans = listLoans(db, true).filter((l) => (!scope || loanScopeOf(db, l) === scope) && (!sel || (l.account_id != null && sel.includes(l.account_id))));
   // tutti i movimenti in memoria una volta sola, ordinati per data
   const txs = db.all<{ account_id: number; date: string; amount_cents: number }>('SELECT account_id, date, amount_cents FROM transactions ORDER BY date');
   const vals = db.all<{ account_id: number; date: string; value_cents: number }>('SELECT account_id, date, value_cents FROM valuations ORDER BY date');

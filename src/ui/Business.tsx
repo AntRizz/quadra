@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
-import { Field, Picker, Segmented, centsToInput, inputToCents, useApp, useQuery } from './common';
+import { Field, Picker, Segmented, Toggle, centsToInput, inputToCents, useApp, useQuery } from './common';
 import * as biz from '../domain/business';
 
 /** Profilo dell'impresa: regime, IVA, contributi e dati per le stime. Crea anche le categorie d'impresa. */
@@ -55,7 +55,7 @@ export function BusinessProfileForm({ onSaved }: { onSaved?: () => void }) {
     onSaved?.();
   }
   const yn = (label: string, v: 'si' | 'no', set: (x: 'si' | 'no') => void) => (
-    <Segmented label={label} value={v} onChange={set} options={[{ value: 'no', label: 'No' }, { value: 'si', label: 'Sì' }]} />
+    <Toggle label={label} checked={v === 'si'} onChange={(on) => set(on ? 'si' : 'no')} />
   );
   return (
     <>
