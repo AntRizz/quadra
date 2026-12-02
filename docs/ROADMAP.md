@@ -55,7 +55,7 @@ flowchart LR
   B["⏭️ B · Impresa<br/>rivedere e finire<br/>te 4,2"]:::todo
   C["🗓️ C · Pubblicità discreta<br/>e spese condivise<br/>te 5,3"]:::todo
   D["🗓️ D · Spesa e risparmio<br/>te 3,3"]:::todo
-  E["🗓️ E · Feedback<br/>bot Telegram<br/>te 2,2"]:::todo
+  E["🗓️ E · Feedback<br/>Worker + bot Telegram<br/>te 2,2"]:::todo
   F["🧭 F · Repo privato<br/>e hosting<br/>te 1,1"]:::parallel
   G["🧭 G · Conformità Play<br/>e privacy<br/>te 2,2"]:::parallel
   H["🧭 H · Vendita<br/>prezzo, account Play,<br/>commercialista<br/>te 5,3"]:::parallel
@@ -108,10 +108,11 @@ Rivedere fatture, IVA, tasse stimate, finanza, campo e lavoro; completare ciò c
 Lista della spesa e controllo dei costi per aiutare a risparmiare, collegati ai movimenti importati.
 
 ### E · Feedback con bot Telegram
-Proposta tecnica (da confermare): in **Altro › Invia un feedback** l'app prepara il messaggio (testo dell'utente e versione dell'app, **nessun dato finanziario**) e apre Telegram con un link al bot. È l'utente a premere "Invia" dalla sua app Telegram.
-- Vantaggio: il token del bot **non sta nell'app** (sarebbe leggibile da chiunque) e l'app non apre connessioni nuove, quindi la CSP resta com'è.
-- Il bot gira fuori dall'app e inoltra i messaggi ad Anto. Per chi non usa Telegram: email precompilata.
-- Va comunque citato nella privacy policy, perché chi scrive manda volontariamente il proprio account Telegram e il testo.
+Scelta tecnica: in **Altro › Invia un feedback** l'utente scrive il messaggio e preme "Invia". L'app lo manda a un piccolo **relay su Cloudflare Worker**, che tiene il token del bot e lo inoltra ad Anto su Telegram.
+- Il link diretto a Telegram è stato scartato: il parametro `start` accetta al massimo 64 caratteri e non precompila il messaggio.
+- Il token del bot **non sta nell'app** (sarebbe leggibile da chiunque): resta solo nel Worker.
+- Si invia solo quello che l'utente scrive, più la versione dell'app. **Nessun dato finanziario**, nessun invio automatico.
+- Va aggiunto l'indirizzo del Worker in `connect-src` della CSP e il feedback va citato nella privacy policy e nella scheda "Sicurezza dei dati" di Play.
 
 ### F · Repo privato e hosting
 GitHub Pages gratuito funziona solo con repo pubblici e non ne permette l'uso commerciale. Da verificare: tenere il repo pubblico (con licenza proprietaria) oppure renderlo privato e spostare il sito su un hosting statico gratuito (es. Cloudflare Pages). Cambiare indirizzo **non sposta i dati**: prima serve un backup `.finbak` e il ripristino.
@@ -126,6 +127,6 @@ Opzioni di prezzo in valutazione: **1 € una tantum**, **0,50 €/mese**, oppur
 
 1. **Prezzo definitivo** tra le tre opzioni (oggi nel codice c'è l'abbonamento `quadra_mensile` con 30 giorni di prova).
 2. **Pubblicità e "nessun dato raccolto":** i dati finanziari restano sul telefono, ma l'SDK pubblicitario raccoglie l'ID pubblicitario del dispositivo. La frase "non raccogliamo dati" va precisata nella privacy policy e nella scheda di Play quando la pubblicità sarà attiva.
-3. **Bot Telegram:** dove ospitarlo e con quale account.
+3. **Bot Telegram e Worker:** account Cloudflare e Telegram di Anto, indirizzo del Worker da mettere nella CSP.
 4. **Email di assistenza** e dati legali del venditore per privacy policy, termini e Play Console.
 5. **Repo privato o pubblico** e hosting del sito (vedi F).

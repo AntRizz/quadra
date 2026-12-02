@@ -82,6 +82,7 @@ Quadra **non raccoglie alcun dato**. Non c'è un backend, non ci sono analytics,
 | Backup `.finbak` | Dove lo salva l'utente | Solo chi conosce il PIN |
 | Abbonamento | Gestito da Google Play | Google (come per ogni acquisto su Play) |
 | Movimenti inviati all'AI | Solo se l'utente accende l'aiuto AI con la sua chiave | Il fornitore AI scelto dall'utente |
+| Feedback (in programma) | Solo il testo che l'utente scrive e invia, più la versione dell'app | Anto, tramite un relay Cloudflare Worker e un bot Telegram |
 
 Garanzie tecniche:
 
@@ -92,7 +93,7 @@ Garanzie tecniche:
 
 Testi legali: [`public/privacy.html`](public/privacy.html) e [`public/termini.html`](public/termini.html), visibili anche in **Altro › Privacy e note legali**.
 
-> **Nota sulla pubblicità (in programma).** Se nella versione gratuita verrà aggiunto un banner pubblicitario, la rete pubblicitaria (es. Google AdMob) tratta dati propri, come l'ID pubblicitario del dispositivo. I dati finanziari restano comunque solo sul telefono, ma privacy policy, consenso (UMP/GDPR) e scheda "Sicurezza dei dati" di Google Play andranno aggiornati prima di attivarla. Vedi la [roadmap](docs/ROADMAP.md).
+> **Nota sulla pubblicità (in programma).** Se nella versione gratuita verrà aggiunto un banner pubblicitario, la rete pubblicitaria (es. Google AdMob) tratta dati propri, come l'ID pubblicitario del dispositivo. I dati finanziari restano comunque solo sul telefono, ma privacy policy, consenso (UMP/GDPR) e scheda "Sicurezza dei dati" di Google Play andranno aggiornati prima di attivarla. Lo stesso vale per la sezione feedback (in programma): l'indirizzo del relay andrà aggiunto alla CSP e citato nell'informativa. Vedi la [roadmap](docs/ROADMAP.md).
 
 ## Architettura
 
