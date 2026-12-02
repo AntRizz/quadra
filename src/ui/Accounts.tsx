@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AccountDot, Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
 import * as repo from '../domain/repo';
-import { ACCOUNT_KINDS, type AccountKind, type Scope } from '../domain/types';
+import { ACCOUNT_KINDS, isValued, type AccountKind, type Scope } from '../domain/types';
 import { businessProfile } from '../domain/business';
 import { GoalsSection, LoansSection } from './Wealth';
 import { PropertiesSection } from './Fisco';
@@ -13,7 +13,7 @@ import { formatDate, todayIso } from '../domain/dates';
 const INSTITUTIONS = ['Revolut', 'Satispay', 'BBVA', 'Poste Italiane', 'Scalable Capital', 'PayPal', 'Intesa Sanpaolo', 'UniCredit', 'BPER', 'Banco BPM', 'Crédit Agricole', 'Fineco', 'Altra banca'];
 
 export function Accounts() {
-  const accounts = useQuery((db) => repo.listAccounts(db, true).map((a) => (a.kind === 'investimenti' ? { ...a, balance_cents: marketValue(db, a) } : a)));
+  const accounts = useQuery((db) => repo.listAccounts(db, true).map((a) => (isValued(a.kind) ? { ...a, balance_cents: marketValue(db, a) } : a)));
   const [editing, setEditing] = useState<repo.AccountWithBalance | 'new' | null>(null);
   const hasImpresa = accounts.some((a) => a.scope === 'impresa');
   return (
@@ -123,7 +123,7 @@ function AccountEditor({ account, onClose }: { account: repo.AccountWithBalance 
           <input type="date" value={openingDate} onChange={(e) => setOpeningDate(e.target.value)} />
         </Field>
       </div>
-      {account && account.kind !== 'investimenti' && <RealBalance account={account} onDone={onClose} />}
+      {account && !isValued(account.kind) && <RealBalance account={account} onDone={onClose} />}
       {(hasBiz || scope === 'impresa') && (
         <Field label="Di chi è" group>
           <Segmented label="Di chi è" value={scope} onChange={setScope} options={[{ value: 'casa', label: '🏠 Casa' }, { value: 'impresa', label: '🚜 Impresa' }]} />

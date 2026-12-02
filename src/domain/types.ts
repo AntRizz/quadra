@@ -1,4 +1,4 @@
-export type AccountKind = 'conto' | 'carta' | 'prepagata' | 'contanti' | 'risparmio' | 'investimenti' | 'pagamenti' | 'buoni';
+export type AccountKind = 'conto' | 'carta' | 'prepagata' | 'contanti' | 'risparmio' | 'investimenti' | 'pagamenti' | 'buoni' | 'previdenza';
 
 export const ACCOUNT_KINDS: { value: AccountKind; label: string }[] = [
   { value: 'conto', label: 'Conto corrente' },
@@ -10,7 +10,12 @@ export const ACCOUNT_KINDS: { value: AccountKind; label: string }[] = [
   { value: 'contanti', label: 'Contanti' },
   // spendibili solo per certe cose: contano nel patrimonio ma non nella liquidità
   { value: 'buoni', label: 'Buoni pasto e welfare' },
+  // vincolato fino alla pensione: conta nel patrimonio a parte, mai nella liquidità
+  { value: 'previdenza', label: 'Fondo pensione' },
 ];
+
+/** Conti che valgono quanto dice l'ultima valutazione (non il saldo dei movimenti). */
+export const isValued = (kind: string) => kind === 'investimenti' || kind === 'previdenza';
 
 export interface Account {
   id: number;

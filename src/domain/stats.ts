@@ -1,6 +1,7 @@
 // Statistiche su periodi variabili: totali, ripartizioni (torte), andamenti nel tempo, classifiche.
 // Spese ed entrate escludono i giroconti; le ricariche da/verso tuoi conti che non sono nell'app
 // (giroconto senza l'altra metà) sono contate a parte come "ext".
+import { isValued } from './types';
 import type { Db } from '../db/database';
 import { addDays, addMonths, daysBetween, todayIso } from './dates';
 import { merchantKey } from './rules';
@@ -163,7 +164,7 @@ export function breakdown(db: Db, r: Range, dir: 'uscite' | 'entrate', parentId?
 export function accountShares(db: Db, scope?: Range['scope']): Slice[] {
   return listAccounts(db)
     .filter((a) => a.currency === 'EUR' && (!scope || scope === 'tutto' || (a.scope ?? 'casa') === scope))
-    .map((a) => ({ id: a.id, label: a.name, cents: a.kind === 'investimenti' ? marketValue(db, a) : a.balance_cents, count: a.tx_count, hasChildren: false }))
+    .map((a) => ({ id: a.id, label: a.name, cents: isValued(a.kind) ? marketValue(db, a) : a.balance_cents, count: a.tx_count, hasChildren: false }))
     .filter((s) => s.cents > 0)
     .sort((a, b) => b.cents - a.cents);
 }
@@ -179,7 +180,7 @@ export interface Point {
  */
 export function balanceSeries(db: Db, r: Range, accountId?: number | null): Point[] {
   const sc = scoped(r);
-  const accounts = listAccounts(db).filter((a) => (accountId ? a.id === accountId : a.currency === 'EUR' && a.kind !== 'investimenti' && (!sc || (a.scope ?? 'casa') === sc)));
+  const accounts = listAccounts(db).filter((a) => (accountId ? a.id === accountId : a.currency === 'EUR' && !isValued(a.kind) && (!sc || (a.scope ?? 'casa') === sc)));
   const ids = accounts.map((a) => a.id);
   if (!ids.length) return [];
   const ph = ids.map(() => '?').join(',');

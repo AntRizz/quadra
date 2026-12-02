@@ -31,3 +31,23 @@ describe('buoni pasto e welfare, colore e uso del conto', () => {
     expect(repo.listAccounts(db)[0]).toMatchObject({ color: null, note: null });
   });
 });
+
+describe('fondo pensione', () => {
+  it('conta nel patrimonio a valore del rendiconto, non nella liquidità né negli investimenti', async () => {
+    const { setValuation, investmentStatus } = await import('../src/domain/investRepo');
+    const db = Db.create(SQL);
+    repo.createAccount(db, { name: 'Conto', kind: 'conto', opening_balance_cents: 100000 });
+    const f = repo.createAccount(db, { name: 'Fondo', kind: 'previdenza', opening_date: '2026-10-30' });
+    repo.setBalanceOn(db, f, '2026-10-30', 500000);
+    setValuation(db, f, '2026-10-30', 530000);
+    const nw = netWorth(db, '2026-12-02');
+    expect(nw.liquidity_cents).toBe(100000);
+    expect(nw.investments_cents).toBe(0);
+    expect(nw.pension_cents).toBe(530000);
+    expect(nw.debts_cents).toBe(0);
+    expect(nw.net_cents).toBe(630000);
+    expect(buildDashboard(db, '2026-12-02').liquidity_cents).toBe(100000);
+    const acc = repo.listAccounts(db).find((a) => a.id === f)!;
+    expect(investmentStatus(db, acc, '2026-12-02')).toMatchObject({ contributed_cents: 500000, value_cents: 530000, gain_cents: 30000 });
+  });
+});

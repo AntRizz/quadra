@@ -106,7 +106,7 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
         <span className="kpi-label">Patrimonio netto{sc ? (sc === 'casa' ? ' · Casa' : ' · Impresa') : ''}</span>
         <span className="nw-value"><Money cents={nw.net_cents} /></span>
         <span className="row-sub">
-          Liquidità {formatCents(nw.liquidity_cents)} + investimenti {formatCents(nw.investments_cents)}{nw.vouchers_cents ? ` + buoni e welfare ${formatCents(nw.vouchers_cents)}` : ''}{nw.credits_cents ? ` + crediti verso persone ${formatCents(nw.credits_cents)}` : ''} − debiti {formatCents(nw.debts_cents)}
+          Liquidità {formatCents(nw.liquidity_cents)} + investimenti {formatCents(nw.investments_cents)}{nw.vouchers_cents ? ` + buoni e welfare ${formatCents(nw.vouchers_cents)}` : ''}{nw.pension_cents ? ` + fondo pensione ${formatCents(nw.pension_cents)} (vincolato)` : ''}{nw.credits_cents ? ` + crediti verso persone ${formatCents(nw.credits_cents)}` : ''} − debiti {formatCents(nw.debts_cents)}
           {nw.goals_cents ? ` · nei salvadanai ${formatCents(nw.goals_cents)}` : ''}
         </span>
       </div>
