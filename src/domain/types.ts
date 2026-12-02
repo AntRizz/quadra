@@ -1,4 +1,4 @@
-export type AccountKind = 'conto' | 'carta' | 'prepagata' | 'contanti' | 'risparmio' | 'investimenti' | 'pagamenti';
+export type AccountKind = 'conto' | 'carta' | 'prepagata' | 'contanti' | 'risparmio' | 'investimenti' | 'pagamenti' | 'buoni';
 
 export const ACCOUNT_KINDS: { value: AccountKind; label: string }[] = [
   { value: 'conto', label: 'Conto corrente' },
@@ -8,6 +8,8 @@ export const ACCOUNT_KINDS: { value: AccountKind; label: string }[] = [
   { value: 'risparmio', label: 'Conto deposito o libretto' },
   { value: 'investimenti', label: 'Conto titoli o broker' },
   { value: 'contanti', label: 'Contanti' },
+  // spendibili solo per certe cose: contano nel patrimonio ma non nella liquidità
+  { value: 'buoni', label: 'Buoni pasto e welfare' },
 ];
 
 export interface Account {
@@ -21,6 +23,10 @@ export interface Account {
   archived: number;
   import_profile: string | null;
   scope?: Scope;
+  /** Colore del conto (es. "#7b3fe4"), per riconoscerlo a colpo d'occhio. */
+  color?: string | null;
+  /** A cosa serve il conto (es. "Domiciliazioni"). */
+  note?: string | null;
 }
 
 /** Di casa (famiglia) o dell'impresa. */

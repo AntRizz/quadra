@@ -208,3 +208,9 @@ export function inputToCents(s: string): number | null {
 export function centsToInput(c: number): string {
   return (c / 100).toFixed(2).replace('.', ',');
 }
+
+/** Pallino del colore del conto (niente se il conto non ha colore). */
+export function AccountDot({ color }: { color?: string | null }) {
+  if (!color) return null;
+  return <span className="acc-dot" style={{ background: color }} aria-hidden="true" />;
+}

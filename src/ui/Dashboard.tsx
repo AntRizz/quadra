@@ -1,6 +1,6 @@
 import { ScopeMonthCard } from './Ambiti';
 import { Suspense, lazy, useState } from 'react';
-import { Empty, Money, Segmented, useApp, useQuery } from './common';
+import { AccountDot, Empty, Money, Segmented, useApp, useQuery } from './common';
 import { PaceCard } from './Pace';
 import { LiquidityCard, NetWorthHistory, OutlookKpis } from './Outlook';
 // statistiche e grafici: caricati alla prima apertura
@@ -106,7 +106,7 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
         <span className="kpi-label">Patrimonio netto{sc ? (sc === 'casa' ? ' · Casa' : ' · Impresa') : ''}</span>
         <span className="nw-value"><Money cents={nw.net_cents} /></span>
         <span className="row-sub">
-          Liquidità {formatCents(nw.liquidity_cents)} + investimenti {formatCents(nw.investments_cents)}{nw.credits_cents ? ` + crediti verso persone ${formatCents(nw.credits_cents)}` : ''} − debiti {formatCents(nw.debts_cents)}
+          Liquidità {formatCents(nw.liquidity_cents)} + investimenti {formatCents(nw.investments_cents)}{nw.vouchers_cents ? ` + buoni e welfare ${formatCents(nw.vouchers_cents)}` : ''}{nw.credits_cents ? ` + crediti verso persone ${formatCents(nw.credits_cents)}` : ''} − debiti {formatCents(nw.debts_cents)}
           {nw.goals_cents ? ` · nei salvadanai ${formatCents(nw.goals_cents)}` : ''}
         </span>
       </div>
@@ -164,8 +164,8 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
           {d.accounts.map((a) => (
             <li key={a.id} className="row">
               <div>
-                <div className="row-title">{a.name}</div>
-                <div className="row-sub">{a.institution || a.kind}{a.last_date ? ` · ultimo movimento ${a.last_date.split('-').reverse().join('/')}` : ''}</div>
+                <div className="row-title"><AccountDot color={a.color} />{a.name}</div>
+                <div className="row-sub">{a.note || a.institution || a.kind}{a.last_date ? ` · ultimo movimento ${a.last_date.split('-').reverse().join('/')}` : ''}</div>
               </div>
               <Money cents={a.balance_cents} currency={a.currency} />
             </li>

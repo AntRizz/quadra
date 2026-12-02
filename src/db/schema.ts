@@ -423,6 +423,11 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE import_batches ADD COLUMN balance_date TEXT;
   ALTER TABLE import_batches ADD COLUMN balance_file_cents INTEGER;
   `,
+  // v18: colore e a cosa serve ogni conto (es. "Domiciliazioni", "Spese")
+  `
+  ALTER TABLE accounts ADD COLUMN color TEXT;
+  ALTER TABLE accounts ADD COLUMN note TEXT;
+  `,
 ];
 
 /** SQL per caricare le categorie di partenza (solo al primo avvio). */
