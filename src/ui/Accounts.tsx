@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AccountDot, Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
+import { Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
 import * as repo from '../domain/repo';
 import { ACCOUNT_KINDS, isValued, type AccountKind, type Scope } from '../domain/types';
 import { businessProfile } from '../domain/business';
@@ -9,13 +9,44 @@ import { PeopleSection } from './People';
 import { InvestmentsSection } from './Investments';
 import { marketValue } from '../domain/investRepo';
 import { formatDate, todayIso } from '../domain/dates';
+import { AccountKindIcon } from './icons';
 
 const INSTITUTIONS = ['Revolut', 'Satispay', 'BBVA', 'Poste Italiane', 'Scalable Capital', 'PayPal', 'Intesa Sanpaolo', 'UniCredit', 'BPER', 'Banco BPM', 'Crédit Agricole', 'Fineco', 'Altra banca'];
+
+// Gruppi semplici: cosa puoi spendere, cosa hai messo da parte, cosa è vincolato.
+const GROUPS: { key: string; label: string; kinds: AccountKind[]; color: string }[] = [
+  { key: 'liquidi', label: 'Da spendere', kinds: ['conto', 'carta', 'prepagata', 'pagamenti', 'contanti'], color: 'var(--s1)' },
+  { key: 'buoni', label: 'Buoni e welfare', kinds: ['buoni'], color: 'var(--s4)' },
+  { key: 'risparmio', label: 'Risparmi e investimenti', kinds: ['risparmio', 'investimenti'], color: 'var(--s3)' },
+  { key: 'previdenza', label: 'Previdenza', kinds: ['previdenza'], color: 'var(--s5)' },
+];
 
 export function Accounts() {
   const accounts = useQuery((db) => repo.listAccounts(db, true).map((a) => (isValued(a.kind) ? { ...a, balance_cents: marketValue(db, a) } : a)));
   const [editing, setEditing] = useState<repo.AccountWithBalance | 'new' | null>(null);
+  const [scope, setScope] = useState<'tutto' | Scope>('tutto');
+  const [showArchived, setShowArchived] = useState(false);
   const hasImpresa = accounts.some((a) => a.scope === 'impresa');
+  const inScope = accounts.filter((a) => !hasImpresa || scope === 'tutto' || (a.scope ?? 'casa') === scope);
+  const live = inScope.filter((a) => !a.archived);
+  const archived = inScope.filter((a) => a.archived);
+  const eur = (l: repo.AccountWithBalance[]) => l.filter((a) => a.currency === 'EUR').reduce((t, a) => t + a.balance_cents, 0);
+  const total = eur(live);
+  const groups = GROUPS.map((g) => ({ ...g, list: live.filter((a) => g.kinds.includes(a.kind)) })).filter((g) => g.list.length);
+  const positive = groups.map((g) => Math.max(0, eur(g.list)));
+  const posSum = positive.reduce((a, b) => a + b, 0) || 1;
+  const row = (a: repo.AccountWithBalance) => (
+    <li key={a.id}>
+      <button className={`row acc-row ${a.archived ? 'archived' : ''}`} onClick={() => setEditing(a)}>
+        <span className="acc-tile" style={{ ['--acc' as string]: a.color ?? 'var(--muted)' }}><AccountKindIcon kind={a.kind} size={18} /></span>
+        <div>
+          <div className="row-title">{a.name}</div>
+          {a.note && <div className="row-sub acc-note">{a.note}</div>}
+        </div>
+        <Money cents={a.balance_cents} currency={a.currency} />
+      </button>
+    </li>
+  );
   return (
     <section className="page">
       <div className="page-head">
@@ -23,30 +54,36 @@ export function Accounts() {
         <button className="btn primary" onClick={() => setEditing('new')}>+ Nuovo conto</button>
       </div>
       {!accounts.length && <Empty>Aggiungi il primo conto: conto corrente, carta, Revolut, PayPal, contanti…</Empty>}
-      {(hasImpresa ? (['casa', 'impresa'] as const) : (['casa'] as const)).map((sc) => {
-        const list = accounts.filter((a) => !hasImpresa || (a.scope ?? 'casa') === sc);
-        const total = list.filter((a) => !a.archived && a.currency === 'EUR').reduce((t, a) => t + a.balance_cents, 0);
-        return (
-          <div key={sc}>
-            {hasImpresa && <div className="day-head acc-group"><span>{sc === 'casa' ? '🏠 Casa' : '🚜 Impresa'}</span><Money cents={total} /></div>}
-            <ul className="list card">
-              {list.map((a) => (
-                <li key={a.id}>
-                  <button className={`row ${a.archived ? 'archived' : ''}`} onClick={() => setEditing(a)}>
-                    <div>
-                      <div className="row-title"><AccountDot color={a.color} />{a.name}{a.archived ? ' (archiviato)' : ''}</div>
-                      <div className="row-sub">{a.note ? `${a.note} · ` : ''}{ACCOUNT_KINDS.find((k) => k.value === a.kind)?.label}{a.institution ? ` · ${a.institution}` : ''} · {a.tx_count} movimenti</div>
-                    </div>
-                    <Money cents={a.balance_cents} currency={a.currency} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        );
-      })}
-      {hasImpresa && (
-        <div className="day-head acc-group"><span>Insieme</span><Money cents={accounts.filter((a) => !a.archived && a.currency === 'EUR').reduce((t, a) => t + a.balance_cents, 0)} /></div>
+      {hasImpresa && <Segmented<'tutto' | Scope> label="Ambito" value={scope} onChange={setScope} options={[{ value: 'tutto', label: 'Tutto' }, { value: 'casa', label: 'Casa' }, { value: 'impresa', label: 'Impresa' }]} />}
+      {live.length > 0 && (
+        <div className="card acc-hero">
+          <span className="kpi-label">Totale sui conti</span>
+          <div className="acc-hero-value"><Money cents={total} /></div>
+          {groups.length > 1 && (
+            <>
+              <div className="nw-bar" aria-hidden="true">
+                {groups.map((g, i) => <span key={g.key} style={{ width: `${(positive[i] / posSum) * 100}%`, background: g.color }} />)}
+              </div>
+              <div className="nw-bar-legend">
+                {groups.map((g) => <span key={g.key}><i style={{ background: g.color }} />{g.label}</span>)}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+      {groups.map((g) => (
+        <div key={g.key} className="acc-section">
+          <div className="acc-group"><span>{g.label}</span><Money cents={eur(g.list)} /></div>
+          <ul className="list card">{g.list.map(row)}</ul>
+        </div>
+      ))}
+      {archived.length > 0 && (
+        <div className="acc-section">
+          <button type="button" className="link acc-archived-toggle" onClick={() => setShowArchived(!showArchived)}>
+            {showArchived ? 'Nascondi archiviati' : `Archiviati (${archived.length})`}
+          </button>
+          {showArchived && <ul className="list card">{archived.map(row)}</ul>}
+        </div>
       )}
       <InvestmentsSection />
       <LoansSection />

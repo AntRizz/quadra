@@ -8,7 +8,8 @@ import { merchantKey } from '../domain/rules';
 import { formatDate, todayIso } from '../domain/dates';
 import { lastMonths } from '../domain/reports';
 import { formatMonth } from '../domain/dates';
-import { CalendarView } from './Calendar';
+import { CalendarView, calendarDay } from './Calendar';
+import { AccountStrip, useSelectedAccounts, useSetSelectedAccounts } from './Selection';
 import * as work from '../domain/work';
 import { businessProfile } from '../domain/business';
 import { Receipts, PendingReceipts, saveReceipt } from './Receipts';
@@ -22,7 +23,9 @@ const VKEY = 'quadra-tx-view';
 type TxView = 'lista' | 'tabella' | 'calendario';
 
 export function Transactions({ initialUncategorized }: { initialUncategorized?: boolean }) {
-  const [accountId, setAccountId] = useState<number | null>(null);
+  const accountIds = useSelectedAccounts();
+  const setAccountIds = useSetSelectedAccounts();
+  const accountId = accountIds?.length === 1 ? accountIds[0] : null;
   const [month, setMonth] = useState<string>('');
   const [cat, setCat] = useState<number | 'nessuna' | null>(initialUncategorized ? 'nessuna' : null);
   const [search, setSearch] = useState('');
@@ -49,14 +52,14 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
     try { localStorage.setItem(VKEY, v); } catch { /* comodità */ }
   };
   const rows = useQuery(
-    (db) => repo.listTransactions(db, { accountId: accountId ?? undefined, month: month || undefined, categoryId: cat ?? undefined, tagId: tagId ?? undefined, search, limit, review: review && toReview > 0 }),
-    [accountId, month, cat, tagId, search, limit, review, toReview],
+    (db) => repo.listTransactions(db, { accountIds: accountIds ?? undefined, month: month || undefined, categoryId: cat ?? undefined, tagId: tagId ?? undefined, search, limit, review: review && toReview > 0 }),
+    [accountIds?.join(), month, cat, tagId, search, limit, review, toReview],
   );
   const tags = useQuery((d) => extras.listTags(d));
   const warranties = useQuery((d) => extras.listWarranties(d).length);
   const active = useQuery((d) => { const id = extras.activeTag(d); return id ? extras.listTags(d).find((t) => t.id === id) ?? null : null; });
   const filter: extras.TxFilterState = { accountId, month, cat, search, tagId };
-  const applyFilter = (f: extras.TxFilterState) => { setAccountId(f.accountId); setMonth(f.month); setCat(f.cat); setSearch(f.search); setTagId(f.tagId); };
+  const applyFilter = (f: extras.TxFilterState) => { setAccountIds(f.accountId ? [f.accountId] : []); setMonth(f.month); setCat(f.cat); setSearch(f.search); setTagId(f.tagId); };
   const toggle = (id: number) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const hasAccounts = useQuery((db) => repo.listAccounts(db).length > 0);
   const months = lastMonths(24).reverse();
@@ -84,13 +87,13 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
       </div>
       {view === 'calendario' ? (
         <>
-          <div className="filters"><AccountSelect value={accountId} onChange={setAccountId} allowAll /></div>
-          <CalendarView accountId={accountId} onOpen={setEditing} />
+          <AccountStrip />
+          <CalendarView accountId={accountIds} onOpen={setEditing} />
         </>
       ) : (<>
+      <AccountStrip />
       <div className="filters">
         <input type="search" placeholder="Cerca nella descrizione" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <AccountSelect value={accountId} onChange={setAccountId} allowAll />
         <Picker value={month} onChange={setMonth} title="Mese" options={[{ value: '', label: 'Tutti i mesi' }, ...months.map((m) => ({ value: m, label: formatMonth(m), group: m.slice(0, 4) }))]} chips />
         <CategoryFilter value={cat} onChange={setCat} />
         {tags.length > 0 && <Picker value={tagId} onChange={setTagId} title="Etichetta" options={[{ value: null, label: 'Tutte le etichette' }, ...tags.map((t) => ({ value: t.id as number | null, label: t.name, sub: `${t.count}` }))]} chips />}
@@ -176,7 +179,7 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
       {selected && <BulkBar ids={[...selected]} allIds={rows.map((r) => r.id)} onSelect={(ids) => setSelected(new Set(ids))} onDone={() => setSelected(null)} />}
       {sheet === 'etichette' && <TagsSheet onClose={() => setSheet(null)} onFilter={(id) => { setTagId(id); setSheet(null); }} />}
       {sheet === 'garanzie' && <WarrantiesSheet onClose={() => setSheet(null)} onOpen={(id) => { const r = db.get<repo.TxRow>('SELECT t.*, a.name AS account_name FROM transactions t JOIN accounts a ON a.id = t.account_id WHERE t.id = ?', [id]); setSheet(null); if (r) setEditing(r); }} />}
-      {editing && <TxEditor tx={editing === 'new' ? null : editing} defaultAccount={accountId} onClose={() => setEditing(null)} />}
+      {editing && <TxEditor tx={editing === 'new' ? null : editing} defaultAccount={accountId} defaultDate={editing === 'new' && view === 'calendario' ? calendarDay() : null} onClose={() => setEditing(null)} />}
     </section>
   );
 }
@@ -194,11 +197,11 @@ function CategoryFilter({ value, onChange }: { value: number | 'nessuna' | null;
   return <Picker value={value} onChange={onChange} title="Categoria" options={options} searchable chips />;
 }
 
-export function TxEditor({ tx, defaultAccount, onClose }: { tx: repo.TxRow | null; defaultAccount: number | null; onClose: () => void }) {
+export function TxEditor({ tx, defaultAccount, defaultDate, onClose }: { tx: repo.TxRow | null; defaultAccount: number | null; defaultDate?: string | null; onClose: () => void }) {
   const { db, toast } = useApp();
   const firstAccount = useQuery((d) => repo.listAccounts(d)[0]?.id ?? null);
   const [accountId, setAccountId] = useState<number | null>(tx?.account_id ?? defaultAccount ?? firstAccount);
-  const [date, setDate] = useState(tx?.date ?? todayIso());
+  const [date, setDate] = useState(tx?.date ?? defaultDate ?? todayIso());
   const [amount, setAmount] = useState(tx ? centsToInput(Math.abs(tx.amount_cents)) : '');
   const [isExpense, setIsExpense] = useState(tx ? tx.amount_cents < 0 : true);
   const [description, setDescription] = useState(tx?.description ?? '');

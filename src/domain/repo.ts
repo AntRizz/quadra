@@ -128,6 +128,8 @@ export interface TxRow extends Transaction {
 
 export interface TxFilter {
   accountId?: number;
+  /** più conti insieme (la striscia dei conti scelti) */
+  accountIds?: number[];
   month?: string; // AAAA-MM
   categoryId?: number | 'nessuna';
   review?: boolean;
@@ -143,6 +145,10 @@ export function listTransactions(db: Db, f: TxFilter = {}): TxRow[] {
   if (f.accountId) {
     where.push('t.account_id = ?');
     params.push(f.accountId);
+  }
+  if (f.accountIds?.length) {
+    where.push(`t.account_id IN (${f.accountIds.map(() => '?').join(',')})`);
+    params.push(...f.accountIds);
   }
   if (f.month) {
     where.push("substr(t.date, 1, 7) = ?");

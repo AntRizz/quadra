@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Money, useQuery } from './common';
 import { calendarMonth } from '../domain/calendar';
 import * as repo from '../domain/repo';
@@ -15,12 +15,23 @@ function cellEuro(cents: number): string {
   return Math.round(v).toLocaleString('it-IT', GROUP);
 }
 
-export function CalendarView({ accountId, onOpen }: { accountId: number | null; onOpen: (t: repo.TxRow) => void }) {
+// Giorno toccato nel calendario: il + (anche quello in basso) propone quella data per il nuovo movimento.
+let pickedDay: string | null = null;
+/** Giorno scelto nel calendario aperto, se ce n'è uno. */
+export function calendarDay(): string | null {
+  return pickedDay;
+}
+
+export function CalendarView({ accountId, onOpen }: { accountId: number[] | null; onOpen: (t: repo.TxRow) => void }) {
   const today = todayIso();
   const [month, setMonth] = useState(today.slice(0, 7));
   const [day, setDay] = useState<string>(today);
+  useEffect(() => {
+    pickedDay = day;
+    return () => { pickedDay = null; };
+  }, [day]);
   const cal = useQuery((db) => calendarMonth(db, month, today, accountId), [month, today, accountId]);
-  const txs = useQuery((db) => repo.listTransactions(db, { month, accountId: accountId ?? undefined, limit: 2000 }).filter((t) => t.date === day), [month, day, accountId]);
+  const txs = useQuery((db) => repo.listTransactions(db, { month, accountIds: accountId ?? undefined, limit: 2000 }).filter((t) => t.date === day), [month, day, accountId]);
   const sel = cal.days.find((d) => d.date === day);
   const max = Math.max(1, ...cal.days.map((d) => d.expense_cents));
   function shift(k: number) {

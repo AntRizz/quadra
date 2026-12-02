@@ -6,6 +6,7 @@ import { LockScreen } from './LockScreen';
 import { ThemeButton } from './theme';
 import { Dashboard } from './Dashboard';
 import { Transactions, TxEditor } from './Transactions';
+import { calendarDay } from './Calendar';
 import { ImportPage } from './Import';
 import { Accounts } from './Accounts';
 import { More, type MoreView } from './More';
@@ -52,7 +53,7 @@ export function App() {
   const [uncat, setUncat] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>('salvato');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
-  const [quickAdd, setQuickAdd] = useState(false);
+  const [quickAdd, setQuickAdd] = useState<false | { date: string | null }>(false);
   const hiddenAt = useRef<number | null>(null);
   // una sola finestra alla volta (vedi singleTab.ts): 'altrove' = l'archivio è aperto in un'altra finestra
   const [owner, setOwner] = useState<'attesa' | 'qui' | 'altrove'>('attesa');
@@ -258,9 +259,9 @@ export function App() {
         {tab === 'altro' && <More key={moreView?.k ?? 0} initialView={moreView?.v} />}
       </main>
       {(tab === 'cruscotto' || tab === 'movimenti') && (
-        <QuickAddButton onAdd={() => setQuickAdd(true)} onNoAccounts={() => { toast('Prima crea un conto, anche solo "Contanti".'); go('conti'); }} />
+        <QuickAddButton onAdd={() => setQuickAdd({ date: calendarDay() })} onNoAccounts={() => { toast('Prima crea un conto, anche solo "Contanti".'); go('conti'); }} />
       )}
-      {quickAdd && <TxEditor tx={null} defaultAccount={null} onClose={() => setQuickAdd(false)} />}
+      {quickAdd && <TxEditor tx={null} defaultAccount={null} defaultDate={quickAdd.date} onClose={() => setQuickAdd(false)} />}
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
       {exiting && (
         <div className="modal-backdrop" role="presentation">
