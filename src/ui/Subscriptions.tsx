@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Empty, Money, Sheet, useApp, useQuery } from './common';
+import { Empty, Money, Sheet, useApp, useQuery, Help } from './common';
 import * as subs from '../domain/subscriptions';
 import { saveReminder } from '../domain/planRepo';
 import { RECURRENCES } from '../domain/plans';
@@ -55,7 +55,7 @@ export function SubscriptionsView() {
         </>
       )}
       {ignored.length > 0 && <IgnoredList items={ignored} />}
-      <p className="muted small">Riconosciuti dai movimenti: stesso esercente, importo simile, a intervalli regolari. Toccane uno per aggiungerlo alle scadenze o toglierlo dalla lista.</p>
+      <div className="help-inline"><Help>Riconosciuti dai movimenti: stesso esercente, importo simile, a intervalli regolari. Toccane uno per aggiungerlo alle scadenze o toglierlo dalla lista.</Help></div>
       {open && <SubSheet s={open} onClose={() => setOpen(null)} />}
     </>
   );
@@ -112,8 +112,8 @@ function SubSheet({ s, onClose }: { s: subs.Subscription; onClose: () => void })
         <button className="btn" onClick={() => { subs.setSubscriptionIgnored(db, s.key, true); toast('Tolto dalla lista.'); onClose(); }}>Non è un abbonamento</button>
         {rec && !s.tracked && s.active && <button className="btn primary" onClick={track}>Aggiungi alle scadenze</button>}
       </div>
-      {s.tracked && <p className="muted small">È già tra le scadenze: i prossimi addebiti vengono abbinati da soli all&rsquo;import.</p>}
-      {!rec && <p className="muted small">Le spese settimanali non diventano scadenze: le trovi qui e nelle statistiche.</p>}
+      {s.tracked && <div className="help-inline"><Help>È già tra le scadenze: i prossimi addebiti vengono abbinati da soli all&rsquo;import.</Help></div>}
+      {!rec && <div className="help-inline"><Help>Le spese settimanali non diventano scadenze: le trovi qui e nelle statistiche.</Help></div>}
     </Sheet>
   );
 }

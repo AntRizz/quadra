@@ -2,7 +2,7 @@ import { categoryShares, setCategoryShare } from '../domain/ambiti';
 import { useEffect, useState } from 'react';
 import { ThemePicker } from './theme';
 import { BiometricCancelledError, BiometricUnsupportedError, biometricAvailable, biometricEnabled, disableBiometric, enableBiometric } from '../crypto/biometric';
-import { AccountSelect, CategorySelect, Empty, Field, Segmented, Sheet, inputToCents, useApp, useQuery } from './common';
+import { AccountSelect, CategorySelect, Empty, Field, Segmented, Sheet, inputToCents, useApp, useQuery, Help } from './common';
 import * as repo from '../domain/repo';
 import { exportTransactionsCsv } from '../domain/reports';
 import { downloadBytes, verifyPin } from './session';
@@ -16,6 +16,8 @@ import { askNotificationPermission, notificationPermission, notificationsSupport
 import { APP_VERSION } from '../version';
 import { AiSettingsCard } from './AiOrganize';
 import { aiSettings } from '../ai/engine';
+import { CatIcon } from './icons';
+import { FileText, LifeBuoy, ShieldCheck, Sparkles, Tags, Tractor, Wand2 } from 'lucide-react';
 
 export type MoreView = 'menu' | 'regole' | 'categorie' | 'backup' | 'impresa' | 'legale' | 'ai';
 
@@ -37,20 +39,24 @@ export function More({ initialView = 'menu' }: { initialView?: MoreView }) {
   return (
     <section className="page">
       <h1>Altro</h1>
-      <ul className="list card">
-        <li><button className="row" onClick={() => setView('backup')}><div><div className="row-title">Backup e sicurezza</div><div className="row-sub">Copia cifrata, notifiche, impronta, cambia PIN</div></div>›</button></li>
-        <li><button className="row" onClick={() => setView('regole')}><div><div className="row-title">Regole automatiche</div><div className="row-sub">Assegna da solo le categorie ai movimenti importati</div></div>›</button></li>
-        <li><button className="row" onClick={() => setView('ai')}><div><div className="row-title">Aiuto AI (facoltativo)</div><div className="row-sub">{aiOn ? 'Acceso: “Organizza con l’AI” dopo l’import' : 'Spento: puoi non usarlo mai'}</div></div>›</button></li>
-        <li><button className="row" onClick={() => setView('impresa')}><div><div className="row-title">{profile ? profile.name : 'La tua impresa'}</div><div className="row-sub">{profile ? 'Profilo fiscale e contributivo dell\u2019impresa' : 'Hai una partita IVA, agricola o no? Tieni separati i soldi dell\u2019impresa'}</div></div>›</button></li>
-        <li><button className="row" onClick={() => setView('categorie')}><div><div className="row-title">Categorie</div><div className="row-sub">Aggiungi o rinomina le voci di spesa e di entrata</div></div>›</button></li>
-        <li><button className="row" onClick={() => setView('legale')}><div><div className="row-title">Privacy e note legali</div><div className="row-sub">Dove stanno i dati, termini d&rsquo;uso, limiti delle stime fiscali</div></div>›</button></li>
-        <li><button className="row" onClick={() => void report()}><div><div className="row-title">Segnala un problema</div><div className="row-sub">Messaggio già pronto con versione e telefono, senza i tuoi dati</div></div>›</button></li>
+      <h3 className="menu-group">Sicurezza e dati</h3>
+      <ul className="list card menu">
+        <li><button className="row" onClick={() => setView('backup')}><span className="menu-ico"><ShieldCheck size={18} strokeWidth={1.6} /></span><div className="row-title">Backup, PIN e impronta</div><span className="chev">›</span></button></li>
+        <li><button className="row" onClick={() => setView('legale')}><span className="menu-ico"><FileText size={18} strokeWidth={1.6} /></span><div className="row-title">Privacy e note legali</div><span className="chev">›</span></button></li>
       </ul>
-      <div className="card">
-        <h2>Aspetto</h2>
-        <ThemePicker />
-        <p className="muted small">Notte blu riprende lo stile del gestionale desktop: blu notte, card scure, numeri colorati. Sul computer i menu stanno in una colonna a sinistra.</p>
-      </div>
+      <h3 className="menu-group">Organizzazione</h3>
+      <ul className="list card menu">
+        <li><button className="row" onClick={() => setView('categorie')}><span className="menu-ico"><Tags size={18} strokeWidth={1.6} /></span><div className="row-title">Categorie</div><span className="chev">›</span></button></li>
+        <li><button className="row" onClick={() => setView('regole')}><span className="menu-ico"><Wand2 size={18} strokeWidth={1.6} /></span><div className="row-title">Regole automatiche</div><span className="chev">›</span></button></li>
+        <li><button className="row" onClick={() => setView('ai')}><span className="menu-ico"><Sparkles size={18} strokeWidth={1.6} /></span><div><div className="row-title">Aiuto AI</div><div className="row-sub">{aiOn ? 'Acceso' : 'Spento'}</div></div><span className="chev">›</span></button></li>
+        <li><button className="row" onClick={() => setView('impresa')}><span className="menu-ico"><Tractor size={18} strokeWidth={1.6} /></span><div><div className="row-title">{profile ? profile.name : 'Partita IVA e impresa'}</div>{!profile && <div className="row-sub">Non attiva</div>}</div><span className="chev">›</span></button></li>
+      </ul>
+      <h3 className="menu-group">Aspetto</h3>
+      <div className="card"><ThemePicker /></div>
+      <h3 className="menu-group">Assistenza</h3>
+      <ul className="list card menu">
+        <li><button className="row" onClick={() => void report()}><span className="menu-ico"><LifeBuoy size={18} strokeWidth={1.6} /></span><div className="row-title">Segnala un problema</div><span className="chev">›</span></button></li>
+      </ul>
       <p className="muted small center">Versione {APP_VERSION} · i dati restano su questo dispositivo</p>
     </section>
   );
@@ -95,7 +101,7 @@ function Rules({ back }: { back: () => void }) {
   return (
     <section className="page">
       <Back onClick={back} title="Regole" />
-      <p className="muted small">Quando importi, ogni movimento viene confrontato con le regole in ordine di priorità. Se nessuna regola corrisponde, l&rsquo;app propone la categoria che hai usato più spesso per lo stesso esercente.</p>
+      <div className="help-inline"><Help>Quando importi, ogni movimento viene confrontato con le regole in ordine di priorità. Se nessuna regola corrisponde, l&rsquo;app propone la categoria che hai usato più spesso per lo stesso esercente.</Help></div>
       <OwnerName />
       <div className="actions left">
         <button className="btn primary" onClick={() => setAdding(true)}>+ Nuova regola</button>
@@ -254,14 +260,14 @@ function Categories({ back }: { back: () => void }) {
       {groups.map((g) => (
         <div key={g.id} className="card">
           <div className="page-head">
-            <h2>{g.name} <span className="muted small">{g.kind === 'entrata' ? 'entrate' : 'uscite'}</span></h2>
+            <h2><CatIcon name={g.name} />{g.name} <span className="muted small">{g.kind === 'entrata' ? 'entrate' : 'uscite'}</span></h2>
             <button className="btn small" onClick={() => rename(g.id, g.name)}>Rinomina</button>
           </div>
           <ul className="list">
             {cats.filter((c) => c.parent_id === g.id).map((c) => (
               <li key={c.id} className="row">
                 <div>
-                  <div className="row-title">{c.name}</div>
+                  <div className="row-title"><CatIcon name={c.name} group={g.name} size={16} />{c.name}</div>
                   {c.tax_tag && <div className="row-sub">possibile detrazione 730: {c.tax_tag}</div>}
                   {hasBiz && shares[c.id] != null && <div className="row-sub">🚜 {shares[c.id].toLocaleString('it-IT')}% all&rsquo;impresa</div>}
                 </div>
@@ -299,6 +305,7 @@ function Backup({ back }: { back: () => void }) {
   return (
     <section className="page">
       <Back onClick={back} title="Backup e sicurezza" />
+      <RecoveryCard />
       <div className="card">
         <h2>Backup cifrato</h2>
         {isNative() && (
@@ -398,7 +405,7 @@ function BiometricCard() {
     <div className="card">
       <h2>Sblocco con impronta</h2>
       {available === false ? (
-        <p className="small muted">Questo dispositivo o browser non offre un sensore di impronta o volto utilizzabile.</p>
+        <div className="help-inline"><Help>Questo dispositivo o browser non offre un sensore di impronta o volto utilizzabile.</Help></div>
       ) : enabled ? (
         <>
           <p className="small">Attivo: all&rsquo;apertura puoi usare l&rsquo;impronta al posto del PIN. Il PIN resta valido e serve per i backup.</p>
@@ -466,6 +473,32 @@ function OwnerName() {
       >
         Salva nome
       </button>
+    </div>
+  );
+}
+
+/** Codice di recupero del PIN: si mostra con un tocco, si copia, si conferma di averlo salvato. */
+export function RecoveryCard() {
+  const { session, db, toast } = useApp();
+  const [show, setShow] = useState(false);
+  const ack = useQuery((d) => d.getMeta('recovery_ack'));
+  if (session.ephemeral) return null;
+  const code = show ? session.recoveryCode() : null;
+  return (
+    <div className={`card ${ack ? '' : 'attention'}`}>
+      <h2>Codice di recupero<Help text="Se dimentichi il PIN, con questo codice ne scegli uno nuovo senza perdere i dati. Scrivilo su carta o salvalo in un gestore di password, non in una foto sul telefono. È dentro anche ai tuoi backup." /></h2>
+      {code ? (
+        <>
+          <p className="recovery-code" aria-label="Codice di recupero">{code}</p>
+          <div className="actions">
+            <button className="btn" onClick={() => { void navigator.clipboard?.writeText(code).then(() => toast('Codice copiato.')).catch(() => undefined); }}>Copia</button>
+            {!ack && <button className="btn primary" onClick={() => { db.setMeta('recovery_ack', new Date().toISOString()); setShow(false); toast('Bene: tienilo al sicuro.'); }}>L&rsquo;ho salvato</button>}
+            {ack && <button className="btn" onClick={() => setShow(false)}>Nascondi</button>}
+          </div>
+        </>
+      ) : (
+        <button className="btn primary" onClick={() => setShow(true)}>{ack ? 'Mostra il codice' : 'Mostra e salva il codice'}</button>
+      )}
     </div>
   );
 }

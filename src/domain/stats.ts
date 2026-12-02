@@ -25,7 +25,10 @@ export interface Range {
   to: string;
   /** solo i conti di casa o dell'impresa; assente o 'tutto' = tutti */
   scope?: 'casa' | 'impresa' | 'tutto';
+  /** solo questi conti (scelti in alto); assente o vuoto = tutti */
+  accounts?: number[] | null;
 }
+const inSel = (r: Pick<Range, 'accounts'>, id: number) => !r.accounts?.length || r.accounts.includes(id);
 const scoped = (r: Range) => (r.scope && r.scope !== 'tutto' ? r.scope : null);
 export type Bucket = 'day' | 'week' | 'month';
 
@@ -48,7 +51,7 @@ export function presetRange(db: Db, p: Preset, today = todayIso(), custom?: Rang
 /** Il periodo di uguale durata subito prima (per i confronti). */
 export function previousRange(r: Range): Range {
   const len = daysBetween(r.from, r.to) + 1;
-  return { from: addDays(r.from, -len), to: addDays(r.from, -1), scope: r.scope };
+  return { from: addDays(r.from, -len), to: addDays(r.from, -1), scope: r.scope, accounts: r.accounts };
 }
 
 export function bucketFor(r: Range): Bucket {
@@ -82,7 +85,7 @@ type TxLite = Leg;
  * il conto da dove escono i soldi; i passaggi tra Casa e Impresa sono "ext" (prelievi e apporti del titolare).
  */
 function txIn(db: Db, r: Range, accountId?: number | null): TxLite[] {
-  return legs(db, r.from, r.to, r.scope, accountId);
+  return legs(db, r.from, r.to, r.scope, accountId, r.accounts);
 }
 
 export interface Totals {
@@ -161,9 +164,9 @@ export function breakdown(db: Db, r: Range, dir: 'uscite' | 'entrate', parentId?
 }
 
 /** Dove sono i soldi oggi: saldo positivo di ogni conto (investimenti a valore di mercato). */
-export function accountShares(db: Db, scope?: Range['scope']): Slice[] {
+export function accountShares(db: Db, scope?: Range['scope'], accounts?: number[] | null): Slice[] {
   return listAccounts(db)
-    .filter((a) => a.currency === 'EUR' && (!scope || scope === 'tutto' || (a.scope ?? 'casa') === scope))
+    .filter((a) => a.currency === 'EUR' && (!scope || scope === 'tutto' || (a.scope ?? 'casa') === scope) && inSel({ accounts }, a.id))
     .map((a) => ({ id: a.id, label: a.name, cents: isValued(a.kind) ? marketValue(db, a) : a.balance_cents, count: a.tx_count, hasChildren: false }))
     .filter((s) => s.cents > 0)
     .sort((a, b) => b.cents - a.cents);
@@ -180,7 +183,7 @@ export interface Point {
  */
 export function balanceSeries(db: Db, r: Range, accountId?: number | null): Point[] {
   const sc = scoped(r);
-  const accounts = listAccounts(db).filter((a) => (accountId ? a.id === accountId : a.currency === 'EUR' && !isValued(a.kind) && (!sc || (a.scope ?? 'casa') === sc)));
+  const accounts = listAccounts(db).filter((a) => (accountId ? a.id === accountId : a.currency === 'EUR' && !isValued(a.kind) && (!sc || (a.scope ?? 'casa') === sc) && inSel(r, a.id)));
   const ids = accounts.map((a) => a.id);
   if (!ids.length) return [];
   const ph = ids.map(() => '?').join(',');

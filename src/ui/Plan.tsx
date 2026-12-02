@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AccountSelect, CategorySelect, Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
+import { AccountSelect, CategorySelect, Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery, Help } from './common';
 import * as plan from '../domain/planRepo';
 import * as repo from '../domain/repo';
 import { RECURRENCES, SUGGESTED_REMINDERS, daysUntil, type Recurrence, type Reminder } from '../domain/plans';
@@ -109,7 +109,7 @@ function Deadlines() {
           </ul>
         </div>
       ))}
-      <p className="muted small">Gli avvisi compaiono nel cruscotto quando apri l&rsquo;app. Per ricevere una notifica sul telefono anche ad app chiusa, esporta le scadenze nel calendario.</p>
+      <div className="help-inline"><Help>Gli avvisi compaiono nel cruscotto quando apri l&rsquo;app. Per ricevere una notifica sul telefono anche ad app chiusa, esporta le scadenze nel calendario.</Help></div>
       {editing && <ReminderEditor reminder={editing === 'new' ? null : editing} preset={preset} onClose={() => setEditing(null)} />}
       {doing && <CompleteSheet r={doing} onClose={() => setDoing(null)} />}
     </>

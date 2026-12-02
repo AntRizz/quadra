@@ -5,8 +5,9 @@ import { ThemeButton } from './theme';
 import { createVault, openDemo, restoreBackup, unlockVault, wipeDevice, type SaveCb, type Session } from './session';
 import { NotAVaultError, WrongPinError } from '../crypto/vault';
 import { readDeviceBackup } from '../platform/deviceBackup';
+import { NoRecoveryError, WrongRecoveryCodeError, hasRecovery, pinFromRecovery } from '../crypto/recovery';
 
-type Mode = 'unlock' | 'create' | 'restore' | 'device';
+type Mode = 'unlock' | 'create' | 'restore' | 'device' | 'forgot' | 'newpin';
 
 export function LockScreen({ hasData, onOpen, onSave }: { hasData: boolean; onOpen: (s: Session) => void; onSave: SaveCb }) {
   const [mode, setMode] = useState<Mode>(hasData ? 'unlock' : 'create');
@@ -21,6 +22,63 @@ export function LockScreen({ hasData, onOpen, onSave }: { hasData: boolean; onOp
   const [useBio, setUseBio] = useState(true);
   // app reinstallata o telefono nuovo: Android ha rimesso la copia automatica dell'archivio
   const [found, setFound] = useState<{ bytes: Uint8Array; savedAt: string | null } | null>(null);
+  // PIN dimenticato: archivio aperto col codice di recupero o con l'impronta, in attesa del PIN nuovo
+  const [pending, setPending] = useState<Session | null>(null);
+  const [code, setCode] = useState('');
+  const [hasCode, setHasCode] = useState(false);
+  useEffect(() => { if (hasData) void hasRecovery().then(setHasCode); }, [hasData]);
+
+  async function recoverWithCode(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      const p = await pinFromRecovery(code);
+      setPending(await unlockVault(p, onSave));
+      setCode('');
+      setMode('newpin');
+    } catch (err) {
+      if (err instanceof WrongRecoveryCodeError) setError('Codice di recupero errato: controlla le lettere e riprova.');
+      else if (err instanceof NoRecoveryError) setError(err.message);
+      else setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function recoverWithBio() {
+    setError(null);
+    setBusy(true);
+    try {
+      const p = await pinFromBiometric();
+      setPending(await unlockVault(p, onSave));
+      setMode('newpin');
+    } catch (err) {
+      setError(err instanceof BiometricCancelledError ? 'Impronta non letta o annullata: riprova.' : err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveNewPin(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    if (pin.length < 6) return setError('Usa almeno 6 caratteri.');
+    if (pin !== pin2) return setError('I due PIN non coincidono.');
+    if (!pending) return;
+    setBusy(true);
+    try {
+      await pending.changePin(pin);
+      if (isNative() && bioAvail && useBio) await enableBiometric(pin).catch(() => undefined);
+      onOpen(pending);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+      setPin('');
+      setPin2('');
+    }
+  }
 
   useEffect(() => {
     if (hasData) return;
@@ -125,7 +183,53 @@ export function LockScreen({ hasData, onOpen, onSave }: { hasData: boolean; onOp
             <p className="muted small or">oppure con il PIN</p>
           </>
         )}
-        <form onSubmit={submit}>
+        {mode === 'forgot' && (
+          <>
+            <h2 className="lock-sub">PIN dimenticato</h2>
+            {bio && (
+              <>
+                <button type="button" className="btn primary wide bio-btn" disabled={busy} onClick={() => void recoverWithBio()}>
+                  <span aria-hidden="true">☝</span> Entra con l&rsquo;impronta e cambia PIN
+                </button>
+                <p className="muted small or">oppure</p>
+              </>
+            )}
+            {hasCode ? (
+              <form onSubmit={recoverWithCode}>
+                <label className="field">
+                  <span className="field-label">Codice di recupero</span>
+                  <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" autoCapitalize="characters" autoComplete="off" spellCheck={false} />
+                </label>
+                {error && <p className="error" role="alert">{error}</p>}
+                <button className={bio ? 'btn wide' : 'btn primary wide'} disabled={busy || code.replace(/[^0-9A-Z]/gi, '').length < 20}>{busy ? 'Attendi…' : 'Continua'}</button>
+              </form>
+            ) : (
+              <>
+                {error && <p className="error" role="alert">{error}</p>}
+                {!bio && <p className="warn">Su questo telefono non c&rsquo;è un codice di recupero né l&rsquo;impronta attiva. Puoi ripristinare un backup di cui ricordi il PIN, oppure ricominciare da zero.</p>}
+              </>
+            )}
+          </>
+        )}
+        {mode === 'newpin' && (
+          <form onSubmit={saveNewPin}>
+            <h2 className="lock-sub">Scegli un PIN nuovo</h2>
+            <label className="field">
+              <span className="field-label">PIN nuovo</span>
+              <input type="password" inputMode="numeric" autoComplete="new-password" value={pin} onChange={(e) => setPin(e.target.value)} autoFocus />
+            </label>
+            <label className="field">
+              <span className="field-label">Ripeti il PIN</span>
+              <input type="password" inputMode="numeric" autoComplete="new-password" value={pin2} onChange={(e) => setPin2(e.target.value)} />
+            </label>
+            {isNative() && bioAvail && (
+              <label className="check"><input type="checkbox" checked={useBio} onChange={(e) => setUseBio(e.target.checked)} /> Apri con l&rsquo;impronta</label>
+            )}
+            {error && <p className="error" role="alert">{error}</p>}
+            <button className="btn primary wide" disabled={busy}>{busy ? 'Attendi…' : 'Salva il PIN e entra'}</button>
+          </form>
+        )}
+        {mode !== 'forgot' && mode !== 'newpin' && <form onSubmit={submit}>
           {mode === 'restore' && (
             <label className="field">
               <span className="field-label">File di backup (.finbak)</span>
@@ -142,7 +246,7 @@ export function LockScreen({ hasData, onOpen, onSave }: { hasData: boolean; onOp
                 <span className="field-label">Ripeti il PIN</span>
                 <input type="password" inputMode="numeric" autoComplete="new-password" value={pin2} onChange={(e) => setPin2(e.target.value)} />
               </label>
-              <p className="warn">Se dimentichi il PIN i dati non si possono recuperare: nessuno, nemmeno chi ha creato l&rsquo;app, ha una copia.</p>
+              <p className="muted small">Dopo ti do un codice di recupero: serve se dimentichi il PIN.</p>
             </>
           )}
           {offerBio && (
@@ -154,14 +258,16 @@ export function LockScreen({ hasData, onOpen, onSave }: { hasData: boolean; onOp
           <button className={bio && mode === 'unlock' ? 'btn wide' : 'btn primary wide'} disabled={busy}>
             {busy ? 'Attendi…' : mode === 'create' ? 'Crea il mio archivio' : mode === 'restore' ? 'Ripristina' : mode === 'device' ? 'Riapri i miei dati' : 'Sblocca'}
           </button>
-        </form>
+        </form>}
         <div className="lock-links">
-          {mode !== 'restore' && <button className="link" onClick={() => setMode('restore')}>Ripristina da un file di backup</button>}
+          {mode !== 'restore' && mode !== 'newpin' && <button className="link" onClick={() => setMode('restore')}>Ripristina da un file di backup</button>}
           {mode === 'restore' && <button className="link" onClick={() => setMode(hasData ? 'unlock' : found ? 'device' : 'create')}>Indietro</button>}
           {mode === 'device' && <button className="link" onClick={() => setMode('create')}>Inizia da zero</button>}
           {mode === 'create' && <button className="link" disabled={busy} onClick={() => void openDemo(onSave).then(onOpen)}>Prima dai un&rsquo;occhiata con dati di esempio</button>}
           {mode === 'create' && found && <button className="link" onClick={() => setMode('device')}>Riapri la copia trovata</button>}
-          {hasData && mode === 'unlock' && <button className="link danger" onClick={wipe}>Ho dimenticato il PIN: cancella tutto</button>}
+          {hasData && mode === 'unlock' && <button className="link" onClick={() => { setError(null); setMode('forgot'); }}>Ho dimenticato il PIN</button>}
+          {mode === 'forgot' && <button className="link" onClick={() => { setError(null); setMode('unlock'); }}>Indietro</button>}
+          {mode === 'forgot' && <button className="link danger" onClick={wipe}>Ricomincia da zero (cancella tutto)</button>}
         </div>
         {hasData && mode === 'restore' && <p className="warn">Il ripristino sostituisce i dati attuali di questo telefono.</p>}
       </div>

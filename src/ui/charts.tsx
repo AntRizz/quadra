@@ -105,13 +105,30 @@ export interface LinePoint {
   y: number; // centesimi
 }
 
-export function LineChart({ points, label, render }: { points: LinePoint[]; label: string; render: (p: LinePoint | null, first: LinePoint, last: LinePoint) => ReactNode }) {
+/**
+ * Opzioni in stile Chartosaur: plan = linea tratteggiata di confronto (piano, obiettivo) con l'ammanco colorato;
+ * band = fascia di scenari (pessimista–ottimista); marks = etichette dirette su punti scelti; threshold = soglia orizzontale.
+ */
+export interface LineExtras {
+  plan?: (number | null)[];
+  planLabel?: string;
+  band?: { lo: number[]; hi: number[] };
+  marks?: { i: number; text: string; tone?: 'pos' | 'neg' | 'muted' }[];
+  threshold?: { y: number; label: string };
+}
+
+export function LineChart({ points, label, render, extras }: { points: LinePoint[]; label: string; render: (p: LinePoint | null, first: LinePoint, last: LinePoint) => ReactNode; extras?: LineExtras }) {
   const [hover, setHover] = useState<number | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
-  const W = 340, H = 170, L = 4, Rm = 44, T = 8, B = 22;
+  const W = 340, H = 170, L = 4, Rm = 44, T = 14, B = 22;
   const geo = useMemo(() => {
     if (!points.length) return null;
-    const ys = points.map((p) => p.y);
+    const ys = [
+      ...points.map((p) => p.y),
+      ...((extras?.plan ?? []).filter((v): v is number => v != null)),
+      ...(extras?.band ? [...extras.band.lo, ...extras.band.hi] : []),
+      ...(extras?.threshold ? [extras.threshold.y] : []),
+    ];
     let min = Math.min(...ys), max = Math.max(...ys);
     if (min === max) { min -= 100; max += 100; }
     const pad = (max - min) * 0.08;
@@ -122,8 +139,26 @@ export function LineChart({ points, label, render }: { points: LinePoint[]; labe
     const d = points.map((p, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(p.y).toFixed(1)}`).join(' ');
     const area = `${d} L${X(points.length - 1).toFixed(1)} ${H - B} L${X(0).toFixed(1)} ${H - B} Z`;
     const zero = min < 0 && max > 0 ? Y(0) : null;
-    return { X, Y, d, area, ticks, zero };
-  }, [points]);
+    const plan = extras?.plan;
+    const planD = plan ? plan.map((v, i) => (v == null ? '' : `${i && plan[i - 1] != null ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`)).join(' ') : null;
+    // ammanco: dove il reale sta sotto il piano, l'area tra le due linee
+    let gap: string | null = null;
+    if (plan) {
+      const segs: string[] = [];
+      let run: number[] = [];
+      const flush = () => {
+        if (run.length > 1) segs.push(`M${run.map((i) => `${X(i).toFixed(1)} ${Y(points[i].y).toFixed(1)}`).join(' L')} L${[...run].reverse().map((i) => `${X(i).toFixed(1)} ${Y(plan[i]!).toFixed(1)}`).join(' L')} Z`);
+        run = [];
+      };
+      points.forEach((p, i) => (plan[i] != null && p.y < plan[i]! ? run.push(i) : flush()));
+      flush();
+      gap = segs.join(' ') || null;
+    }
+    const band = extras?.band
+      ? `M${extras.band.hi.map((v, i) => `${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join(' L')} L${extras.band.lo.map((v, i) => `${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).reverse().join(' L')} Z`
+      : null;
+    return { X, Y, d, area, ticks, zero, planD, gap, band };
+  }, [points, extras]);
   if (!geo || !points.length) return <p className="muted small">Nessun dato nel periodo.</p>;
   const first = points[0], last = points[points.length - 1];
   const up = last.y >= first.y;
@@ -157,8 +192,27 @@ export function LineChart({ points, label, render }: { points: LinePoint[]; labe
           </g>
         ))}
         {geo.zero != null && <line x1={L} x2={W - Rm} y1={geo.zero} y2={geo.zero} className="zero" />}
-        <path d={geo.area} className="line-area" />
+        {geo.band && <path d={geo.band} className="line-band" />}
+        {!geo.planD && !geo.band && <path d={geo.area} className="line-area" />}
+        {geo.gap && <path d={geo.gap} className="line-gap" />}
+        {geo.planD && <path d={geo.planD} className="line-plan" />}
+        {extras?.threshold && (
+          <g>
+            <line x1={L} x2={W - Rm} y1={geo.Y(extras.threshold.y)} y2={geo.Y(extras.threshold.y)} className="line-threshold" />
+            <text x={W - Rm - 2} y={geo.Y(extras.threshold.y) - 4} textAnchor="end" className="tick mark-text">{extras.threshold.label}</text>
+          </g>
+        )}
         <path d={geo.d} className="line-path" />
+        <circle cx={geo.X(points.length - 1)} cy={geo.Y(last.y)} r="3.5" className="end-dot" />
+        {extras?.planLabel && geo.planD && extras.plan?.at(-1) != null && (
+          <text x={W - Rm - 2} y={geo.Y(extras.plan.at(-1)!) - 5} textAnchor="end" className="tick mark-text plan">{extras.planLabel}</text>
+        )}
+        {extras?.marks?.map((m) => (
+          <g key={m.i}>
+            <circle cx={geo.X(m.i)} cy={geo.Y(points[m.i].y)} r="3" className={`mark-dot ${m.tone ?? ''}`} />
+            <text x={Math.min(W - Rm - 4, Math.max(L + 4, geo.X(m.i)))} y={Math.max(10, geo.Y(points[m.i].y) - 8)} textAnchor={m.i === 0 ? 'start' : m.i === points.length - 1 ? 'end' : 'middle'} className={`tick mark-text ${m.tone ?? ''}`}>{m.text}</text>
+          </g>
+        ))}
         {labelsX.map((i) => (
           <text key={i} x={geo.X(i)} y={H - 6} textAnchor={i === 0 ? 'start' : i === points.length - 1 ? 'end' : 'middle'} className="tick">{shortDate(points[i].x)}</text>
         ))}
@@ -309,5 +363,31 @@ export function PaceChart({ days, series, render, label }: { days: number; serie
         {series.map((s) => <span key={s.name}><i className={`pace-key ${s.cls}`} /> {s.name}</span>)}
       </div>
     </div>
+  );
+}
+
+/** Colonne con l'etichetta sopra ogni barra (niente legenda da decifrare), la più alta in evidenza. */
+export function Columns({ items, label }: { items: { label: string; cents: number; colorIndex: number }[]; label: string }) {
+  const W = 340, H = 170, T = 22, B = 34;
+  const max = Math.max(1, ...items.map((i) => Math.abs(i.cents)));
+  const colW = W / Math.max(1, items.length), bw = Math.min(52, colW * 0.58);
+  const top = items.reduce((m, i, k) => (Math.abs(i.cents) > Math.abs(items[m].cents) ? k : m), 0);
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} className="columns">
+      <line x1="0" x2={W} y1={H - B} y2={H - B} className="axis" />
+      {items.map((it, k) => {
+        const h = (Math.abs(it.cents) / max) * (H - T - B);
+        const cx = colW * k + colW / 2;
+        return (
+          <g key={it.label} className={k === top ? 'col-top' : 'col'}>
+            <rect x={cx - bw / 2} y={H - B - h} width={bw} height={Math.max(1, h)} rx="4" style={{ fill: seriesVar(it.colorIndex) }}>
+              <title>{`${it.label}: ${formatCents(it.cents)}`}</title>
+            </rect>
+            <text x={cx} y={H - B - h - 6} textAnchor="middle" className="tick mark-text">{compactEuro(it.cents)}</text>
+            <text x={cx} y={H - B + 16} textAnchor="middle" className="tick">{it.label}</text>
+          </g>
+        );
+      })}
+    </svg>
   );
 }

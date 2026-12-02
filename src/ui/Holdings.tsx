@@ -1,7 +1,7 @@
 // Titoli di un conto di investimento: posizioni con prezzo medio di carico (PMA), plusvalenze, dividendi,
 // ripartizione per tipo di strumento. Le operazioni non muovono soldi nel conto: lì restano versamenti e prelievi.
 import { useState } from 'react';
-import { Empty, Field, Money, Segmented, Sheet, inputToCents, useApp, useQuery } from './common';
+import { Empty, Field, Money, Picker, Segmented, Sheet, inputToCents, useApp, useQuery, Help } from './common';
 import * as h from '../domain/holdings';
 import * as inv from '../domain/investRepo';
 import { formatDate, todayIso } from '../domain/dates';
@@ -99,7 +99,7 @@ export function HoldingsPanel({ accountId }: { accountId: number }) {
               </tbody>
             </table>
           </div>
-          <p className="muted small">PMA con il costo medio ponderato, commissioni d&rsquo;acquisto comprese. Valori lordi: sulle plusvalenze si paga il 26% (12,5% sui titoli di Stato).</p>
+          <div className="help-inline"><Help>PMA con il costo medio ponderato, commissioni d&rsquo;acquisto comprese. Valori lordi: sulle plusvalenze si paga il 26% (12,5% sui titoli di Stato).</Help></div>
           <button className="link" onClick={() => setShowOps((v) => !v)}>{showOps ? 'Nascondi' : 'Mostra'} le {ops.length} operazioni</button>
           {showOps && <OpsList ops={ops} />}
         </>
@@ -202,9 +202,7 @@ function OpEditor({ accountId, onClose }: { accountId: number; onClose: () => vo
         <div className="grid2">
           <Field label="Nome (facoltativo)"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="es. Vanguard FTSE All-World" /></Field>
           <Field label="Tipo di strumento">
-            <select value={cls} onChange={(e) => setCls(e.target.value as h.AssetClass)}>
-              {h.ASSET_CLASSES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-            </select>
+            <Picker value={cls} onChange={setCls} title="Tipo di titolo" options={h.ASSET_CLASSES.map((c) => ({ value: c.value, label: c.label }))} />
           </Field>
         </div>
       )}
@@ -248,7 +246,7 @@ function PriceEditor({ symbols, onClose }: { symbols: string[]; onClose: () => v
   }
   return (
     <Sheet title="Prezzi di oggi" onClose={onClose}>
-      <p className="muted small">Copiali dall&rsquo;app del broker. Quadra non si collega a internet: i prezzi li scrivi tu.</p>
+      <div className="help-inline"><Help>Copiali dall&rsquo;app del broker. Quadra non si collega a internet: i prezzi li scrivi tu.</Help></div>
       <Field label="Alla data"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
       {sec.map((s) => (
         <Field key={s.symbol} label={`${s.symbol}${s.name ? ` · ${s.name}` : ''}`} hint={s.price != null ? `ultimo: ${eur(s.price)} del ${formatDate(s.price_date!)}` : undefined}>

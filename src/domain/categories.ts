@@ -115,3 +115,30 @@ export const DEFAULT_CATEGORIES: CategorySeed[] = [
     children: [{ name: 'Prelievi contanti' }, { name: 'Donazioni', taxTag: 'erogazioni liberali' }, { name: 'Altro' }],
   },
 ];
+
+/**
+ * Catalogo esteso (dalla 1.3): voci aggiunte alle categorie di partenza, così quasi nessuno deve crearne a mano.
+ * Struttura ispirata alla classificazione dei consumi COICOP 2018 delle Nazioni Unite (13 divisioni:
+ * alimentari, abbigliamento, abitazione e utenze, arredo, salute, trasporti, comunicazione, tempo libero,
+ * istruzione, ristoranti e alloggi, assicurazioni e servizi finanziari, cura della persona), adattata
+ * alle voci che si leggono negli estratti conto italiani. Si aggiungono anche agli archivi già esistenti
+ * (per nome, senza toccare quelle che l'utente ha creato o rinominato).
+ */
+export const EXTRA_CATEGORIES: CategorySeed[] = [
+  { name: 'Entrate da lavoro', kind: 'entrata', children: [{ name: 'Premi e bonus aziendali' }, { name: 'Buoni pasto' }, { name: 'Welfare aziendale' }, { name: 'Rimborsi spese di lavoro' }] },
+  { name: 'Altre entrate', kind: 'entrata', children: [{ name: 'Indennità INPS' }, { name: 'Vendite di oggetti usati' }, { name: 'Cashback e premi' }, { name: 'Vincite' }, { name: 'Soldi da familiari' }] },
+  { name: 'Casa', kind: 'uscita', children: [{ name: 'Riscaldamento' }, { name: 'Pulizie e colf' }, { name: 'Elettrodomestici' }, { name: 'Casalinghi e detersivi' }, { name: 'Giardino e piante' }] },
+  { name: 'Tasse e tributi', kind: 'uscita', children: [{ name: 'Canone RAI' }, { name: 'Multe' }] },
+  { name: 'Alimentari', kind: 'uscita', children: [{ name: 'Caffè e colazioni' }, { name: 'Pranzi fuori' }, { name: 'Alcolici' }, { name: 'Tabacchi' }] },
+  { name: 'Auto e trasporti', kind: 'uscita', children: [{ name: 'Ricarica auto elettrica' }, { name: 'Taxi e NCC' }, { name: 'Sharing e monopattini' }, { name: 'Bici' }, { name: 'Lavaggio auto' }] },
+  { name: 'Salute', kind: 'uscita', children: [{ name: 'Psicologo e terapie', taxTag: 'spese sanitarie' }, { name: 'Fisioterapia', taxTag: 'spese sanitarie' }, { name: 'Analisi', taxTag: 'spese sanitarie' }] },
+  { name: 'Famiglia e figli', kind: 'uscita', children: [{ name: 'Asilo e baby sitter', taxTag: 'spese istruzione' }, { name: 'Mensa scolastica', taxTag: 'spese istruzione' }, { name: 'Giocattoli' }, { name: 'Paghetta' }] },
+  { name: 'Tempo libero', kind: 'uscita', children: [{ name: 'Cinema e spettacoli' }, { name: 'Concerti ed eventi' }, { name: 'Libri' }, { name: 'Videogiochi' }, { name: 'Palestra e sport' }, { name: 'Uscite e aperitivi' }, { name: 'Musica' }] },
+  { name: 'Cura della persona', kind: 'uscita', children: [{ name: 'Parrucchiere e barbiere' }, { name: 'Estetista' }, { name: 'Cosmetici e profumi' }, { name: 'Igiene personale' }] },
+  { name: 'Viaggi', kind: 'uscita', children: [{ name: 'Voli' }, { name: 'Alloggi' }, { name: 'Treni e bus' }, { name: 'Noleggio auto' }, { name: 'Esperienze e tour' }] },
+  { name: 'Tecnologia', kind: 'uscita', children: [{ name: 'Smartphone e accessori' }, { name: 'Computer' }, { name: 'App e software' }, { name: 'Cloud e servizi online' }] },
+  { name: 'Debiti e finanziamenti', kind: 'uscita', children: [{ name: 'Rate PayPal e Klarna' }] },
+  { name: 'Risparmio e investimenti', kind: 'uscita', children: [{ name: 'Conto deposito' }, { name: 'Criptovalute' }, { name: 'Salvadanaio' }] },
+  { name: 'Assicurazioni', kind: 'uscita', children: [{ name: 'Viaggio' }, { name: 'Animali' }] },
+  { name: 'Varie', kind: 'uscita', children: [{ name: 'Spese postali' }, { name: 'Giochi e lotterie' }, { name: 'Feste e ricorrenze' }] },
+];

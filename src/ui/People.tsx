@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Empty, Field, Money, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
+import { Empty, Field, Money, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery, Help } from './common';
 import * as people from '../domain/peopleRepo';
 import { daysUntil } from '../domain/plans';
 import { formatDate, todayIso } from '../domain/dates';
@@ -124,7 +124,7 @@ function PersonDetail({ id, onClose, onEdit }: { id: number; onClose: () => void
           </div>
           {error && <p className="error">{error}</p>}
           <button className="btn primary wide" onClick={repay}>Registra {amount.trim() ? '' : 'tutto il residuo'}</button>
-          <p className="muted small">Se la restituzione arriva sul conto, non serve: all&rsquo;import la riconosco dal nome. Oppure apri il movimento e collegalo.</p>
+          <div className="help-inline"><Help>Se la restituzione arriva sul conto, non serve: all&rsquo;import la riconosco dal nome. Oppure apri il movimento e collegalo.</Help></div>
         </>
       )}
       <div className="actions">

@@ -82,6 +82,32 @@ export function saveSecurity(db: Db, s: { symbol: string; name?: string | null; 
 export function setPrice(db: Db, symbol: string, price: number, date = todayIso()) {
   if (!(price > 0)) throw new HoldingError('Il prezzo deve essere maggiore di zero.');
   db.run('UPDATE securities SET price = ?, price_date = ? WHERE symbol = ?', [price, date, symbol.trim()]);
+  // storico dei prezzi inseriti (uno per giorno), per vedere il titolo nel tempo
+  const h = priceHistoryRaw(db);
+  const sym = symbol.trim();
+  h[sym] = [...(h[sym] ?? []).filter(([d]) => d !== date), [date, price] as [string, number]].sort((a, b) => a[0].localeCompare(b[0]));
+  db.setMeta('price_history', JSON.stringify(h));
+}
+
+function priceHistoryRaw(db: Db): Record<string, [string, number][]> {
+  try {
+    return JSON.parse(db.getMeta('price_history') ?? '{}') as Record<string, [string, number][]>;
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Prezzo del titolo nel tempo: i prezzi aggiornati a mano più quelli delle operazioni (acquisti e vendite).
+ * Un punto per giorno; se nello stesso giorno ci sono entrambi vale quello inserito a mano.
+ */
+export function priceHistory(db: Db, symbol: string): { date: string; price: number }[] {
+  const map = new Map<string, number>();
+  for (const o of db.all<{ date: string; price: number }>("SELECT date, price FROM holding_ops WHERE symbol = ? AND kind <> 'dividendo' AND price > 0 ORDER BY date", [symbol])) map.set(o.date, o.price);
+  for (const [d, p] of priceHistoryRaw(db)[symbol] ?? []) map.set(d, p);
+  const sec = getSecurity(db, symbol);
+  if (sec?.price && sec.price_date) map.set(sec.price_date, sec.price);
+  return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([date, price]) => ({ date, price }));
 }
 
 export function listOps(db: Db, accountId?: number): HoldingOp[] {

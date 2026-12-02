@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Empty, Field as F, Money, Picker, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
+import { Empty, Field as F, Money, Picker, Sheet, centsToInput, inputToCents, useApp, useQuery, Help } from './common';
 import { downloadBytes } from './session';
 import * as cp from '../domain/campaign';
 import { formatDate, todayIso } from '../domain/dates';
@@ -61,7 +61,7 @@ export function CampaignView() {
           </div>
         </>
       )}
-      <p className="muted small">Il registro dei trattamenti è obbligatorio e va conservato per 3 anni; dal 1° gennaio 2027 va tenuto in formato elettronico (Reg. UE 2023/564 e 2025/2203). Il CSV ha le colonne richieste; controlla col tuo CAA se serve caricarlo su un portale regionale.</p>
+      <div className="help-inline"><Help>Il registro dei trattamenti è obbligatorio e va conservato per 3 anni; dal 1° gennaio 2027 va tenuto in formato elettronico (Reg. UE 2023/564 e 2025/2203). Il CSV ha le colonne richieste; controlla col tuo CAA se serve caricarlo su un portale regionale.</Help></div>
       {fieldEdit && <FieldEditor f={fieldEdit === 'new' ? null : fieldEdit} onClose={() => setFieldEdit(null)} />}
       {opEdit && <OpEditor op={opEdit.op} fieldId={opEdit.field} onClose={() => setOpEdit(null)} />}
       {open && <FieldSheet f={open} onClose={() => setOpen(null)} onEdit={() => { setFieldEdit(open); setOpen(null); }} onAdd={() => { setOpEdit({ op: null, field: open.id }); setOpen(null); }} onOp={(op) => { setOpEdit({ op }); setOpen(null); }} />}

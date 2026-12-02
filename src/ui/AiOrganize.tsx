@@ -1,7 +1,7 @@
 // Interfaccia dell'aiuto AI facoltativo: pulsante "Organizza con l'AI", andata e ritorno con la chat,
 // schermata di revisione e impostazioni. Se l'aiuto è spento non compare nulla fuori dalle impostazioni.
 import { useMemo, useRef, useState } from 'react';
-import { CategorySelect, Field, Money, Segmented, Sheet, useApp, useQuery } from './common';
+import { CategorySelect, Field, Money, Segmented, Sheet, useApp, useQuery, Help } from './common';
 import { formatDate } from '../domain/dates';
 import * as ai from '../ai/engine';
 import { AiError, callAi } from '../ai/providers';
@@ -318,7 +318,7 @@ export function AiColumnsButton({ grid, onMapping }: { grid: Grid; onMapping: (m
       <button className="btn small" onClick={() => setOpen(true)}>✨ Riconosci le colonne con l&rsquo;AI</button>
       {open && (
         <Sheet title="Colonne con l’AI" onClose={() => setOpen(false)}>
-          <p className="small muted">Esce solo l&rsquo;inizio del file (prime 12 righe), con IBAN, numeri di carta e codici tolti.</p>
+          <div className="help-inline"><Help>Esce solo l&rsquo;inizio del file (prime 12 righe), con IBAN, numeri di carta e codici tolti.</Help></div>
           {error && <p className="error">{error}</p>}
           {mode === 'chiave' ? (
             <button className="btn primary wide" disabled={busy} onClick={() => void viaKey()}>{busy ? 'Attendi…' : `Chiedi a ${prov.chatLabel}`}</button>
@@ -352,9 +352,7 @@ export function AiSettingsCard() {
           <input type="checkbox" checked={s.enabled} onChange={(e) => save({ enabled: e.target.checked })} />
           <b>Usa l&rsquo;aiuto AI dopo l&rsquo;import</b>
         </label>
-        <p className="small muted">
-          Facoltativo e spento di base: Quadra funziona uguale senza. Se lo accendi, dopo l&rsquo;import compare &ldquo;Organizza con l&rsquo;AI&rdquo;. I movimenti escono dal telefono solo quando premi tu il pulsante che li invia o li copia, e solo verso il servizio AI che scegli.
-        </p>
+        <div className="help-inline"><Help>Facoltativo e spento di base: Quadra funziona uguale senza. Se lo accendi, dopo l&rsquo;import compare &ldquo;Organizza con l&rsquo;AI&rdquo;. I movimenti escono dal telefono solo quando premi tu il pulsante che li invia o li copia, e solo verso il servizio AI che scegli.</Help></div>
       </div>
       {s.enabled && (
         <div className="card">
@@ -389,7 +387,7 @@ export function AiSettingsCard() {
                 <button className="btn small" disabled={!key.trim()} onClick={() => { ai.setAiKey(db, key); setKey(''); toast('Chiave salvata su questo telefono.'); }}>Salva chiave</button>
                 {hasKey && <button className="btn small danger" onClick={() => { ai.setAiKey(db, ''); toast('Chiave cancellata.'); }}>Cancella chiave</button>}
               </div>
-              <p className="small muted">Paghi a consumo direttamente il fornitore: per un estratto conto mensile di solito pochi centesimi. Imposta un tetto di spesa sul suo sito.</p>
+              <div className="help-inline"><Help>Paghi a consumo direttamente il fornitore: per un estratto conto mensile di solito pochi centesimi. Imposta un tetto di spesa sul suo sito.</Help></div>
             </>
           )}
         </div>

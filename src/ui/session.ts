@@ -6,6 +6,7 @@ import { deleteDeviceBackup, mirrorToDevice } from '../platform/deviceBackup';
 import { upgradeData } from '../domain/repo';
 import { todayIso } from '../domain/dates';
 import { disableBiometric } from '../crypto/biometric';
+import { clearRecovery, generateRecoveryCode, sealPin } from '../crypto/recovery';
 import { decrypt, decryptWithPin, deriveKey, encrypt, type VaultKey } from '../crypto/vault';
 import { clearSession, deleteVault, loadSession, loadVault, requestPersistence, saveSession, saveVault } from '../storage/idb';
 
@@ -109,6 +110,28 @@ export class Session {
     this.vk = await deriveKey(newPin);
     await this.flush();
     await disableBiometric(); // il PIN cifrato per l'impronta non vale più
+    await this.sealRecovery(newPin); // il codice di recupero resta lo stesso, ora apre il PIN nuovo
+  }
+
+  /** Codice di recupero dell'archivio (lo crea la prima volta). */
+  recoveryCode(): string {
+    let code = this.db.getMeta('recovery_code');
+    if (!code) {
+      code = generateRecoveryCode();
+      this.writeMeta('recovery_code', code);
+      void this.flush();
+    }
+    return code;
+  }
+
+  /** Salva su questo telefono il PIN cifrato col codice di recupero. Senza effetti nei dati di esempio. */
+  async sealRecovery(pin: string): Promise<void> {
+    if (this.ephemeral) return;
+    try {
+      await sealPin(pin, this.recoveryCode());
+    } catch {
+      /* se l'archiviazione non va, resta l'impronta o il backup */
+    }
   }
 
   /** Rinnova la sessione breve (ricaricare la pagina entro AUTO_LOCK_MS non chiede il PIN). */
@@ -152,6 +175,7 @@ export async function createVault(pin: string, onSave: SaveCb): Promise<Session>
   const vk = await deriveKey(pin);
   const s = new Session(db, vk, await requestPersistence(), onSave);
   await s.flush();
+  void s.sealRecovery(pin);
   return s;
 }
 
@@ -190,6 +214,7 @@ export async function unlockVault(pin: string, onSave: SaveCb): Promise<Session>
   const upgraded = upgradeData(db);
   const s = new Session(db, vk, await requestPersistence(), onSave);
   if (upgraded) void s.flush();
+  void s.sealRecovery(pin);
   return s;
 }
 
@@ -202,6 +227,7 @@ export async function restoreBackup(file: Uint8Array, pin: string, onSave: SaveC
   upgradeData(db);
   const s = new Session(db, vk, await requestPersistence(), onSave);
   await s.flush();
+  void s.sealRecovery(pin);
   return s;
 }
 
@@ -220,6 +246,7 @@ export async function wipeDevice() {
   await deleteVault();
   await deleteDeviceBackup();
   await disableBiometric();
+  await clearRecovery();
 }
 
 export function downloadBytes(bytes: Uint8Array | string, fileName: string, mime: string) {

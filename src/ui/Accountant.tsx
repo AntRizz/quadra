@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { printPage } from '../platform/native';
 import { createPortal } from 'react-dom';
-import { Segmented, Sheet, useQuery } from './common';
+import { Segmented, Sheet, useQuery, Help } from './common';
 import * as acc from '../domain/accountant';
 import { todayIso } from '../domain/dates';
 import { formatCents } from '../domain/money';
@@ -32,7 +32,7 @@ export function AccountantSheet({ onClose }: { onClose: () => void }) {
               <tr><td>F24 dell&rsquo;anno</td><td className="num">{s.f24.length} · {formatCents(s.f24.reduce((t, f) => t + f.cents, 0))}</td></tr>
             </tbody>
           </table>
-          <p className="small muted">Il PDF contiene anche l&rsquo;elenco delle fatture, le liquidazioni IVA, i corrispettivi, beni e ammortamenti, finanziamenti, IMU e F24.</p>
+          <div className="help-inline"><Help>Il PDF contiene anche l&rsquo;elenco delle fatture, le liquidazioni IVA, i corrispettivi, beni e ammortamenti, finanziamenti, IMU e F24.</Help></div>
           <div className="actions">
             <button className="btn primary" onClick={() => setShow(true)}>📄 Apri il PDF</button>
           </div>

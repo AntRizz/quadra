@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
-import { AccountSelect, Empty, Field, Segmented, useQuery } from './common';
+import { AccountSelect, Empty, Field, Segmented, useQuery, Help } from './common';
 import * as st from '../domain/stats';
 import { formatDate, todayIso } from '../domain/dates';
 import { GROUP, formatCents } from '../domain/money';
 import { PaceCard } from './Pace';
 import { useScope } from './Business';
+import { useSelectedAccounts } from './Selection';
 import { hasBusinessAccounts } from '../domain/business';
 import { ReportOverlay } from './Report';
 import { Bars, Donut, LineChart, ShareList, bucketLabel, compactEuro, shortDate, topWithOther, type DonutItem } from './charts';
@@ -30,10 +31,11 @@ export function StatsPage() {
   const [scope] = useScope();
   const base = useQuery((db) => st.presetRange(db, preset, today, custom), [preset, custom.from, custom.to]);
   const hasBiz = useQuery((db) => hasBusinessAccounts(db));
-  const range: st.Range = useMemo(() => ({ ...base, scope: hasBiz ? scope : 'tutto' }), [base.from, base.to, scope, hasBiz]);
+  const sel = useSelectedAccounts();
+  const range: st.Range = useMemo(() => ({ ...base, scope: hasBiz ? scope : 'tutto', accounts: sel }), [base.from, base.to, scope, hasBiz, sel?.join()]);
   const prev = st.previousRange(range);
-  const tot = useQuery((db) => st.totals(db, range), [range.from, range.to, range.scope]);
-  const totPrev = useQuery((db) => st.totals(db, prev), [prev.from, prev.to, prev.scope]);
+  const tot = useQuery((db) => st.totals(db, range), [range.from, range.to, range.scope, range.accounts?.join()]);
+  const totPrev = useQuery((db) => st.totals(db, prev), [prev.from, prev.to, prev.scope, prev.accounts?.join()]);
 
   const [report, setReport] = useState(false);
   const [section, setSection] = useState<Section>(() => {
@@ -125,11 +127,11 @@ function Trend({ range }: { range: st.Range }) {
   const [account, setAccount] = useState<number | null>(null);
   const [group, setGroup] = useState<number | null | 'none'>('none');
   const bucket = st.bucketFor(range);
-  const balance = useQuery((db) => (view === 'saldo' ? st.balanceSeries(db, range, account) : []), [view, range.from, range.to, range.scope, account]);
-  const flows = useQuery((db) => (view === 'flussi' ? st.flowSeries(db, range, bucket) : []), [view, range.from, range.to, range.scope, bucket]);
-  const groups = useQuery((db) => (view === 'categoria' ? st.breakdown(db, range, 'uscite') : []), [view, range.from, range.to, range.scope]);
+  const balance = useQuery((db) => (view === 'saldo' ? st.balanceSeries(db, range, account) : []), [view, range.from, range.to, range.scope, range.accounts?.join(), account]);
+  const flows = useQuery((db) => (view === 'flussi' ? st.flowSeries(db, range, bucket) : []), [view, range.from, range.to, range.scope, range.accounts?.join(), bucket]);
+  const groups = useQuery((db) => (view === 'categoria' ? st.breakdown(db, range, 'uscite') : []), [view, range.from, range.to, range.scope, range.accounts?.join()]);
   const gSel = group === 'none' ? groups[0]?.id ?? null : group;
-  const catSeries = useQuery((db) => (view === 'categoria' && groups.length ? st.categorySeries(db, range, gSel, 'uscite', bucket) : []), [view, range.from, range.to, range.scope, gSel, bucket, groups.length]);
+  const catSeries = useQuery((db) => (view === 'categoria' && groups.length ? st.categorySeries(db, range, gSel, 'uscite', bucket) : []), [view, range.from, range.to, range.scope, range.accounts?.join(), gSel, bucket, groups.length]);
   const points = useMemo(() => balance.map((p) => ({ x: p.date, y: p.cents })), [balance]);
   const hasExt = flows.some((f) => f.ext_in_cents || f.ext_out_cents);
   const avgCat = catSeries.length ? catSeries.reduce((s, c) => s + c.cents, 0) / catSeries.length : 0;
@@ -140,7 +142,7 @@ function Trend({ range }: { range: st.Range }) {
       {view === 'mese' && (
         <>
           <PaceCard bare />
-          <p className="muted small">Spesa da inizio mese giorno per giorno, confrontata con il mese scorso e con la media dei 3 mesi prima. Non dipende dal periodo scelto sopra.</p>
+          <div className="help-inline"><Help>Spesa da inizio mese giorno per giorno, confrontata con il mese scorso e con la media dei 3 mesi prima. Non dipende dal periodo scelto sopra.</Help></div>
         </>
       )}
       {view === 'saldo' && (
@@ -163,7 +165,7 @@ function Trend({ range }: { range: st.Range }) {
               );
             }}
           />
-          <p className="muted small">Trascina il dito sul grafico per leggere il saldo di ogni giorno.</p>
+          <div className="help-inline"><Help>Trascina il dito sul grafico per leggere il saldo di ogni giorno.</Help></div>
         </>
       )}
       {view === 'flussi' && (
@@ -223,8 +225,8 @@ function Breakdown({ range, total }: { range: st.Range; total: st.Totals }) {
   const [parent, setParent] = useState<{ id: number; label: string } | null>(null);
   const [active, setActive] = useState<string | number | null>(null);
   const rows = useQuery(
-    (db) => (split === 'conti' ? st.accountShares(db, range.scope) : st.breakdown(db, range, split, parent?.id ?? null)),
-    [split, range.from, range.to, range.scope, parent?.id],
+    (db) => (split === 'conti' ? st.accountShares(db, range.scope, range.accounts) : st.breakdown(db, range, split, parent?.id ?? null)),
+    [split, range.from, range.to, range.scope, range.accounts?.join(), parent?.id],
   );
   const items = topWithOther(rows);
   const sum = items.reduce((s, i) => s + i.cents, 0);
@@ -266,9 +268,9 @@ type Rank = 'esercenti' | 'giorni' | 'grandi';
 
 function Rankings({ range }: { range: st.Range }) {
   const [view, setView] = useState<Rank>('esercenti');
-  const merchants = useQuery((db) => st.topMerchants(db, range, 10), [range.from, range.to, range.scope]);
-  const week = useQuery((db) => st.weekdaySpend(db, range), [range.from, range.to, range.scope]);
-  const big = useQuery((db) => st.largestExpenses(db, range, 8), [range.from, range.to, range.scope]);
+  const merchants = useQuery((db) => st.topMerchants(db, range, 10), [range.from, range.to, range.scope, range.accounts?.join()]);
+  const week = useQuery((db) => st.weekdaySpend(db, range), [range.from, range.to, range.scope, range.accounts?.join()]);
+  const big = useQuery((db) => st.largestExpenses(db, range, 8), [range.from, range.to, range.scope, range.accounts?.join()]);
   const maxM = merchants[0]?.cents ?? 1;
   return (
     <div className="card">

@@ -19,9 +19,20 @@ const label = (db: Db, l: string) => repo.categoryOptions(repo.listCategories(db
 describe('dizionario', () => {
   it('ogni voce del dizionario esiste tra le categorie di partenza', () => {
     const db = Db.create(SQL);
+    repo.upgradeData(db); // come all'apertura: aggiunge il catalogo esteso
     const labels = new Set(repo.categoryOptions(repo.listCategories(db)).map((c) => c.label));
     const missing = DICTIONARY.map((e) => e.category).filter((c) => !labels.has(c));
     expect(missing).toEqual([]);
+  });
+  it('catalogo esteso: aggiunto una volta sola, anche agli archivi esistenti', () => {
+    const db = Db.create(SQL);
+    const before = repo.listCategories(db).length;
+    repo.upgradeData(db);
+    const after = repo.listCategories(db).length;
+    expect(after - before).toBeGreaterThan(60);
+    expect(repo.addCatalogCategories(db)).toBe(0);
+    expect(dictionaryMatch('PAGAMENTO POS RYANAIR DUBLIN')).toBe('Viaggi › Voli');
+    expect(dictionaryMatch('BARBIERIA DA TONI')).toBe('Cura della persona › Parrucchiere e barbiere');
   });
   it('riconosce esercenti comuni', () => {
     expect(dictionaryMatch('Pagamento POS ESSELUNGA MILANO')).toBe('Alimentari › Spesa');
@@ -105,7 +116,7 @@ describe('categorie automatiche', () => {
     repo.addTransaction(db, { account_id: a, date: '2026-11-01', amount_cents: -4000, description: 'ENEL ENERGIA SDD', category_id: null });
     repo.upgradeData(db);
     expect(repo.listTransactions(db, {})[0].category_id).not.toBeNull();
-    expect(db.getMeta('data_version')).toBe('3');
+    expect(db.getMeta('data_version')).toBe('4');
   });
 
   it('cruscotto: se il mese in corso è vuoto mostra l\'ultimo mese con dati', () => {

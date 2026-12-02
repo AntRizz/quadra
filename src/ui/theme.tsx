@@ -1,17 +1,17 @@
 import { useState } from 'react';
 
-// Tema: chiaro di base, notte calda o "Notte blu" (lo stile del gestionale desktop: blu notte, card scure, numeri colorati).
-// La scelta resta solo su questo dispositivo.
-export type Theme = 'light' | 'dark' | 'blu';
+// Due soli aspetti, con la palette Pantone: chiaro (crema) e scuro (blu notte). La scelta resta su questo dispositivo.
+// Chi aveva "Notte blu" passa allo scuro.
+export type Theme = 'light' | 'dark';
 const KEY = 'quadra-theme';
-const BAR: Record<Theme, string> = { light: '#f0eee6', dark: '#1f1e1d', blu: '#111827' };
-const ORDER: Theme[] = ['light', 'dark', 'blu'];
-const LABEL: Record<Theme, string> = { light: 'Tema chiaro', dark: 'Modalità notte', blu: 'Notte blu' };
-const ICON: Record<Theme, string> = { light: '☀️', dark: '🌙', blu: '🌌' };
+const BAR: Record<Theme, string> = { light: '#f6f1e8', dark: '#131a26' };
+const ORDER: Theme[] = ['light', 'dark'];
+const LABEL: Record<Theme, string> = { light: 'Chiaro', dark: 'Scuro' };
+const ICON: Record<Theme, string> = { light: '☀️', dark: '🌙' };
 
 export function currentTheme(): Theme {
   const t = document.documentElement.dataset.theme;
-  return t === 'dark' || t === 'blu' ? t : 'light';
+  return t === 'dark' || t === 'blu' ? 'dark' : 'light';
 }
 
 export function applyTheme(t: Theme) {
@@ -24,7 +24,7 @@ export function applyTheme(t: Theme) {
   }
 }
 
-/** Il pulsante passa al tema successivo: chiaro → notte → notte blu → chiaro. Mostra l'icona del tema in arrivo. */
+/** Il pulsante passa dal chiaro allo scuro e viceversa. Mostra l'icona del tema in arrivo. */
 export function ThemeButton({ className = '' }: { className?: string }) {
   const [t, setT] = useState<Theme>(currentTheme);
   const next = ORDER[(ORDER.indexOf(t) + 1) % ORDER.length];
