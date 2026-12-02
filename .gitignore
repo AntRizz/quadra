@@ -3,3 +3,7 @@ dist/
 *.finbak
 .DS_Store
 *.tsbuildinfo
+*.jks
+*.p12
+*.pem
+.env*
