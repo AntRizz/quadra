@@ -26,11 +26,11 @@ Ordine deciso con Anto il 03/12: **profili → imprese → pubblicità + spese c
 
 | # | Attività | Stato | Dipende da | Stima PERT (o / m / p) | Tempo atteso |
 | --- | --- | --- | --- | --- | --- |
-| A | **Profili utente locali**: nome, avatar, PIN o impronta, dati separati per profilo, selettore all'avvio, migrazione automatica dell'archivio esistente. **Nessuna raccolta dati** | 🔄 in corso | 1.3.1 | 2 / 3 / 5 | 3,2 |
-| B | **Impresa**: rivedere e completare la parte imprese (anche agricole) | ⏭️ | A | 2 / 4 / 7 | 4,2 |
-| C | **Pubblicità discreta** (banner solo nella versione gratuita Android), **spese condivise, collette e richieste di denaro**, privacy e consenso | 🗓️ | B | 3 / 5 / 9 | 5,3 |
-| D | **Spesa e risparmio** (base già scritta, PR in bozza) | 🗓️ | C | 1 / 2 / 4 | 2,2 |
-| E | **Feedback con bot Telegram** (progetto pronto, codice da scrivere) | 🗓️ | D | 1 / 2 / 4 | 2,2 |
+| A | **Profili utente locali**: nome, colore, PIN o impronta, dati separati per profilo, selettore all'avvio, migrazione automatica dell'archivio esistente. **Nessuna raccolta dati** | ✅ online 03/12 (PR #15) | 1.3.1 | 2 / 3 / 5 | 3,2 |
+| B | **Impresa**: icone minimal, spiegazioni dietro il "?", PAC e contributi attesi nel cash flow, libretto gasolio UMA | ✅ online 03/12 (PR #15) | A | 2 / 4 / 7 | 4,2 |
+| C | **Pubblicità discreta** (banner solo nella versione gratuita Android, pronto ma spento finché non c'è l'account AdMob) e **Piano › Insieme**: spese condivise, collette, richieste con IBAN, QR EPC e PayPal.me, collegamento al movimento in banca, promemoria | ✅ online 03/12 (PR #15) | B | 3 / 5 / 9 | 5,3 |
+| D | **Spesa e risparmio**: Piano › Spesa (lista, prezzi, abbinamento pagamenti) | ✅ online 03/12 (PR #15) | C | 1 / 2 / 4 | 2,2 |
+| E | **Feedback via WhatsApp**: in Altro, testo + invia, si apre WhatsApp (o la condivisione) e si sceglie a chi mandarlo; nessun server. Sostituisce per ora il bot Telegram | 🔄 in corso | D | 0,5 / 1 / 2 | 1,1 |
 | F | **Repo privato e Cloudflare Pages** (PR #12) | ⏸️ in pausa | — | 0,5 / 1 / 2 | 1,1 |
 | G | **Conformità Play Store e privacy**: privacy policy, scheda "Sicurezza dei dati", consenso pubblicità (UMP), dati legali del venditore | 🧭 | C, E | 1 / 2 / 4 | 2,2 |
 | H | **Vendita**: scelta del prezzo, account sviluppatore Play, verifica identità, commercialista | 🧭 | — | 2 / 5 / 10 | 5,3 |
@@ -55,11 +55,11 @@ flowchart LR
   classDef critical stroke:#c15f3c,stroke-width:3px
 
   V131["✅ 1.3.1 online<br/>03/12"]:::done
-  A["🔄 A · Profili locali<br/>nessun dato raccolto<br/>te 3,2"]:::doing
-  B["⏭️ B · Impresa<br/>rivedere e finire<br/>te 4,2"]:::todo
-  C["🗓️ C · Pubblicità, spese<br/>condivise e privacy<br/>te 5,3"]:::todo
-  D["🗓️ D · Spesa e risparmio<br/>te 2,2"]:::todo
-  E["🗓️ E · Feedback<br/>Worker + bot Telegram<br/>te 2,2"]:::todo
+  A["✅ A · Profili locali<br/>nessun dato raccolto"]:::done
+  B["✅ B · Impresa"]:::done
+  C["✅ C · Pubblicità spenta<br/>e spese condivise"]:::done
+  D["✅ D · Spesa e risparmio"]:::done
+  E["🔄 E · Feedback<br/>via WhatsApp<br/>te 1,1"]:::doing
   F["⏸️ F · Repo privato<br/>Cloudflare Pages<br/>in pausa"]:::paused
   G["🧭 G · Conformità Play<br/>e privacy<br/>te 2,2"]:::parallel
   H["🧭 H · Vendita<br/>prezzo, account Play,<br/>commercialista<br/>te 5,3"]:::parallel
@@ -78,7 +78,7 @@ flowchart LR
   E --> J
   G --> J
 
-  class A,B,C,I,J critical
+  class A,P,B,C,I,J critical
 ```
 
 I riquadri con il bordo terracotta sono il **percorso critico**: un ritardo lì sposta la data di pubblicazione.

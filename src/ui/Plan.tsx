@@ -10,8 +10,10 @@ import { isNative } from '../platform/native';
 import { SubscriptionsView } from './Subscriptions';
 import { ScopeField, useScopeValue } from './Business';
 import { CalculatorsView } from './Calculators';
+import { GroupsView } from './Groups';
+import { GroceryView } from './Grocery';
 
-type View = 'scadenze' | 'abbonamenti' | 'budget' | 'previsione' | 'calcolatori';
+type View = 'scadenze' | 'abbonamenti' | 'budget' | 'spesa' | 'insieme' | 'previsione' | 'calcolatori';
 
 export function PlanPage() {
   const [view, setView] = useState<View>('scadenze');
@@ -23,13 +25,15 @@ export function PlanPage() {
         label="Sezione"
         value={view}
         onChange={setView}
-        options={[{ value: 'scadenze', label: 'Scadenze' }, { value: 'abbonamenti', label: 'Abbonamenti' }, { value: 'budget', label: 'Budget' }, { value: 'previsione', label: 'Previsione' }, { value: 'calcolatori', label: 'Calcolatori' }]}
+        options={[{ value: 'scadenze', label: 'Scadenze' }, { value: 'abbonamenti', label: 'Abbonamenti' }, { value: 'budget', label: 'Budget' }, { value: 'spesa', label: 'Spesa' }, { value: 'insieme', label: 'Insieme' }, { value: 'previsione', label: 'Previsione' }, { value: 'calcolatori', label: 'Calcolatori' }]}
       />
       </div>
       <div className="spacer" />
       {view === 'scadenze' && <Deadlines />}
       {view === 'abbonamenti' && <SubscriptionsView />}
       {view === 'budget' && <Budgets />}
+      {view === 'spesa' && <GroceryView />}
+      {view === 'insieme' && <GroupsView />}
       {view === 'previsione' && <ForecastView />}
       {view === 'calcolatori' && <CalculatorsView />}
     </section>

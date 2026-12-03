@@ -1,7 +1,10 @@
 import { useState } from 'react';
+import { OpIcon } from './icons';
+import { FlaskConical, NotebookPen } from 'lucide-react';
 import { Empty, Field as F, Money, Picker, Sheet, centsToInput, inputToCents, useApp, useQuery, Help } from './common';
 import { downloadBytes } from './session';
 import * as cp from '../domain/campaign';
+import * as uma from '../domain/uma';
 import { formatDate, todayIso } from '../domain/dates';
 import { formatCents } from '../domain/money';
 
@@ -27,7 +30,7 @@ export function CampaignView() {
   return (
     <>
       {blocks.map((b) => (
-        <div key={b.field.id} className="notice warn small">⏳ <b>{b.field.name}</b>: tempo di carenza{b.product ? ` di ${b.product}` : ''} fino al {formatDate(b.until)} ({b.days_left} {b.days_left === 1 ? 'giorno' : 'giorni'}). Non raccogliere prima.</div>
+        <div key={b.field.id} className="notice warn small"><b>{b.field.name}</b>: tempo di carenza{b.product ? ` di ${b.product}` : ''} fino al {formatDate(b.until)} ({b.days_left} {b.days_left === 1 ? 'giorno' : 'giorni'}). Non raccogliere prima.</div>
       ))}
       <div className="page-head"><h3>Appezzamenti</h3><button className="btn small" onClick={() => setFieldEdit('new')}>+ Appezzamento</button></div>
       {!fields.length ? (
@@ -56,15 +59,76 @@ export function CampaignView() {
           {!recent.length ? <Empty>Nessuna operazione ancora.</Empty> : <OpsList ops={recent} names={names} onOpen={(op) => setOpEdit({ op })} />}
           {incomplete > 0 && <p className="small notice warn">{incomplete} trattamenti del {year} senza tutti i dati del registro (prodotto, n. di registrazione, dose, avversità).</p>}
           <div className="actions">
-            <button className="btn" onClick={() => dl(`registro-trattamenti-${year}.csv`, cp.registerCsv(db, year))}>🧪 Registro trattamenti {year}</button>
-            <button className="btn" onClick={() => dl(`quaderno-campagna-${year}.csv`, cp.opsCsv(db, year))}>📒 Quaderno completo</button>
+            <button className="btn" onClick={() => dl(`registro-trattamenti-${year}.csv`, cp.registerCsv(db, year))}><FlaskConical size={15} strokeWidth={1.7} aria-hidden="true" /> Registro trattamenti {year}</button>
+            <button className="btn" onClick={() => dl(`quaderno-campagna-${year}.csv`, cp.opsCsv(db, year))}><NotebookPen size={15} strokeWidth={1.7} aria-hidden="true" /> Quaderno completo</button>
           </div>
         </>
       )}
+      <UmaCard year={year} />
       <div className="help-inline"><Help>Il registro dei trattamenti è obbligatorio e va conservato per 3 anni; dal 1° gennaio 2027 va tenuto in formato elettronico (Reg. UE 2023/564 e 2025/2203). Il CSV ha le colonne richieste; controlla col tuo CAA se serve caricarlo su un portale regionale.</Help></div>
       {fieldEdit && <FieldEditor f={fieldEdit === 'new' ? null : fieldEdit} onClose={() => setFieldEdit(null)} />}
       {opEdit && <OpEditor op={opEdit.op} fieldId={opEdit.field} onClose={() => setOpEdit(null)} />}
       {open && <FieldSheet f={open} onClose={() => setOpen(null)} onEdit={() => { setFieldEdit(open); setOpen(null); }} onAdd={() => { setOpEdit({ op: null, field: open.id }); setOpen(null); }} onOp={(op) => { setOpEdit({ op }); setOpen(null); }} />}
+    </>
+  );
+}
+
+/** Gasolio agricolo agevolato: litri assegnati nel libretto UMA, prelievi e litri rimasti. */
+function UmaCard({ year }: { year: number }) {
+  const { db } = useApp();
+  const st = useQuery((d) => uma.umaStatus(d, year), [year]);
+  const list = useQuery((d) => uma.umaYear(d, year).purchases, [year]);
+  const [sheet, setSheet] = useState<'assegnati' | 'prelievo' | null>(null);
+  const [liters, setLiters] = useState('');
+  const [amount, setAmount] = useState('');
+  const [date, setDate] = useState(todayIso());
+  const n = (v: string) => Math.round(Number(v.replace(/\./g, '').replace(',', '.')) || 0);
+  const p = st.assigned_l ? Math.min(1, st.used_l / st.assigned_l) : 0;
+  return (
+    <>
+      <div className="page-head">
+        <h3>Gasolio agricolo UMA {year}</h3>
+        <button className="btn small" onClick={() => { setLiters(''); setAmount(''); setDate(todayIso()); setSheet('prelievo'); }}>+ Prelievo</button>
+      </div>
+      <div className="card">
+        {st.assigned_l ? (
+          <>
+            <div className="meter"><div className={`meter-fill ${st.over ? 'm-over' : p > 0.85 ? 'm-warn' : 'good'}`} style={{ width: `${Math.round(p * 100)}%` }} /></div>
+            <div className="row-sub">
+              prelevati {st.used_l.toLocaleString('it-IT')} l di {st.assigned_l.toLocaleString('it-IT')} ·{' '}
+              <b className={st.over ? 'neg' : ''}>{st.over ? `oltre di ${(-st.left_l).toLocaleString('it-IT')} l` : `restano ${st.left_l.toLocaleString('it-IT')} l`}</b>
+              {st.avg_price_cents ? ` · in media ${formatCents(st.avg_price_cents)}/l` : ''}
+            </div>
+          </>
+        ) : <p className="small muted">Scrivi i litri assegnati nel libretto per vedere quanti ne restano.</p>}
+        {list.length > 0 && (
+          <ul className="list">
+            {list.slice(-5).reverse().map((x) => (
+              <li key={x.id} className="row">
+                <div><div className="row-title">{x.liters.toLocaleString('it-IT')} l</div><div className="row-sub">{formatDate(x.date)}{x.amount_cents != null ? ` · ${formatCents(x.amount_cents)}` : ''}</div></div>
+                <button className="btn small ghost" aria-label="Elimina prelievo" onClick={() => uma.deletePurchase(db, year, x.id)}>Elimina</button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="actions"><button className="btn small ghost" onClick={() => { setLiters(st.assigned_l ? String(st.assigned_l) : ''); setSheet('assegnati'); }}>Litri assegnati</button></div>
+      </div>
+      {sheet === 'assegnati' && (
+        <Sheet title={`Libretto UMA ${year}`} onClose={() => setSheet(null)}>
+          <F label="Litri assegnati"><input inputMode="numeric" value={liters} onChange={(e) => setLiters(e.target.value)} autoFocus /></F>
+          <div className="actions"><button className="btn primary" onClick={() => { uma.setAssigned(db, year, n(liters)); setSheet(null); }}>Salva</button></div>
+        </Sheet>
+      )}
+      {sheet === 'prelievo' && (
+        <Sheet title="Prelievo di gasolio" onClose={() => setSheet(null)}>
+          <div className="grid2">
+            <F label="Litri"><input inputMode="numeric" value={liters} onChange={(e) => setLiters(e.target.value)} autoFocus /></F>
+            <F label="Pagato (€)"><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="facoltativo" /></F>
+          </div>
+          <F label="Data"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></F>
+          <div className="actions"><button className="btn primary" disabled={!n(liters) || !date} onClick={() => { uma.addPurchase(db, { date, liters: n(liters), amount_cents: inputToCents(amount) || null }); setSheet(null); }}>Salva</button></div>
+        </Sheet>
+      )}
     </>
   );
 }
@@ -79,7 +143,7 @@ function OpsList({ ops, names, onOpen }: { ops: cp.FieldOp[]; names: Map<number,
           <li key={o.id}>
             <button className="row agenda-main" onClick={() => onOpen(o)}>
               <div style={{ flex: 1 }}>
-                <div className="row-title">{k?.icon} {k?.label}{o.product ? ` · ${o.product}` : ''}</div>
+                <div className="row-title"><OpIcon kind={o.kind} /> {k?.label}{o.product ? ` · ${o.product}` : ''}</div>
                 <div className="row-sub">
                   {formatDate(o.date)}{o.time ? ` ${o.time}` : ''} · {names.get(o.field_id) ?? ''}
                   {o.dose != null ? ` · ${str(o.dose)} ${o.dose_unit ?? ''}` : ''}
@@ -182,7 +246,7 @@ function OpEditor({ op, fieldId, onClose }: { op: cp.FieldOp | null; fieldId?: n
       <F label="Operazione" group>
         <div className="kind-opts">
           {cp.OP_KINDS.map((k) => (
-            <button key={k.value} type="button" className={`btn small ${kind === k.value ? 'primary' : ''}`} onClick={() => setKind(k.value)}>{k.icon} {k.label}</button>
+            <button key={k.value} type="button" className={`btn small ${kind === k.value ? 'primary' : ''}`} onClick={() => setKind(k.value)}><OpIcon kind={k.value} /> {k.label}</button>
           ))}
         </div>
       </F>

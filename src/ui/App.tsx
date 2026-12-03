@@ -3,6 +3,9 @@ import { AppProvider, useQuery } from './common';
 import { listAccounts } from '../domain/repo';
 import { todayIso } from '../domain/dates';
 import { LockScreen } from './LockScreen';
+import { ArrowLeftRight, CalendarClock, Ellipsis, LayoutDashboard, Tractor, Upload, Wallet, type LucideIcon } from 'lucide-react';
+import { activeProfile } from '../storage/profiles';
+import { setCurrentProfile } from '../storage/idb';
 import { ThemeButton } from './theme';
 import { Dashboard } from './Dashboard';
 import { Transactions, TxEditor } from './Transactions';
@@ -19,7 +22,8 @@ import { businessProfile } from '../domain/business';
 import { onTakeOverRequest, takeOver, tryAcquire } from './singleTab';
 import { flushDeviceBackup } from '../platform/deviceBackup';
 import { syncNotifications } from '../platform/notify';
-import { anchorTrial } from '../platform/billing';
+import { anchorTrial, subscribe as subscribeBilling } from '../platform/billing';
+import { AD_TABS, setBanner } from '../platform/ads';
 import { onFileShared, takeSharedFile } from '../platform/shareIn';
 import { isNative } from '../platform/native';
 import { AUTO_LOCK_MS, downloadBytes, hasVault, resumeSession, type SaveState, type Session } from './session';
@@ -34,14 +38,14 @@ export interface GoOpts {
   moreView?: MoreView;
 }
 
-const TABS: { id: Tab; label: string; icon: string }[] = [
-  { id: 'cruscotto', label: 'Cruscotto', icon: '◧' },
-  { id: 'movimenti', label: 'Movimenti', icon: '☰' },
-  { id: 'importa', label: 'Importa', icon: '⇪' },
-  { id: 'conti', label: 'Conti', icon: '▤' },
-  { id: 'piano', label: 'Piano', icon: '◷' },
-  { id: 'impresa', label: 'Impresa', icon: '⚒' },
-  { id: 'altro', label: 'Altro', icon: '⋯' },
+const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
+  { id: 'cruscotto', label: 'Cruscotto', icon: LayoutDashboard },
+  { id: 'movimenti', label: 'Movimenti', icon: ArrowLeftRight },
+  { id: 'importa', label: 'Importa', icon: Upload },
+  { id: 'conti', label: 'Conti', icon: Wallet },
+  { id: 'piano', label: 'Piano', icon: CalendarClock },
+  { id: 'impresa', label: 'Impresa', icon: Tractor },
+  { id: 'altro', label: 'Altro', icon: Ellipsis },
 ];
 
 
@@ -60,6 +64,8 @@ export function App() {
   const release = useRef<(() => void) | null>(null);
 
   const start = useCallback(async () => {
+    // l'ultimo profilo usato (il primo avvio dopo l'aggiornamento trasforma l'archivio in "Il mio profilo")
+    setCurrentProfile(await activeProfile().catch(() => 'main'));
     const has = await hasVault().catch(() => false);
     // ricaricare la pagina entro pochi minuti non richiede il PIN
     const resumed = has ? await resumeSession(setSaveState) : null;
@@ -79,6 +85,13 @@ export function App() {
 
   const sessionRef = useRef<Session | null>(null);
   sessionRef.current = session;
+
+  // banner solo in alcune schermate, solo senza abbonamento e mai nei dati di esempio (spento finché ADS.enabled è false)
+  const [subActive, setSubActive] = useState(false);
+  useEffect(() => subscribeBilling((st) => setSubActive(st.state === 'active')), []);
+  useEffect(() => {
+    setBanner(!!session && !session.ephemeral && !subActive && AD_TABS.has(tab));
+  }, [session, subActive, tab]);
 
   // un'altra finestra chiede l'archivio: salvo, chiudo e lo cedo
   useEffect(() => {
@@ -294,7 +307,7 @@ function TabBar({ tab, go }: { tab: Tab; go: (t: Tab) => void }) {
         </div>
         {tabs.map((t) => (
           <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => go(t.id)} aria-current={tab === t.id ? 'page' : undefined}>
-            <span className="tab-icon" aria-hidden="true">{t.icon}</span>
+            <span className="tab-icon" aria-hidden="true"><t.icon size={20} strokeWidth={tab === t.id ? 2 : 1.6} /></span>
             <span>{t.label}</span>
           </button>
         ))}

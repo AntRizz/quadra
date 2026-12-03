@@ -9,7 +9,7 @@ import {
   SprayCan, Stethoscope, Tag, Train, TrendingUp, Trophy, Truck, Tv, Umbrella, UtensilsCrossed, Wallet, WalletCards, Wifi,
   Wine, Wrench, Zap, Bitcoin, Brain, Building2, CircleDollarSign, Dices, Droplets, Fuel, Glasses, Gauge, Hammer, KeyRound, Leaf,
   ParkingMeter, PlugZap, Scale, School, Sprout, Tractor, Users, Utensils, Waves, Armchair, Award, BadgePercent, Calculator, FileText,
-  Hourglass, LifeBuoy, Smile, Ticket as TicketIcon, Toilet, WashingMachine,
+  Hourglass, LifeBuoy, Smile, Ticket as TicketIcon, Toilet, WashingMachine, FlaskConical, Wheat, NotebookPen,
 } from 'lucide-react';
 
 const BY_NAME: Record<string, LucideIcon> = {
@@ -225,4 +225,11 @@ const KIND_ICON: Record<string, LucideIcon> = {
 export function AccountKindIcon({ kind, size = 18 }: { kind: string; size?: number }) {
   const I = KIND_ICON[kind] ?? Wallet;
   return <I size={size} strokeWidth={1.6} aria-hidden="true" className="cat-icon" />;
+}
+
+const OP_ICON: Record<string, LucideIcon> = { trattamento: FlaskConical, concimazione: Sprout, lavorazione: Tractor, semina: Wheat, irrigazione: Droplets, raccolta: ShoppingBasket, altro: NotebookPen };
+/** Icona di un'operazione del quaderno di campagna. */
+export function OpIcon({ kind, size = 15 }: { kind: string; size?: number }) {
+  const I = OP_ICON[kind] ?? NotebookPen;
+  return <I size={size} strokeWidth={1.7} aria-hidden="true" className="cat-icon" />;
 }

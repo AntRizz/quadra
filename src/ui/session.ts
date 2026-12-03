@@ -8,7 +8,8 @@ import { todayIso } from '../domain/dates';
 import { disableBiometric } from '../crypto/biometric';
 import { clearRecovery, generateRecoveryCode, sealPin } from '../crypto/recovery';
 import { decrypt, decryptWithPin, deriveKey, encrypt, type VaultKey } from '../crypto/vault';
-import { clearSession, deleteVault, loadSession, loadVault, requestPersistence, saveSession, saveVault } from '../storage/idb';
+import { clearSession, currentProfile, deleteVault, loadSession, loadVault, requestPersistence, saveSession, saveVault } from '../storage/idb';
+import { PROFILE_COLORS, listProfiles, removeProfile, saveProfile, type Profile } from '../storage/profiles';
 
 /** Dopo quanto tempo senza usare l'app serve di nuovo il PIN. */
 export const AUTO_LOCK_MS = 5 * 60 * 1000;
@@ -150,6 +151,33 @@ export class Session {
   }
 }
 
+/**
+ * Nome e colore del profilo stanno anche dentro l'archivio (meta 'profile'), così un backup li porta con sé.
+ * All'apertura si allinea l'elenco dei profili del telefono con quello che dice l'archivio.
+ */
+async function syncProfile(db: Db, given?: Omit<Profile, 'id'>): Promise<void> {
+  const id = currentProfile();
+  let info = given ?? null;
+  if (!info) {
+    try {
+      const m = JSON.parse(db.getMeta('profile') ?? 'null') as Omit<Profile, 'id'> | null;
+      if (m?.name) info = { name: m.name, color: m.color || PROFILE_COLORS[0] };
+    } catch { /* meta rovinato: si usa l'elenco */ }
+  }
+  if (!info) {
+    const p = (await listProfiles()).find((x) => x.id === id);
+    info = { name: p?.name ?? 'Il mio profilo', color: p?.color ?? PROFILE_COLORS[0] };
+  }
+  if (db.getMeta('profile') !== JSON.stringify(info)) db.run('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', ['profile', JSON.stringify(info)], false);
+  await saveProfile({ id, ...info });
+}
+
+/** Cambia nome o colore del profilo aperto. */
+export async function renameProfile(s: Session, info: Omit<Profile, 'id'>): Promise<void> {
+  await syncProfile(s.db, { name: info.name.trim() || 'Il mio profilo', color: info.color });
+  await s.flush();
+}
+
 /** Apre una famiglia di esempio solo in memoria, per provare l'app prima di crearsi l'archivio. */
 export async function openDemo(onSave: SaveCb): Promise<Session> {
   const SQL = await sql();
@@ -168,10 +196,11 @@ export async function hasVault(): Promise<boolean> {
   return (await loadVault()) != null;
 }
 
-export async function createVault(pin: string, onSave: SaveCb): Promise<Session> {
+export async function createVault(pin: string, onSave: SaveCb, profile?: Omit<Profile, 'id'>): Promise<Session> {
   const SQL = await sql();
   const db = Db.create(SQL);
   upgradeData(db);
+  await syncProfile(db, profile);
   const vk = await deriveKey(pin);
   const s = new Session(db, vk, await requestPersistence(), onSave);
   await s.flush();
@@ -195,6 +224,7 @@ export async function resumeSession(onSave: SaveCb): Promise<Session | null> {
     const SQL = await sql();
     const db = Db.create(SQL, plain);
     const upgraded = upgradeData(db);
+    await syncProfile(db);
     const s = new Session(db, vk, await requestPersistence(), onSave);
     if (upgraded) void s.flush();
     void s.remember();
@@ -212,6 +242,7 @@ export async function unlockVault(pin: string, onSave: SaveCb): Promise<Session>
   const SQL = await sql();
   const db = Db.create(SQL, plain);
   const upgraded = upgradeData(db);
+  await syncProfile(db);
   const s = new Session(db, vk, await requestPersistence(), onSave);
   if (upgraded) void s.flush();
   void s.sealRecovery(pin);
@@ -225,6 +256,7 @@ export async function restoreBackup(file: Uint8Array, pin: string, onSave: SaveC
   const db = Db.create(SQL, plain); // verifica che sia un database valido prima di sovrascrivere
   await disableBiometric();
   upgradeData(db);
+  await syncProfile(db);
   const s = new Session(db, vk, await requestPersistence(), onSave);
   await s.flush();
   void s.sealRecovery(pin);
@@ -242,11 +274,14 @@ export async function verifyPin(pin: string): Promise<boolean> {
   }
 }
 
+/** Cancella il profilo aperto (archivio, copia sul telefono, impronta, codice di recupero). Gli altri profili restano. */
 export async function wipeDevice() {
   await deleteVault();
   await deleteDeviceBackup();
   await disableBiometric();
   await clearRecovery();
+  await clearSession().catch(() => undefined);
+  await removeProfile(currentProfile());
 }
 
 export function downloadBytes(bytes: Uint8Array | string, fileName: string, mime: string) {

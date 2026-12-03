@@ -5,15 +5,18 @@ import { marketValue } from '../domain/investRepo';
 import { isValued } from '../domain/types';
 import { formatCents } from '../domain/money';
 import { AccountKindIcon } from './icons';
+import { currentProfile } from '../storage/idb';
 
 // Conti scelti in alto, come in Fast Budget: si toccano i conti che interessano e tutto
 // (totali, grafici, previsioni, statistiche) si ricalcola solo su quelli. Nessuno scelto = tutti.
 // La scelta resta su questo dispositivo.
-const KEY = 'quadra-selected-accounts';
+const BASE = 'quadra-selected-accounts';
+// una scelta per profilo
+const key = () => { const p = currentProfile(); return p === 'main' ? BASE : `${BASE}:${p}`; };
 
 function load(): number[] {
   try {
-    const v = JSON.parse(localStorage.getItem(KEY) ?? '[]') as unknown;
+    const v = JSON.parse(localStorage.getItem(key()) ?? '[]') as unknown;
     return Array.isArray(v) ? v.filter((x): x is number => typeof x === 'number') : [];
   } catch {
     return [];
@@ -26,7 +29,7 @@ export function SelectionProvider({ children }: { children: ReactNode }) {
   const [ids, setIds] = useState<number[]>(load);
   const set = (v: number[]) => {
     setIds(v);
-    try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* comodità: vale solo per questa apertura */ }
+    try { localStorage.setItem(key(), JSON.stringify(v)); } catch { /* comodità: vale solo per questa apertura */ }
   };
   return <Ctx.Provider value={[ids, set]}>{children}</Ctx.Provider>;
 }

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
+import { FileText, PiggyBank, Settings2, Upload } from 'lucide-react';
+import { Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery, Help } from './common';
 import { WorkPage } from './Work';
 import { FinanceView } from './Finance';
 import { AccountantSheet } from './Accountant';
@@ -31,8 +32,8 @@ export function BusinessPage() {
       <div className="page-head">
         <h1>{p?.name || 'Impresa'}</h1>
         <div className="head-actions">
-          <button className="btn small" onClick={() => setPack(true)}>📄 Commercialista</button>
-          <button className="btn small" onClick={() => setProfile(true)}>⚙ Profilo</button>
+          <button className="btn small" onClick={() => setPack(true)}><FileText size={15} strokeWidth={1.7} aria-hidden="true" /> Commercialista</button>
+          <button className="btn small" onClick={() => setProfile(true)}><Settings2 size={15} strokeWidth={1.7} aria-hidden="true" /> Profilo</button>
         </div>
       </div>
       <div className="plan-tabs">
@@ -113,9 +114,8 @@ function Invoices() {
         <div className="kpi"><span className="kpi-label">Da pagare</span><span className="kpi-value"><Money cents={totals.payable} /></span>{totals.overduePayable > 0 && <span className="small neg">scadute {formatCents(totals.overduePayable)}</span>}</div>
       </div>
       <div className="card">
-        <p className="small">Carica le fatture elettroniche scaricate dal cassetto fiscale (Fatture e Corrispettivi), dal tuo programma di fatturazione o arrivate via PEC: file <b>.xml</b>, <b>.p7m</b> firmati o uno <b>.zip</b> con tutto dentro.</p>
         <input ref={fileRef} type="file" multiple accept=".xml,.p7m,.zip,application/zip,text/xml" hidden onChange={(e) => onFiles(e.target.files)} aria-label="File delle fatture" />
-        <div className="actions left"><button className="btn primary" disabled={busy} onClick={() => fileRef.current?.click()}>{busy ? 'Lettura…' : '⇪ Carica fatture'}</button></div>
+        <div className="actions left"><button className="btn primary" disabled={busy} onClick={() => fileRef.current?.click()}>{busy ? 'Lettura…' : <><Upload size={15} strokeWidth={1.7} aria-hidden="true" /> Carica fatture</>}</button><Help text="Fatture elettroniche dal cassetto fiscale (Fatture e Corrispettivi), dal programma di fatturazione o arrivate via PEC: file .xml, .p7m firmati o uno .zip con tutto dentro." /></div>
         {errors.length > 0 && (
           <ul className="small neg">{errors.slice(0, 5).map((e) => <li key={e}>{e}</li>)}{errors.length > 5 && <li>e altri {errors.length - 5} file</li>}</ul>
         )}
@@ -126,7 +126,7 @@ function Invoices() {
         </div>
       )}
       {count === 0 && <Empty>Ancora nessuna fattura. Quando le carichi, l&rsquo;app le collega da sola ai bonifici con lo stesso importo e ti avvisa di quelle scadute.</Empty>}
-      {filter === 'aperte' && count > 0 && !open.length && <Empty>Tutto incassato e pagato. 👌</Empty>}
+      {filter === 'aperte' && count > 0 && !open.length && <Empty>Tutto incassato e pagato.</Empty>}
       <ul className="list">
         {filter === 'aperte'
           ? open.map((o) => (
@@ -305,9 +305,9 @@ function Vat() {
       </ul>
       <AccontoIvaCard year={year} />
       <ReceiptsSection year={year} />
-      <p className="muted small">
+      <div className="help-inline"><Help>
         Calcolo dalle fatture caricate (per data della fattura) e dai corrispettivi. {mode === 'agricola' ? 'Regime speciale agricolo: l’IVA detraibile è forfettaria, pari all’imponibile venduto per la percentuale di compensazione; l’IVA sugli acquisti non si detrae.' : 'Tutta l’IVA sugli acquisti è considerata detraibile, salvo le fatture segnate come non detraibili.'} L&rsquo;acconto di dicembre è calcolato col metodo più conveniente tra storico e analitico: verificalo col consulente.
-      </p>
+      </Help></div>
     </>
   );
 }
@@ -373,9 +373,9 @@ function Taxes({ openProfile }: { openProfile: () => void }) {
         </ul>
       )}
       <PropertiesSection scope="impresa" />
-      <p className="muted small">
-        Stime con le regole 2026 per capire quanto accantonare, non sostituiscono la dichiarazione. Gli acconti seguono il metodo storico; il saldo dell&rsquo;anno prima è l&rsquo;imposta meno gli acconti già versati (inseriscili nel profilo). L&rsquo;IMU degli immobili di casa è in Conti. Le scadenze compaiono anche in Piano › Scadenze. <button className="link" onClick={openProfile}>Completa il profilo ›</button>
-      </p>
+      <div className="help-inline"><button className="link" onClick={openProfile}>Completa il profilo ›</button><Help>
+        Stime con le regole 2026 per capire quanto accantonare, non sostituiscono la dichiarazione. Gli acconti seguono il metodo storico; il saldo dell&rsquo;anno prima è l&rsquo;imposta meno gli acconti già versati (inseriscili nel profilo). L&rsquo;IMU degli immobili di casa è in Conti. Le scadenze compaiono anche in Piano › Scadenze.
+      </Help></div>
     </>
   );
 }
@@ -399,14 +399,14 @@ function ReserveCard() {
   }
   return (
     <div className={`card reserve-card ${st.level}`}>
-      <h3>🐷 Salvadanaio delle tasse</h3>
+      <h3><PiggyBank size={15} strokeWidth={1.7} aria-hidden="true" /> Salvadanaio delle tasse</h3>
       <div className="kpi-value"><Money cents={st.balance} /></div>
       <p className="small muted">Impegnati per le tasse sul conto dell&rsquo;impresa · servono {formatCents(st.needed_12m)} nei prossimi 12 mesi</p>
       <div className="meter"><div className={`meter-fill ${st.level === 'scoperto' ? 'm-over' : st.level === 'indietro' ? 'm-warn' : 'good'}`} style={{ width: `${pct}%` }} /></div>
       {st.monthly > 0 ? (
         <p className="reserve">Metti da parte <b>{formatCents(st.monthly)}</b> al mese{st.binding ? ` per avere i soldi per: ${st.binding.title} (${formatDate(st.binding.date)})` : ''}.</p>
       ) : (
-        <p className="reserve">Ci sono già i soldi per tutti gli F24 dei prossimi 12 mesi. 👌</p>
+        <p className="reserve">Ci sono già i soldi per tutti gli F24 dei prossimi 12 mesi.</p>
       )}
       {st.next && (
         <p className={`small ${st.shortfall_next > 0 && st.level === 'scoperto' ? 'neg' : ''}`}>

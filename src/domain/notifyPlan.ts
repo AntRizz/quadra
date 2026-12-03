@@ -6,7 +6,7 @@ export interface NotifySource {
   key: string;
   date: string; // AAAA-MM-GG
   title: string;
-  source: 'scadenza' | 'rata' | 'fattura' | 'fisco';
+  source: 'scadenza' | 'rata' | 'fattura' | 'fisco' | 'promemoria';
 }
 
 export interface PlannedNotification {
@@ -39,6 +39,7 @@ const heading: Record<NotifySource['source'], string> = {
   rata: 'Rata',
   fattura: 'Fattura',
   fisco: 'Tasse',
+  promemoria: 'Promemoria',
 };
 
 function at(date: string, h: number, m: number): Date {
@@ -49,6 +50,12 @@ function at(date: string, h: number, m: number): Date {
 export function planNotifications(items: NotifySource[], now: Date): PlannedNotification[] {
   const out: PlannedNotification[] = [];
   for (const it of items) {
+    if (it.source === 'promemoria') {
+      // solo il giorno stesso, senza il preavviso di 3 giorni (es. "Ricorda a Luca")
+      const when = at(it.date, EARLY_HOUR, 0);
+      if (when > now) out.push({ id: notificationId(`${it.key}|0`), at: when, title: heading[it.source], body: it.title });
+      continue;
+    }
     const early = at(addDays(it.date, -EARLY_DAYS), EARLY_HOUR, 0);
     const sameDay = at(it.date, SAME_DAY_HOUR, SAME_DAY_MIN);
     if (early > now) out.push({ id: notificationId(`${it.key}|3`), at: early, title: heading[it.source], body: `${it.title}: tra ${EARLY_DAYS} giorni` });

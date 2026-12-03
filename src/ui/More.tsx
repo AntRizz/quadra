@@ -5,12 +5,14 @@ import { BiometricCancelledError, BiometricUnsupportedError, biometricAvailable,
 import { AccountSelect, CategorySelect, Empty, Field, Segmented, Sheet, inputToCents, useApp, useQuery, Help } from './common';
 import * as repo from '../domain/repo';
 import { exportTransactionsCsv } from '../domain/reports';
-import { downloadBytes, verifyPin } from './session';
+import { downloadBytes, renameProfile, verifyPin } from './session';
+import { PROFILE_COLORS, initials } from '../storage/profiles';
 import { todayIso } from '../domain/dates';
 import type { Direction, MatchType } from '../domain/types';
 import { businessProfile } from '../domain/business';
 import { BusinessProfileForm } from './Business';
 import { isNative } from '../platform/native';
+import { adsActive, privacyOptions } from '../platform/ads';
 import { reportProblem } from '../platform/support';
 import { askNotificationPermission, notificationPermission, notificationsSupported, notificationsWanted, setNotificationsWanted, syncNotifications } from '../platform/notify';
 import { APP_VERSION } from '../version';
@@ -39,10 +41,12 @@ export function More({ initialView = 'menu' }: { initialView?: MoreView }) {
   return (
     <section className="page">
       <h1>Altro</h1>
+      <ProfileCard />
       <h3 className="menu-group">Sicurezza e dati</h3>
       <ul className="list card menu">
         <li><button className="row" onClick={() => setView('backup')}><span className="menu-ico"><ShieldCheck size={18} strokeWidth={1.6} /></span><div className="row-title">Backup, PIN e impronta</div><span className="chev">›</span></button></li>
         <li><button className="row" onClick={() => setView('legale')}><span className="menu-ico"><FileText size={18} strokeWidth={1.6} /></span><div className="row-title">Privacy e note legali</div><span className="chev">›</span></button></li>
+        {adsActive() && <li><button className="row" onClick={() => void privacyOptions()}><span className="menu-ico"><ShieldCheck size={18} strokeWidth={1.6} /></span><div className="row-title">Consenso per la pubblicità</div><span className="chev">›</span></button></li>}
       </ul>
       <h3 className="menu-group">Organizzazione</h3>
       <ul className="list card menu">
@@ -59,6 +63,43 @@ export function More({ initialView = 'menu' }: { initialView?: MoreView }) {
       </ul>
       <p className="muted small center">Versione {APP_VERSION} · i dati restano su questo dispositivo</p>
     </section>
+  );
+}
+
+/** Profilo aperto: nome e colore, e il passaggio a un altro profilo dello stesso telefono. */
+function ProfileCard() {
+  const { session, lock, toast } = useApp();
+  const info = useQuery((d) => {
+    try { return JSON.parse(d.getMeta('profile') ?? 'null') as { name: string; color: string } | null; } catch { return null; }
+  });
+  const [edit, setEdit] = useState(false);
+  const [name, setName] = useState('');
+  const [color, setColor] = useState(PROFILE_COLORS[0]);
+  if (session.ephemeral || !info) return null;
+  return (
+    <>
+      <div className="card profile-card">
+        <span className="avatar big" style={{ background: info.color }}>{initials(info.name)}</span>
+        <div className="profile-card-text">
+          <div className="row-title">{info.name}</div>
+        </div>
+        <button className="btn small ghost" onClick={() => { setName(info.name); setColor(info.color); setEdit(true); }}>Modifica</button>
+        <button className="btn small" onClick={lock}>Cambia</button>
+      </div>
+      {edit && (
+        <Sheet title="Il tuo profilo" onClose={() => setEdit(false)}>
+          <Field label="Nome"><input value={name} onChange={(e) => setName(e.target.value)} maxLength={30} /></Field>
+          <Field label="Colore" group>
+            <div className="color-row">
+              {PROFILE_COLORS.map((c) => (
+                <button key={c} type="button" className={`color-dot ${c === color ? 'on' : ''}`} style={{ background: c }} aria-label={`Colore ${c}`} aria-pressed={c === color} onClick={() => setColor(c)} />
+              ))}
+            </div>
+          </Field>
+          <button className="btn primary wide" onClick={() => void renameProfile(session, { name, color }).then(() => { setEdit(false); toast('Profilo aggiornato.'); })}>Salva</button>
+        </Sheet>
+      )}
+    </>
   );
 }
 

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AccountSelect, Empty, Field, Money, Picker, Segmented, useApp, useQuery, Help } from './common';
 import * as repo from '../domain/repo';
 import { matchPlans, type MatchResult } from '../domain/planRepo';
+import { matchPendingTrips } from '../domain/grocery';
 import { matchPeople } from '../domain/peopleRepo';
 import { applyMapping, detectMapping, fileBalance, fixZeroAmountColumn, refineMapping, headerLabels, headerSignature, zeroAmountCheck, type ColumnMapping, type Grid } from '../import/mapping';
 import { readBankFile } from '../import/readers';
@@ -81,6 +82,7 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
     const s0 = repo.importRows(db, accountId, parsed.rows, fileName, fileBal);
     const ids = db.all<{ id: number }>('SELECT id FROM transactions WHERE import_batch_id = ?', [s0.batchId]).map((r) => r.id);
     const s = { ...s0, matched: matchPlans(db, ids), people: matchPeople(db, ids) };
+    matchPendingTrips(db); // spese chiuse dalla lista in attesa del pagamento
     repo.saveImportProfile(db, accountId, { ...mapping, headerSig: grid ? headerSignature(grid, mapping.headerRow) : undefined });
     setSummary(s);
     setGrid(null);
@@ -92,6 +94,7 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
     const s0 = repo.importRows(db, accountId, structured.rows, fileName, structured.endBalance ?? undefined);
     const ids = db.all<{ id: number }>('SELECT id FROM transactions WHERE import_batch_id = ?', [s0.batchId]).map((r) => r.id);
     const s = { ...s0, matched: matchPlans(db, ids), people: matchPeople(db, ids) };
+    matchPendingTrips(db);
     setSummary(s);
     setStructured(null);
     toast(`Importati ${s.inserted} movimenti.`);

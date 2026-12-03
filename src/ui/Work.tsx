@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Download, Sprout, Wrench, X } from 'lucide-react';
 import { Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery, Help } from './common';
 import * as work from '../domain/work';
 import { businessProfile, isAgricultural } from '../domain/business';
@@ -121,7 +122,7 @@ function Diary({ goPeople }: { goPeople: () => void }) {
                   <div className="row-title">{w.worker_name} · {w.hours.toLocaleString('it-IT')} h</div>
                   <div className="row-sub">{[w.job_name, w.activity].filter(Boolean).join(' · ') || 'generale'} · {formatCents(w.cost_cents)}</div>
                 </div>
-                <button className="btn small" aria-label={`Elimina la riga di ${w.worker_name} del ${formatDate(w.date)}`} onClick={() => work.deleteWork(db, w.id)}>✕</button>
+                <button className="btn small" aria-label={`Elimina la riga di ${w.worker_name} del ${formatDate(w.date)}`} onClick={() => work.deleteWork(db, w.id)}><X size={15} strokeWidth={1.7} aria-hidden="true" /></button>
               </li>
             ))}
           </ul>
@@ -156,7 +157,7 @@ function Jobs({ agri }: { agri: boolean }) {
             <li key={m.job.id}>
               <button className={`row ${m.job.closed ? 'archived' : ''}`} onClick={() => setEditing(m.job)}>
                 <div>
-                  <div className="row-title">{m.job.kind === 'appezzamento' ? '🌱' : '🧰'} {m.job.name}</div>
+                  <div className="row-title">{m.job.kind === 'appezzamento' ? <Sprout size={15} strokeWidth={1.7} aria-hidden="true" /> : <Wrench size={15} strokeWidth={1.7} aria-hidden="true" />} {m.job.name}</div>
                   <div className="row-sub">
                     {[m.job.crop, m.job.hectares ? `${m.job.hectares.toLocaleString('it-IT')} ha` : null, m.job.client].filter(Boolean).join(' · ')}
                     {m.job.crop || m.job.hectares || m.job.client ? ' · ' : ''}
@@ -203,7 +204,7 @@ function JobEditor({ job, agri, onClose }: { job: work.Job | null; agri: boolean
     <Sheet title={job ? job.name : kind === 'appezzamento' ? 'Nuovo appezzamento' : 'Nuova commessa'} onClose={onClose}>
       {agri && (
         <Field label="Tipo" group>
-          <Segmented label="Tipo" value={kind} onChange={setKind} options={[{ value: 'appezzamento', label: '🌱 Appezzamento' }, { value: 'commessa', label: '🧰 Commessa' }]} />
+          <Segmented label="Tipo" value={kind} onChange={setKind} options={[{ value: 'appezzamento', label: 'Appezzamento' }, { value: 'commessa', label: 'Commessa' }]} />
         </Field>
       )}
       <Field label="Nome"><input value={name} onChange={(e) => setName(e.target.value)} placeholder={kind === 'appezzamento' ? 'es. Vigna del colle' : 'es. Potatura uliveto Bianchi'} /></Field>
@@ -286,7 +287,7 @@ function WorkerEditor({ worker, agri, onClose }: { worker: work.Worker | null; a
       <Field label="Inquadramento">
         <Picker value={role} onChange={setRole} title="Inquadramento" options={work.ROLES.filter((r) => agri || !r.agri).map((r) => ({ value: r.value, label: r.label }))} />
       </Field>
-      {role === 'loagri' && <p className="muted small">Massimo {work.LOAGRI_MAX_DAYS} giornate l&rsquo;anno per persona. Solo pensionati, disoccupati o percettori di NASpI/ADI, studenti under 25, detenuti: tranne i pensionati, senza rapporti agricoli ordinari negli ultimi 3 anni.</p>}
+      {role === 'loagri' && <div className="help-inline"><span className="muted small">Al massimo {work.LOAGRI_MAX_DAYS} giornate l&rsquo;anno</span><Help text="Solo pensionati, disoccupati o percettori di NASpI/ADI, studenti under 25, detenuti: tranne i pensionati, senza rapporti agricoli ordinari negli ultimi 3 anni." /></div>}
       {isAgriWorker && (
         <div className="card soft">
           <h3>Calcola il costo orario</h3>
@@ -361,7 +362,7 @@ function Month() {
               </li>
             ))}
           </ul>
-          <button className="btn wide" onClick={exportCsv}>⬇ Scarica il riepilogo per il consulente (CSV)</button>
+          <button className="btn wide" onClick={exportCsv}><Download size={15} strokeWidth={1.7} aria-hidden="true" /> Scarica il riepilogo per il consulente (CSV)</button>
         </>
       )}
       <div className="help-inline"><Help>Il costo è una stima per i margini. Buste paga, LUL e denunce INPS restano al consulente del lavoro: questo riepilogo gli dà giorni e ore.</Help></div>

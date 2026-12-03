@@ -121,7 +121,7 @@ export function PropertiesSection({ scope }: { scope?: Scope }) {
             <li key={p.id}>
               <button className="row agenda-main" onClick={() => setEditing(p)}>
                 <div style={{ flex: 1 }}>
-                  <div className="row-title">{p.name}{!scope && p.scope === 'impresa' ? ' 🚜' : ''}</div>
+                  <div className="row-title">{p.name}{!scope && p.scope === 'impresa' ? ' · impresa' : ''}</div>
                   <div className="row-sub">
                     {fisco.PROPERTY_KINDS.find((k) => k.value === p.kind)?.label}{p.cat_class ? ` ${p.cat_class}` : ''}
                     {p.share_pct !== 100 ? ` · quota ${p.share_pct.toLocaleString('it-IT')}%` : ''}
@@ -196,7 +196,7 @@ function PropertyEditor({ p, onClose, defaultScope }: { p: fisco.Property | null
       )}
       {prof && (
         <Field label="Di chi è" group>
-          <Segmented label="Di chi è" value={scope} onChange={setScope} options={[{ value: 'casa', label: '🏠 Casa' }, { value: 'impresa', label: '🚜 Impresa' }]} />
+          <Segmented label="Di chi è" value={scope} onChange={setScope} options={[{ value: 'casa', label: 'Casa' }, { value: 'impresa', label: 'Impresa' }]} />
         </Field>
       )}
       <p className="small muted">{calc.reason ?? `Base imponibile ${formatCents(calc.base)} · IMU annua ${formatCents(calc.yearly)}: acconto ${formatCents(calc.acconto)}, saldo ${formatCents(calc.saldo)}.`}</p>

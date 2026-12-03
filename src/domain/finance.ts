@@ -1,3 +1,4 @@
+import { listAids, pendingAids } from './aids';
 import { euro } from './money';
 // Finanza dell'impresa: fidi, finanziamenti, beni strumentali con ammortamento, cash flow previsto, indicatori.
 // Tutto per cassa e a fini gestionali: bilancio e ammortamenti fiscali restano al consulente.
@@ -212,6 +213,8 @@ function averages(db: Db, today: string) {
   const to = addDays(`${today.slice(0, 7)}-01`, -1);
   const from = addMonths(`${today.slice(0, 7)}-01`, -3);
   const linked = new Set(db.all<{ id: number }>('SELECT paid_tx_id AS id FROM invoices WHERE paid_tx_id IS NOT NULL').map((r) => r.id));
+  // PAC e contributi già collegati a un aiuto atteso: arrivano una tantum, non fanno media
+  for (const a of listAids(db)) if (a.tx_id != null) linked.add(a.tx_id);
   const loanTx = new Set(db.all<{ id: number }>("SELECT id FROM transactions WHERE plan_ref LIKE 'l:%'").map((r) => r.id));
   // rate e F24 sono già nel cash flow con le loro date: qui non devono entrare anche nella media
   const taxCats = new Set(db.all<{ id: number }>("SELECT id FROM categories WHERE name IN ('Imposte e contributi','IVA versata','Rate dei finanziamenti')").map((r) => r.id));
@@ -270,6 +273,8 @@ export function cashForecast(db: Db, n = 12, today = todayIso(), sc?: Scenario):
   const f24 = [...f24Schedule(db, y, today), ...f24Schedule(db, y + 1, today)];
   const seen = new Set<string>();
   const loans = businessLoans(db, today);
+  // aiuti attesi: quelli in ritardo si contano nel primo mese; nello scenario peggiore arrivano col ritardo scelto
+  const aids = pendingAids(db).map((a) => ({ ...a, date: addDays(a.date < today ? today : a.date, delay) }));
   const months: CashMonth[] = [];
   let bal = start;
   for (let k = 0; k < n; k++) {
@@ -283,6 +288,7 @@ export function cashForecast(db: Db, n = 12, today = todayIso(), sc?: Scenario):
     const inv = items.filter((o) => (k === 0 ? o.due <= to : o.due >= from && o.due <= to));
     add('Fatture da incassare', Math.round(inv.filter((o) => o.amount_cents > 0).reduce((s, o) => s + o.amount_cents, 0) * kIn));
     add('Fatture da pagare', Math.round(inv.filter((o) => o.amount_cents < 0).reduce((s, o) => s + o.amount_cents, 0) * kOut));
+    add('PAC e contributi attesi', aids.filter((a) => (k === 0 ? a.date <= to : a.date >= from && a.date <= to)).reduce((t, a) => t + a.amount_cents, 0));
     add('Altri incassi (media)', Math.round(avg.avg_in * share * kIn));
     add('Altre spese (media)', -Math.round(avg.avg_out * share * kOut));
     add('Prelievi del titolare (media)', -Math.round(avg.owner_draw * share));
