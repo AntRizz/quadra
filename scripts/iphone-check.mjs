@@ -139,6 +139,8 @@ for (const name of process.env.DEMO_ONLY ? [] : PHONES) {
   const ctx = await browser.newContext({ ...dev, reducedMotion: 'reduce' });
   await ctx.addInitScript(() => Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true }));
   const page = await ctx.newPage();
+  const demoErrors = [];
+  page.on('pageerror', (e) => demoErrors.push(String(e)));
   const shot = (step) => page.screenshot({ path: join(OUT, `demo-${step}.png`) });
   await page.goto(BASE);
   await page.click('text=dati di esempio');
@@ -157,6 +159,60 @@ for (const name of process.env.DEMO_ONLY ? [] : PHONES) {
     await page.evaluate(() => window.scrollTo(0, 0));
     await shot(`${String(n++).padStart(2, '0')}-${label.toLowerCase()}`);
   }
+  // Importazione: CSV ed Excel di prova (tests/fixtures), come li sceglierebbe l'utente da File
+  for (const [file, expect] of [['prova-movimenti.csv', 3], ['prova-movimenti.xlsx', 4]]) {
+    await page.click('.tabbar button:has-text("Importa")');
+    await page.waitForTimeout(300);
+    const acc = page.locator('.card').first().locator('button:has-text("Carta prepagata"), [role="radio"]:has-text("Carta prepagata"), .chip-opt:has-text("Carta prepagata")').first();
+    if (await acc.count()) await acc.click();
+    await page.setInputFiles('input[type="file"]', join(process.cwd(), 'tests', 'fixtures', file));
+    const go = page.locator('button.btn.primary.wide:has-text("Importa")').first();
+    const ok = await go.waitFor({ timeout: 15_000 }).then(() => true).catch(() => false);
+    const err = ok ? '' : ((await page.locator('.error, [role="alert"]').allTextContents()).join(' ') || 'nessun pulsante Importa');
+    if (ok) await shot(`${String(n++).padStart(2, '0')}-import-${file.split('.').pop()}`);
+    if (ok) await go.click();
+    const toast = ok ? await page.waitForSelector(`text=Importati ${expect} movimenti`, { timeout: 10_000 }).then(() => true).catch(() => false) : false;
+    check(ok && toast, `importazione ${file}${err ? ': ' + err : ''}`);
+  }
+  // tutte le sotto-schermate: i selettori in alto di ogni scheda e le voci di Altro
+  for (const label of ['Cruscotto', 'Movimenti', 'Conti', 'Piano', 'Impresa']) {
+    const t = page.locator(`.tabbar button:has-text("${label}")`);
+    if (!(await t.count())) continue;
+    await t.click();
+    await page.waitForTimeout(300);
+    const seg = page.locator('.page .segmented').first();
+    const k = (await seg.count()) ? await seg.locator('button').count() : 0;
+    for (let i = 0; i < k; i++) {
+      await page.locator('.page .segmented').first().locator('button').nth(i).click();
+      await page.waitForTimeout(250);
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      if (over > 1) check(false, `${label} › vista ${i + 1}: scorrimento orizzontale ${over}px`);
+    }
+  }
+  await page.click('.tabbar button:has-text("Altro")');
+  await page.waitForTimeout(300);
+  const rows = await page.locator('.page button.row').count();
+  let visited = 0;
+  for (let i = 0; i < rows; i++) {
+    await page.click('.tabbar button:has-text("Altro")');
+    await page.waitForTimeout(200);
+    const back = page.locator('.page-head button[aria-label="Indietro"]');
+    if (await back.count()) await back.first().click();
+    await page.waitForTimeout(200);
+    const r = page.locator('.page button.row').nth(i);
+    if (!(await r.count())) continue;
+    const title = (await r.textContent())?.trim().slice(0, 30);
+    await r.click();
+    await page.waitForTimeout(300);
+    visited++;
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    if (over > 1) check(false, `Altro › ${title}: scorrimento orizzontale ${over}px`);
+    // eventuale finestra aperta: si chiude
+    await page.keyboard.press('Escape').catch(() => undefined);
+  }
+  check(visited >= 5, `aperte ${visited} voci di Altro`);
+  check(demoErrors.length === 0, `dati di esempio senza errori JavaScript${demoErrors.length ? ': ' + demoErrors.join(' | ') : ''}`);
+
   await page.click('.tabbar button:has-text("Movimenti")');
   await page.click('.fab');
   await page.waitForTimeout(400);
