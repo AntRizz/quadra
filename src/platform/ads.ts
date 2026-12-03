@@ -5,6 +5,10 @@
 // SPENTA finché non c'è l'account AdMob: ADS.enabled = false. Per accenderla servono l'ID app (AndroidManifest.xml,
 // com.google.android.gms.ads.APPLICATION_ID, oggi quello di prova di Google) e l'ID del banner qui sotto,
 // poi privacy policy e scheda "Sicurezza dei dati" aggiornate (l'SDK di Google raccoglie l'ID pubblicitario).
+// ATTENZIONE AD_ID: oggi il manifest TOGLIE il permesso com.google.android.gms.permission.AD_ID (tools:node="remove").
+// Quando si accende la pubblicità: o si rimette il permesso (togliendo quella riga) e nel Play Console si dichiara
+// "usa l'ID pubblicità" + "ID dispositivo" in Sicurezza dei dati; oppure lo si lascia tolto, si dichiara che l'app
+// NON usa l'ID pubblicità e si toglie "ID dispositivo" dalla scheda. Le due cose devono combaciare, o Play rifiuta l'aggiornamento.
 import { isNative } from './native';
 
 export const ADS = {

@@ -156,7 +156,7 @@ function GroupSheet({ id, onClose, onEdit }: { id: string; onClose: () => void; 
               {[...g.expenses].reverse().map((e) => (
                 <li key={e.id}>
                   <button className="row" onClick={() => setExpense(e)}>
-                    <div><div className="row-title">{e.description || 'Spesa'}</div><div className="row-sub">{formatDate(e.date)} · ha pagato {e.payer === gr.ME ? 'tu' : e.payer}</div></div>
+                    <div><div className="row-title">{e.description || 'Spesa'}</div><div className="row-sub">{formatDate(e.date)} · ha pagato {e.payer === gr.ME ? 'tu' : e.payer}{e.tx_id ? ' · collegata al conto' : ''}</div></div>
                     <span className="money">{formatCents(e.amount_cents)}</span>
                   </button>
                 </li>
@@ -265,7 +265,13 @@ function ExpenseEditor({ g, e, onClose }: { g: gr.Group; e: gr.GroupExpense | nu
     if (!cents) return setError('Scrivi l’importo.');
     const err = gr.splitError({ amount_cents: cents, mode, shares }, all);
     if (err) return setError(err);
-    gr.addExpense(db, g.id, { id: e?.id, date, description: description.trim(), amount_cents: cents, payer, mode, shares, tx_id: e?.tx_id ?? null });
+    let tx = e?.tx_id ?? null;
+    // cambiano importo, chi ha pagato o le parti: il collegamento al conto non torna più, lo tolgo
+    if (e && tx && (cents !== e.amount_cents || payer !== e.payer || mode !== e.mode || JSON.stringify(shares) !== JSON.stringify(e.shares))) {
+      gr.unlinkExpense(db, g.id, e.id);
+      tx = null;
+    }
+    gr.addExpense(db, g.id, { id: e?.id, date, description: description.trim(), amount_cents: cents, payer, mode, shares, tx_id: tx });
     onClose();
   }
   return (
@@ -292,18 +298,52 @@ function ExpenseEditor({ g, e, onClose }: { g: gr.Group; e: gr.GroupExpense | nu
           </li>
         ))}
       </ul>
+      {e && payer === gr.ME && <LinkTx g={g} e={e} onDone={onClose} />}
       {error && <p className="error">{error}</p>}
       <div className="actions">
-        {e && <button className="btn danger" onClick={() => { gr.deleteExpense(db, g.id, e.id); onClose(); }}>Elimina</button>}
+        {e && <button className="btn danger" onClick={() => { if (e.tx_id) gr.unlinkExpense(db, g.id, e.id); gr.deleteExpense(db, g.id, e.id); onClose(); }}>Elimina</button>}
         <button className="btn primary" onClick={save}>Salva</button>
       </div>
     </Sheet>
   );
 }
 
+/** Collega la spesa che ho pagato io al movimento del conto: la parte degli altri esce dalle mie spese. */
+function LinkTx({ g, e, onDone }: { g: gr.Group; e: gr.GroupExpense; onDone: () => void }) {
+  const { db, toast } = useApp();
+  const list = useQuery((d) => (e.tx_id ? [] : gr.expenseCandidates(d, e)), [e.id, e.tx_id]);
+  if (e.tx_id) {
+    return (
+      <div className="card pad link-tx">
+        <p className="small">Collegata al movimento del conto: nelle tue spese conta solo la tua parte.</p>
+        <button className="btn small" onClick={() => { gr.unlinkExpense(db, g.id, e.id); toast('Spesa scollegata.'); onDone(); }}>Scollega</button>
+      </div>
+    );
+  }
+  return (
+    <div className="link-tx">
+      <p className="label">Collega al movimento</p>
+      {list.length === 0 ? (
+        <p className="small muted">Nessun movimento di {formatCents(e.amount_cents)} vicino al {formatDate(e.date)}.</p>
+      ) : (
+        <ul className="list card">
+          {list.map((t) => (
+            <li key={t.id}>
+              <button className="row" onClick={() => { gr.linkExpense(db, g.id, e.id, t.id); toast('Collegata: la parte degli altri non conta più come tua spesa.'); onDone(); }}>
+                <div><div className="row-title">{t.description}</div><div className="row-sub">{formatDate(t.date)} · {t.account}</div></div>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function RequestSheet({ g, who: person, cents, onClose }: { g: gr.Group; who: string; cents: number; onClose: () => void }) {
-  const { toast } = useApp();
+  const { db, toast } = useApp();
   const text = gr.requestText(g, person, cents);
+  const noted = () => gr.noteRequest(db, g.id, person, cents, todayIso());
   const ref = gr.requestRef(g.id, person);
   const qr = useMemo(() => {
     if (!g.iban || !gr.validIban(g.iban)) return null;
@@ -316,6 +356,7 @@ function RequestSheet({ g, who: person, cents, onClose }: { g: gr.Group; who: st
     try {
       if (navigator.share) await navigator.share({ text });
       else { await navigator.clipboard.writeText(text); toast('Messaggio copiato.'); }
+      noted();
     } catch { /* annullato */ }
   }
   return (
@@ -330,7 +371,7 @@ function RequestSheet({ g, who: person, cents, onClose }: { g: gr.Group; who: st
       )}
       {!g.iban && !g.paypal && <p className="small muted">Aggiungi IBAN o PayPal.me in Modifica per metterli nel messaggio.</p>}
       <div className="actions">
-        <button className="btn" onClick={() => { void navigator.clipboard?.writeText(text).then(() => toast('Messaggio copiato.')); }}>Copia</button>
+        <button className="btn" onClick={() => { void navigator.clipboard?.writeText(text).then(() => { noted(); toast('Messaggio copiato.'); }); }}>Copia</button>
         <button className="btn primary" onClick={() => void share()}>Manda</button>
       </div>
     </Sheet>

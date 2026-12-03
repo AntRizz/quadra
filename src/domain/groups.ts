@@ -51,6 +51,8 @@ export interface Group {
   iban?: string | null;
   holder?: string | null;
   paypal?: string | null;
+  /** richieste mandate da me (per il promemoria dopo 7 giorni); restano sul telefono */
+  requests?: { who: string; cents: number; date: string }[];
   updated_at: string;
 }
 
@@ -296,13 +298,15 @@ export function matchRequestPayments(db: Db, txs: { id: number; date: string; am
   let n = 0;
   for (const t of txs) {
     if (t.amount_cents <= 0) continue;
-    const ref = t.description.toUpperCase().match(/QDR-[0-9A-Z]{6}/)?.[0];
-    if (!ref) continue;
+    const code = t.description.toUpperCase().match(/QDR-[0-9A-Z]{6}/)?.[0];
+    if (!code) continue;
     for (const g of list) {
-      const who = g.members.find((m) => requestRef(g.id, m) === ref);
+      const who = g.members.find((m) => requestRef(g.id, m) === code);
       const pid = `t${t.id}`;
       if (!who || used.has(pid)) continue;
       g.payments.push({ id: pid, date: t.date, from: who, to: ME, amount_cents: t.amount_cents });
+      // mi restituisce dei soldi: non è un'entrata
+      db.run('UPDATE transactions SET plan_ref = ?, is_transfer = 1, category_id = NULL, category_source = NULL, transfer_peer_id = NULL WHERE id = ? AND split_of IS NULL', [ref(g.id, pid), t.id], false);
       g.updated_at = new Date().toISOString();
       used.add(pid);
       n++;
@@ -310,6 +314,88 @@ export function matchRequestPayments(db: Db, txs: { id: number; date: string; am
   }
   if (n) store(db, list);
   return n;
+}
+
+/** Segna che ho chiesto i soldi a qualcuno: dopo 7 giorni, se non ha ancora pagato, arriva un promemoria. */
+export function noteRequest(db: Db, groupId: string, who: string, cents: number, date: string) {
+  const g = getGroup(db, groupId);
+  if (!g) return;
+  put(db, { ...g, requests: [...(g.requests ?? []).filter((r) => r.who !== who), { who, cents, date }] });
+}
+
+/** Chi deve ancora pagarmi: in un gruppo di spese chi ha saldo negativo verso di me, in una colletta chi non ha versato. */
+function stillOwes(g: Group, who: string): boolean {
+  if (g.kind === 'colletta') return collection(g).missing.includes(who);
+  return settle(g).some((s) => s.from === who && s.to === ME);
+}
+
+/** Promemoria da programmare: 7 giorni dopo ogni richiesta ancora aperta. */
+export const REMIND_AFTER_DAYS = 7;
+export function requestReminders(db: Db, addDays: (d: string, n: number) => string): { key: string; date: string; title: string; source: 'promemoria' }[] {
+  const out: { key: string; date: string; title: string; source: 'promemoria' }[] = [];
+  for (const g of listGroups(db)) {
+    for (const r of g.requests ?? []) {
+      if (!stillOwes(g, r.who)) continue;
+      out.push({ key: `req|${g.id}|${r.who}|${r.date}`, date: addDays(r.date, REMIND_AFTER_DAYS), title: `Ricorda a ${r.who}: ${g.name}`, source: 'promemoria' });
+    }
+  }
+  return out;
+}
+
+// ---------- Collegamento ai movimenti del conto ----------
+// La parte degli altri di una spesa che ho pagato io non è una mia spesa: diventa una parte del movimento
+// fuori dalle spese (is_transfer, plan_ref 'g:…'), come i prestiti tra persone. Lo stesso per i soldi che mi restituiscono.
+
+const ref = (groupId: string, itemId: string) => `g:${groupId}:${itemId}`;
+
+/** Movimenti che possono essere il pagamento di una spesa del gruppo: stesso importo, entro 7 giorni. */
+export function expenseCandidates(db: Db, e: GroupExpense): { id: number; date: string; description: string; account: string }[] {
+  return db.all(
+    `SELECT t.id, t.date, t.description, a.name AS account FROM transactions t JOIN accounts a ON a.id = t.account_id
+      WHERE t.amount_cents = ? AND t.is_transfer = 0 AND t.split_of IS NULL
+        AND julianday(t.date) BETWEEN julianday(?) - 7 AND julianday(?) + 7
+        AND NOT EXISTS (SELECT 1 FROM transactions p WHERE p.split_of = t.id)
+      ORDER BY ABS(julianday(t.date) - julianday(?)) LIMIT 5`,
+    [-e.amount_cents, e.date, e.date, e.date],
+  );
+}
+
+/** Collega la spesa al movimento: la mia parte resta nella sua categoria, quella degli altri esce dalle spese. */
+export function linkExpense(db: Db, groupId: string, expenseId: string, txId: number) {
+  const g = getGroup(db, groupId);
+  const e = g?.expenses.find((x) => x.id === expenseId);
+  if (!g || !e) throw new Error('Spesa non trovata');
+  const others = e.amount_cents - (shareOf(e, everyone(g))[ME] ?? 0);
+  db.transaction(() => {
+    if (others >= e.amount_cents) {
+      // non era per me: tutto il movimento è anticipato per gli altri
+      db.run('UPDATE transactions SET plan_ref = ?, is_transfer = 1, category_id = NULL, category_source = NULL, transfer_peer_id = NULL WHERE id = ?', [ref(g.id, e.id), txId], false);
+    } else if (others > 0) {
+      const tx = db.get<{ account_id: number; date: string; description: string }>('SELECT account_id, date, description FROM transactions WHERE id = ?', [txId]);
+      if (!tx) throw new Error('Movimento non trovato');
+      db.run(
+        `INSERT INTO transactions (account_id, date, amount_cents, description, category_id, notes, split_of, is_transfer, plan_ref)
+         VALUES (?, ?, ?, ?, NULL, ?, ?, 1, ?)`,
+        [tx.account_id, tx.date, -others, tx.description, `Quota degli altri · ${g.name}`, txId, ref(g.id, e.id)],
+        false,
+      );
+      db.run('UPDATE transactions SET amount_cents = amount_cents + ? WHERE id = ?', [others, txId], false);
+    }
+  });
+  addExpense(db, g.id, { ...e, tx_id: txId });
+}
+
+/** Scollega: il movimento torna intero e conta di nuovo tutto come spesa mia. */
+export function unlinkExpense(db: Db, groupId: string, expenseId: string) {
+  const g = getGroup(db, groupId);
+  const e = g?.expenses.find((x) => x.id === expenseId);
+  if (!g || !e) return;
+  const r = ref(g.id, e.id);
+  db.transaction(() => {
+    db.run('DELETE FROM transactions WHERE plan_ref = ? AND split_of IS NOT NULL', [r], false); // il trigger rimette l'importo
+    db.run('UPDATE transactions SET plan_ref = NULL, is_transfer = 0 WHERE plan_ref = ?', [r], false);
+  });
+  addExpense(db, g.id, { ...e, tx_id: null });
 }
 
 // ---------- Condivisione con un file ----------
@@ -331,6 +417,7 @@ export function exportGroup(g: Group, myName: string): string {
     payments: g.payments.map((p) => ({ ...p, from: rename(p.from), to: rename(p.to) })),
     collector: g.collector ? rename(g.collector) : undefined,
     members: g.members,
+    requests: undefined,
   };
   return JSON.stringify({ quadra_gruppo: 1, from: myName, group: out } satisfies GroupFile);
 }
