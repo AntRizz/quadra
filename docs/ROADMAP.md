@@ -21,6 +21,7 @@ Legenda: ✅ fatto · 🔄 in corso · ⏭️ prossimo · 🗓️ in programma �
 | 1.3.1 | 03/12/2026 | PR #10: conti minimal e raggruppati, "+" del calendario sul giorno scelto, conti come bottoni in Movimenti. PR #11: README, roadmap e PERT |
 | 1.4 | 03/12/2026 | Guida introduttiva, tasto "Nascondi i saldi", esporta in PDF/Excel/CSV/JSON, unione dei doppioni tra spese a mano e import, correzioni: export CSV su Android (ora conferma dove salva) e notifiche delle scadenze (non chiedono più la sveglia esatta) |
 | 1.4.1 | 03/12/2026 | Sblocco con impronta affidabile su Android: la finestra si apre solo con l'app davvero in primo piano, si riapre da sola se il sistema la chiude, una richiesta alla volta, il PIN resta sempre usabile, messaggi chiari (annullata, troppi tentativi) |
+| 1.4.2 | 04/12/2026 | Saldo scritto nel conto come punto fermo: i movimenti importati con data precedente entrano nello storico e nei grafici senza cambiare il saldo di oggi, avviso prima dell'import, tasto per sistemare i conti già toccati |
 
 ## 2. Cosa stiamo facendo e cosa faremo
 
