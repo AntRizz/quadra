@@ -20,7 +20,7 @@ const glyph = (w, h, k, D = DARK, A = ACCENT) => {
 writeFileSync(
   join(PUB, 'icon.svg'),
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><style>.d{stroke:${DARK}}@media (prefers-color-scheme:dark){.d{stroke:${LIGHT}}}</style>` +
-    `<g transform="translate(256 256) scale(${492 / SIZE}) translate(-256 -256)">${G(DARK, ACCENT).replace('fill="none"', 'fill="none" class="d"')}</g></svg>\n`,
+    `<g transform="translate(256 256) scale(${492 / SIZE}) translate(-256 -256)">${G(DARK, ACCENT).replaceAll(`stroke="${DARK}"`, `class="d" stroke="${DARK}"`)}</g></svg>\n`,
 );
 
 const jobs = [];
