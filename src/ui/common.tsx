@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Db } from '../db/database';
 import type { Session } from './session';
-import { formatCents } from '../domain/money';
+import { formatCents } from './privacy';
 import { categoryOptions, listAccounts, listCategories } from '../domain/repo';
 import { CatIcon } from './icons';
 

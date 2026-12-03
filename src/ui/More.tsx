@@ -4,7 +4,8 @@ import { ThemePicker } from './theme';
 import { BiometricCancelledError, BiometricUnsupportedError, biometricAvailable, biometricEnabled, disableBiometric, enableBiometric } from '../crypto/biometric';
 import { AccountSelect, CategorySelect, Empty, Field, Segmented, Sheet, inputToCents, useApp, useQuery, Help } from './common';
 import * as repo from '../domain/repo';
-import { exportTransactionsCsv } from '../domain/reports';
+import { ExportCard } from './ExportData';
+import { startTour } from './Tour';
 import { downloadBytes, openOrDownload, renameProfile, verifyPin } from './session';
 import { calendarIcs } from '../domain/planRepo';
 import { PROFILE_COLORS, initials } from '../storage/profiles';
@@ -16,12 +17,12 @@ import { isNative } from '../platform/native';
 import { bioName, bioThe, bioWith, isIOS, isStandalone } from '../platform/ios';
 import { adsActive, privacyOptions } from '../platform/ads';
 import { feedbackText, openWhatsApp, reportProblem, shareFeedback } from '../platform/support';
-import { askNotificationPermission, notificationPermission, notificationsSupported, notificationsWanted, setNotificationsWanted, syncNotifications } from '../platform/notify';
+import { askNotificationPermission, notificationPermission, notificationsSupported, notificationsWanted, setNotificationsWanted, syncNotifications, testNotification } from '../platform/notify';
 import { APP_VERSION } from '../version';
 import { AiSettingsCard } from './AiOrganize';
 import { aiSettings } from '../ai/engine';
 import { CatIcon } from './icons';
-import { FileText, LifeBuoy, MessageCircle, Send, Share2, ShieldCheck, Sparkles, Tags, Tractor, Wand2 } from 'lucide-react';
+import { Compass, FileText, LifeBuoy, MessageCircle, Send, Share2, ShieldCheck, Sparkles, Tags, Tractor, Wand2 } from 'lucide-react';
 
 export type MoreView = 'menu' | 'regole' | 'categorie' | 'backup' | 'impresa' | 'legale' | 'ai' | 'feedback';
 
@@ -47,7 +48,7 @@ export function More({ initialView = 'menu' }: { initialView?: MoreView }) {
       <ProfileCard />
       <h3 className="menu-group">Sicurezza e dati</h3>
       <ul className="list card menu">
-        <li><button className="row" onClick={() => setView('backup')}><span className="menu-ico"><ShieldCheck size={18} strokeWidth={1.6} /></span><div className="row-title">Backup, PIN e {bioName()}</div><span className="chev">›</span></button></li>
+        <li><button className="row" onClick={() => setView('backup')}><span className="menu-ico"><ShieldCheck size={18} strokeWidth={1.6} /></span><div><div className="row-title">Backup, PIN e {bioName()}</div><div className="row-sub">Esporta in PDF, Excel, CSV, JSON{notificationsSupported() ? ' · notifiche' : ''}</div></div><span className="chev">›</span></button></li>
         <li><button className="row" onClick={() => setView('legale')}><span className="menu-ico"><FileText size={18} strokeWidth={1.6} /></span><div className="row-title">Privacy e note legali</div><span className="chev">›</span></button></li>
         {adsActive() && <li><button className="row" onClick={() => void privacyOptions()}><span className="menu-ico"><ShieldCheck size={18} strokeWidth={1.6} /></span><div className="row-title">Consenso per la pubblicità</div><span className="chev">›</span></button></li>}
       </ul>
@@ -62,6 +63,7 @@ export function More({ initialView = 'menu' }: { initialView?: MoreView }) {
       <div className="card"><ThemePicker /></div>
       <h3 className="menu-group">Assistenza</h3>
       <ul className="list card menu">
+        <li><button className="row" onClick={startTour}><span className="menu-ico"><Compass size={18} strokeWidth={1.6} /></span><div><div className="row-title">Guida introduttiva</div><div className="row-sub">Rivedi dove sono le cose</div></div><span className="chev">›</span></button></li>
         <li><button className="row" onClick={() => setView('feedback')}><span className="menu-ico"><MessageCircle size={18} strokeWidth={1.6} /></span><div><div className="row-title">Manda un feedback</div><div className="row-sub">Idee, problemi, cosa non è chiaro</div></div><span className="chev">›</span></button></li>
         <li><button className="row" onClick={() => void report()}><span className="menu-ico"><LifeBuoy size={18} strokeWidth={1.6} /></span><div className="row-title">Segnala un problema</div><span className="chev">›</span></button></li>
       </ul>
@@ -369,19 +371,15 @@ function Categories({ back }: { back: () => void }) {
 }
 
 function Backup({ back }: { back: () => void }) {
-  const { session, db, lock, toast } = useApp();
+  const { session, lock, toast } = useApp();
   const last = useQuery((d) => d.getMeta('last_backup_at'));
   const [changing, setChanging] = useState(false);
   const [bioKey, setBioKey] = useState(0);
 
   async function backup() {
     const bytes = await session.backupBlob();
-    downloadBytes(bytes, `quadra-backup-${todayIso()}.finbak`, 'application/octet-stream');
+    downloadBytes(bytes, `quadra-backup-${todayIso()}.finbak`, 'application/octet-stream', { quiet: true });
     if (!isIOS()) toast(isNative() ? 'Backup salvato nel telefono, in Download/Quadra. Copiane ogni tanto uno sul PC o su Google Drive.' : 'Backup scaricato. Copialo sul PC o su Google Drive.');
-  }
-
-  function exportCsv() {
-    downloadBytes(exportTransactionsCsv(db), `movimenti-${todayIso()}.csv`, 'text/csv;charset=utf-8');
   }
 
   return (
@@ -403,11 +401,7 @@ function Backup({ back }: { back: () => void }) {
         <p className="small muted">Ultimo backup: {last ? new Date(last).toLocaleString('it-IT') : 'mai'}</p>
         <button className="btn primary" onClick={() => void backup()}>{isIOS() ? 'Salva backup' : 'Scarica backup'}</button>
       </div>
-      <div className="card">
-        <h2>Esporta i movimenti</h2>
-        <p>File CSV leggibile da Excel o Fogli Google. Attenzione: questo file <strong>non</strong> è cifrato.</p>
-        <button className="btn" onClick={exportCsv}>Esporta CSV</button>
-      </div>
+      <ExportCard />
       <div className="card">
         <h2>Sicurezza</h2>
         <p className="small">
@@ -435,14 +429,29 @@ function NotificationsCard() {
   }, [wanted]);
 
   async function toggle(on: boolean) {
-    if (on && perm !== 'granted') {
-      const ok = await askNotificationPermission();
-      setPerm(ok ? 'granted' : 'denied');
-      if (!ok) return toast('Notifiche bloccate: consentile da Impostazioni › App › Quadra › Notifiche.');
+    try {
+      if (on && perm !== 'granted') {
+        const ok = await askNotificationPermission();
+        setPerm(ok ? 'granted' : 'denied');
+        if (!ok) return toast('Notifiche bloccate: consentile da Impostazioni › App › Quadra › Notifiche.');
+      }
+      setNotificationsWanted(db, on);
+      const n = await syncNotifications(db);
+      toast(on ? (n ? `Notifiche attive: ${n} in programma nei prossimi 60 giorni.` : 'Notifiche attive. Nei prossimi 60 giorni non ci sono scadenze: arriveranno quando ne aggiungi.') : 'Notifiche disattivate.');
+    } catch (e) {
+      toast(`Notifiche non attivate: ${(e as Error)?.message ?? e}`);
     }
-    setNotificationsWanted(db, on);
-    const n = await syncNotifications(db);
-    toast(on ? `Notifiche attive${n ? `: ${n} in programma nei prossimi 60 giorni` : ''}.` : 'Notifiche disattivate.');
+  }
+
+  async function test() {
+    try {
+      if (await testNotification()) {
+        setPerm('granted');
+        toast('Notifica di prova inviata: guarda in alto sul telefono.');
+      } else toast('Notifiche bloccate: consentile da Impostazioni › App › Quadra › Notifiche.');
+    } catch (e) {
+      toast(`Notifica non inviata: ${(e as Error)?.message ?? e}`);
+    }
   }
 
   const active = wanted && perm === 'granted';
@@ -450,8 +459,12 @@ function NotificationsCard() {
     <div className="card">
       <h2>Notifiche delle scadenze</h2>
       <p className="small">Scadenze, rate, F24 e IMU: un avviso 3 giorni prima alle 9 e uno la mattina stessa. Le programma il telefono, senza internet; il testo non mostra importi.</p>
+      <p className="small">Stato: <strong>{active ? 'attive' : perm === 'denied' && wanted ? 'bloccate da Android' : 'spente'}</strong></p>
       {wanted && perm === 'denied' && <p className="warn">Android le sta bloccando: consentile da Impostazioni › App › Quadra › Notifiche.</p>}
-      <button className="btn" onClick={() => void toggle(!active)}>{active ? 'Disattiva' : 'Attiva'}</button>
+      <div className="actions left">
+        <button className="btn" onClick={() => void toggle(!active)}>{active ? 'Disattiva' : 'Attiva'}</button>
+        <button className="btn" onClick={() => void test()}>Manda una prova</button>
+      </div>
     </div>
   );
 }

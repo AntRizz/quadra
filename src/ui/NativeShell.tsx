@@ -37,9 +37,11 @@ export function NativeShell({ children }: { children: ReactNode }) {
     void startBilling();
     const onErr = (e: Event) => setErr(String((e as CustomEvent).detail ?? 'Errore'));
     window.addEventListener('quadra-error', onErr);
+    window.addEventListener('quadra-note', onErr); // conferme (es. "Salvato in Download/Quadra"): stesso riquadro
     return () => {
       off();
       window.removeEventListener('quadra-error', onErr);
+      window.removeEventListener('quadra-note', onErr);
     };
   }, []);
 

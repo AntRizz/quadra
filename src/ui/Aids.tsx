@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Empty, Field, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery, Help } from './common';
 import * as aids from '../domain/aids';
 import { formatDate, todayIso } from '../domain/dates';
-import { formatCents } from '../domain/money';
+import { formatCents } from './privacy';
 
 export function AidsSection() {
   const { db, toast } = useApp();

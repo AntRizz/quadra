@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { Segmented, Sheet, useQuery, Help } from './common';
 import * as acc from '../domain/accountant';
 import { todayIso } from '../domain/dates';
-import { formatCents } from '../domain/money';
+import { formatCents } from '../domain/money'; // stampa per il commercialista: sempre le cifre vere
 
 /** Riepilogo per il commercialista: un PDF stampabile con totali, IVA, fatture, beni, finanziamenti, IMU e F24. */
 export function AccountantSheet({ onClose }: { onClose: () => void }) {

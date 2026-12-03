@@ -4,7 +4,7 @@ import qrcode from 'qrcode-generator';
 import { Empty, Field, Help, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
 import * as gr from '../domain/groups';
 import { addDays, formatDate, todayIso } from '../domain/dates';
-import { formatCents } from '../domain/money';
+import { formatCents } from './privacy';
 import { openOrDownload } from './session';
 import { pickerAccept } from '../platform/ios';
 

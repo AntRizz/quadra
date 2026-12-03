@@ -3,7 +3,9 @@ import { AppProvider, useQuery } from './common';
 import { listAccounts } from '../domain/repo';
 import { todayIso } from '../domain/dates';
 import { LockScreen } from './LockScreen';
-import { ArrowLeftRight, CalendarClock, Ellipsis, LayoutDashboard, Tractor, Upload, Wallet, type LucideIcon } from 'lucide-react';
+import { ArrowLeftRight, CalendarClock, Ellipsis, Eye, EyeOff, LayoutDashboard, Tractor, Upload, Wallet, type LucideIcon } from 'lucide-react';
+import { setAmountsHidden, useAmountsHidden } from './privacy';
+import { Tour } from './Tour';
 import { activeProfile } from '../storage/profiles';
 import { setCurrentProfile } from '../storage/idb';
 import { ThemeButton } from './theme';
@@ -60,6 +62,7 @@ export function App() {
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [quickAdd, setQuickAdd] = useState<false | { date: string | null }>(false);
   const hiddenAt = useRef<number | null>(null);
+  const hiddenAmounts = useAmountsHidden();
   // una sola finestra alla volta (vedi singleTab.ts): 'altrove' = l'archivio è aperto in un'altra finestra
   const [owner, setOwner] = useState<'attesa' | 'qui' | 'altrove'>('attesa');
   const release = useRef<(() => void) | null>(null);
@@ -201,7 +204,7 @@ export function App() {
     const s = sessionRef.current;
     if (!s) return;
     const bytes = await s.backupBlob();
-    downloadBytes(bytes, `quadra-backup-${todayIso()}.finbak`, 'application/octet-stream');
+    downloadBytes(bytes, `quadra-backup-${todayIso()}.finbak`, 'application/octet-stream', { quiet: true });
     if (!isIOS()) toast(isNative() ? 'Backup salvato nel telefono, in Download/Quadra. Copiane ogni tanto uno sul PC o su Google Drive.' : 'Salvato. Backup scaricato: copialo sul PC o su Google Drive.');
   }, [toast]);
 
@@ -213,6 +216,8 @@ export function App() {
     setTab(t);
     window.scrollTo(0, 0);
   }, []);
+
+  const goHome = useCallback(() => go('cruscotto'), [go]);
 
   if (owner === 'altrove') {
     return (
@@ -236,7 +241,7 @@ export function App() {
       <header className="topbar">
         <span className="brand">Quadra</span>
         {/* etichette sotto le icone: il pallino sul backup dice se ci sono modifiche non ancora salvate in un file */}
-        <button className="icon-btn labeled push" onClick={() => void doBackup()} aria-label="Salva e fai il backup" title="Salva e fai il backup">
+        <button className="icon-btn labeled push" data-tour="backup" onClick={() => void doBackup()} aria-label="Salva e fai il backup" title="Salva e fai il backup">
           <span className="icon-wrap">
             <MemoryCardIcon />
             <StatusLamp state={exiting || saveState === 'errore' ? 'rosso' : dirty || saveState === 'in salvataggio' ? 'arancio' : 'verde'} error={saveState === 'errore'} />
@@ -247,6 +252,7 @@ export function App() {
           <span aria-hidden="true">🔒</span>
           <span className="icon-label">Blocca</span>
         </button>
+        <AmountsButton />
         <ThemeButton />
       </header>
       {saveState === 'errore' && (
@@ -263,7 +269,8 @@ export function App() {
         </div>
       )}
       <GlobalScopeSwitch />
-      <main className="content">
+      {/* key: cambiando "Nascondi i saldi" le schermate si ridisegnano con gli importi coperti o visibili */}
+      <main className="content" key={hiddenAmounts ? 'nascosti' : 'visibili'}>
         {tab === 'cruscotto' && <Dashboard go={go} />}
         {tab === 'movimenti' && <Transactions key={txKey} initialUncategorized={uncat} />}
         {tab === 'importa' && <ImportPage key={incoming?.k ?? 0} go={go} incoming={incoming?.file ?? null} />}
@@ -290,6 +297,7 @@ export function App() {
         </div>
       )}
       <TabBar tab={tab} go={go} />
+      <Tour onStart={goHome} />
       </SelectionProvider>
       </ScopeProvider>
     </AppProvider>
@@ -307,7 +315,7 @@ function TabBar({ tab, go }: { tab: Tab; go: (t: Tab) => void }) {
           <span className="side-sub">Conti, piani e patrimonio</span>
         </div>
         {tabs.map((t) => (
-          <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => go(t.id)} aria-current={tab === t.id ? 'page' : undefined}>
+          <button key={t.id} data-tour={t.id} className={tab === t.id ? 'on' : ''} onClick={() => go(t.id)} aria-current={tab === t.id ? 'page' : undefined}>
             <span className="tab-icon" aria-hidden="true"><t.icon size={20} strokeWidth={tab === t.id ? 2 : 1.6} /></span>
             <span>{t.label}</span>
           </button>
@@ -320,7 +328,19 @@ function QuickAddButton({ onAdd, onNoAccounts }: { onAdd: () => void; onNoAccoun
   const hasAccounts = useQuery((db) => listAccounts(db).length > 0);
   if (!hasAccounts) return null; // durante la prima configurazione il + darebbe solo fastidio
   return (
-    <button className="fab" onClick={hasAccounts ? onAdd : onNoAccounts} aria-label="Aggiungi un movimento a mano">+</button>
+    <button className="fab" data-tour="aggiungi" onClick={hasAccounts ? onAdd : onNoAccounts} aria-label="Aggiungi un movimento a mano">+</button>
+  );
+}
+
+/** Occhio in alto: nasconde o mostra tutti gli importi sullo schermo. */
+function AmountsButton() {
+  const hidden = useAmountsHidden();
+  const Icon = hidden ? EyeOff : Eye;
+  return (
+    <button className="icon-btn labeled" data-tour="occhio" onClick={() => setAmountsHidden(!hidden)} aria-pressed={hidden} aria-label={hidden ? 'Mostra i saldi' : 'Nascondi i saldi'} title={hidden ? 'Mostra i saldi' : 'Nascondi i saldi'}>
+      <Icon size={20} strokeWidth={1.7} aria-hidden="true" />
+      <span className="icon-label">{hidden ? 'Mostra' : 'Nascondi'}</span>
+    </button>
   );
 }
 

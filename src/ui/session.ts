@@ -1,7 +1,7 @@
 import initSqlJs, { type SqlJsStatic } from 'sql.js';
 import wasmUrl from 'sql.js/dist/sql-wasm-browser.wasm?url';
 import { Db } from '../db/database';
-import { isNative, openWithApp, saveToDevice } from '../platform/native';
+import { isNative, openWithApp, saveToDevice, shareFromApp } from '../platform/native';
 import { deleteDeviceBackup, mirrorToDevice } from '../platform/deviceBackup';
 import { isIOS, offerFile } from '../platform/ios';
 import { upgradeData } from '../domain/repo';
@@ -285,10 +285,19 @@ export async function wipeDevice() {
   await removeProfile(currentProfile());
 }
 
-export function downloadBytes(bytes: Uint8Array | string, fileName: string, mime: string) {
+const note = (msg: string) => window.dispatchEvent(new CustomEvent('quadra-note', { detail: msg }));
+const fail = (msg: string) => window.dispatchEvent(new CustomEvent('quadra-error', { detail: msg }));
+
+/**
+ * Salva un file: sul sito lo scarica, nell'app Android lo mette in Download/Quadra e lo dice con un messaggio
+ * (prima lo salvava in silenzio e sembrava che il tasto non facesse nulla). Se il salvataggio non riesce,
+ * apre "Salva o invia" di Android. quiet: niente messaggio di conferma (chi chiama ne mostra uno suo).
+ */
+export function downloadBytes(bytes: Uint8Array | string, fileName: string, mime: string, opts: { quiet?: boolean } = {}) {
   if (isNative()) {
-    // nel telefono, in Download/Quadra: niente finestra "Condividi"
-    void saveToDevice(bytes, fileName, mime).catch((e) => window.dispatchEvent(new CustomEvent('quadra-error', { detail: `File non salvato: ${(e as Error)?.message ?? e}` })));
+    void saveToDevice(bytes, fileName, mime)
+      .then((folder) => { if (!opts.quiet) note(`Salvato nel telefono, in ${folder}: ${fileName}`); })
+      .catch(() => shareFromApp(bytes, fileName, mime, 'Salva o invia').catch((e) => fail(`File non salvato: ${(e as Error)?.message ?? e}`)));
     return;
   }
   // iPhone: pannello "Salva in File" (condivisione di iOS), l'equivalente più vicino di Download/Quadra
@@ -302,6 +311,12 @@ export function downloadBytes(bytes: Uint8Array | string, fileName: string, mime
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+/** Nell'app: manda il file a un'altra app (Drive, WhatsApp, email). Sul sito e su iPhone: come downloadBytes. */
+export function shareOrDownload(bytes: Uint8Array | string, fileName: string, mime: string) {
+  if (!isNative()) return downloadBytes(bytes, fileName, mime);
+  void shareFromApp(bytes, fileName, mime, 'Invia o salva').catch((e) => fail((e as Error)?.message ?? String(e)));
 }
 
 /** Nell'app apre il file con un'altra app (es. Calendario); sul sito lo scarica. */

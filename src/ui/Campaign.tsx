@@ -6,7 +6,7 @@ import { downloadBytes } from './session';
 import * as cp from '../domain/campaign';
 import * as uma from '../domain/uma';
 import { formatDate, todayIso } from '../domain/dates';
-import { formatCents } from '../domain/money';
+import { formatCents } from './privacy';
 
 const num = (s: string) => (s.trim() ? Number(s.replace(',', '.')) : null);
 const str = (x: number | null | undefined) => (x == null ? '' : String(x).replace('.', ','));

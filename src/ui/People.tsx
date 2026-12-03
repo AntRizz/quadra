@@ -3,7 +3,7 @@ import { Empty, Field, Money, Segmented, Sheet, centsToInput, inputToCents, useA
 import * as people from '../domain/peopleRepo';
 import { daysUntil } from '../domain/plans';
 import { formatDate, todayIso } from '../domain/dates';
-import { formatCents } from '../domain/money';
+import { formatCents } from './privacy';
 import type { TxRow } from '../domain/repo';
 
 const DIR_OPTIONS = [

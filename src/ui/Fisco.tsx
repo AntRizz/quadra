@@ -4,7 +4,7 @@ import * as fisco from '../domain/fisco';
 import * as tax from '../domain/tax';
 import { businessProfile } from '../domain/business';
 import { formatDate, formatMonth, todayIso } from '../domain/dates';
-import { formatCents } from '../domain/money';
+import { formatCents } from './privacy';
 import type { Scope } from '../domain/types';
 
 // ---------- Acconto IVA di dicembre ----------

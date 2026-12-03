@@ -7,7 +7,7 @@ import { fire, simulatePac } from '../domain/fire';
 import { lastMonths, monthlyFlows } from '../domain/reports';
 import { netWorth } from '../domain/planRepo';
 import { addMonths, todayIso } from '../domain/dates';
-import { formatCents } from '../domain/money';
+import { formatCents } from './privacy';
 
 type View = 'fire' | 'pac';
 

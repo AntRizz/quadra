@@ -13,7 +13,7 @@ import * as tax from '../domain/tax';
 import * as work from '../domain/work';
 import { businessProfile, saveBusinessProfile, REGIMES } from '../domain/business';
 import { formatDate, todayIso } from '../domain/dates';
-import { formatCents } from '../domain/money';
+import { formatCents } from './privacy';
 import { pickerAccept } from '../platform/ios';
 
 type View = 'fatture' | 'iva' | 'tasse' | 'finanza' | 'campo' | 'lavoro';

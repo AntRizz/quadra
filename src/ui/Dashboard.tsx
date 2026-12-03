@@ -7,7 +7,7 @@ import { LiquidityCard, NetWorthHistory, OutlookKpis } from './Outlook';
 const StatsPage = lazy(() => import('./Stats').then((m) => ({ default: m.StatsPage })));
 import { buildDashboard, type MonthFlow, type CategorySpend } from '../domain/reports';
 import { formatMonth } from '../domain/dates';
-import { formatCents } from '../domain/money';
+import { formatCents, maskText } from './privacy';
 import { compactEuro } from './charts';
 import type { GoOpts, Tab } from './App';
 import { alerts, netWorth } from '../domain/planRepo';
@@ -108,7 +108,7 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
                 <li key={i}>
                   <button className={`row alert ${a.level}`} onClick={() => go(a.target)}>
                     <span className={`lamp small ${a.level === 'info' ? 'verde' : a.level}`} aria-hidden="true" />
-                    <div><div className="row-title wrap">{a.text}</div></div>›
+                    <div><div className="row-title wrap">{maskText(a.text)}</div></div>›
                   </button>
                 </li>
               ))}

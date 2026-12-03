@@ -4,7 +4,7 @@ import { Columns, Donut, LineChart } from './charts';
 import { deletePensionStatement, netContributions, pensionStatements, positionTotal, savePensionStatement, type PensionStatement } from '../domain/pension';
 import { listValuations } from '../domain/investRepo';
 import { formatDate, todayIso } from '../domain/dates';
-import { formatCents } from '../domain/money';
+import { formatCents } from './privacy';
 
 type Tab = 'posizione' | 'ripartizione' | 'versamenti' | 'tempo';
 

@@ -696,21 +696,95 @@ export const REVIEW_LABEL: Record<ReviewReason, string> = {
   doppione: 'Possibile doppione',
 };
 
+/** Giorni di distanza entro cui un movimento importato può essere lo stesso di uno già presente. */
+const DUP_DAYS_IMPORTED = 3; // tra due file della banca le date coincidono quasi sempre
+const DUP_DAYS_MANUAL = 5; // a mano si scrive la data della spesa, la banca quella di addebito (carte: anche 3-5 giorni dopo)
+
+export interface DuplicateMatch {
+  id: number;
+  date: string;
+  description: string;
+  manual: boolean; // inserito a mano (non da un file)
+}
+
+/**
+ * Il movimento già presente che probabilmente è lo stesso di `txId`: stesso conto, stesso importo, data vicina.
+ * La descrizione non conta (a mano "Spesa Coop", in banca "POS 1234 COOP ALLEANZA 3.0"). Prima quelli scritti a mano,
+ * poi il più vicino di data. Non si propongono movimenti già abbinati a un altro, né parti di uno scontrino diviso.
+ */
+export function duplicateMatch(db: Db, txId: number, batchId?: number | null): DuplicateMatch | null {
+  const t = db.get<{ account_id: number; date: string; amount_cents: number; import_batch_id: number | null }>(
+    'SELECT account_id, date, amount_cents, import_batch_id FROM transactions WHERE id = ?',
+    [txId],
+  );
+  if (!t) return null;
+  const batch = batchId ?? t.import_batch_id ?? -1;
+  const r = db.get<{ id: number; date: string; description: string; manual: number }>(
+    `SELECT id, date, description, (import_hash IS NULL) AS manual FROM transactions
+      WHERE account_id = ? AND amount_cents = ? AND id <> ? AND split_of IS NULL
+        AND (import_batch_id IS NULL OR import_batch_id <> ?)
+        AND abs(julianday(date) - julianday(?)) <= CASE WHEN import_hash IS NULL THEN ${DUP_DAYS_MANUAL} ELSE ${DUP_DAYS_IMPORTED} END
+      ORDER BY manual DESC, abs(julianday(date) - julianday(?)), id
+      LIMIT 1`,
+    [t.account_id, t.amount_cents, txId, batch, t.date, t.date],
+  );
+  return r ? { id: r.id, date: r.date, description: r.description, manual: !!r.manual } : null;
+}
+
 export function markReview(db: Db, ids: number[], batchId?: number) {
   if (!ids.length) return;
-  const rows = db.all<{ id: number; account_id: number; date: string; amount_cents: number; category_id: number | null; category_source: string | null; is_transfer: number }>(
-    `SELECT id, account_id, date, amount_cents, category_id, category_source, is_transfer FROM transactions WHERE id IN (${ids.map(() => '?').join(',')})`,
+  const rows = db.all<{ id: number; category_id: number | null; category_source: string | null; is_transfer: number }>(
+    `SELECT id, category_id, category_source, is_transfer FROM transactions WHERE id IN (${ids.map(() => '?').join(',')})`,
     ids,
   );
   for (const r of rows) {
-    const dup = db.get<{ id: number }>(
-      `SELECT id FROM transactions WHERE account_id = ? AND amount_cents = ? AND id <> ? AND (import_batch_id IS NULL OR import_batch_id <> ?)
-         AND julianday(date) BETWEEN julianday(?) - 3 AND julianday(?) + 3 LIMIT 1`,
-      [r.account_id, r.amount_cents, r.id, batchId ?? -1, r.date, r.date],
-    );
+    const dup = duplicateMatch(db, r.id, batchId);
     const reason: ReviewReason | null = dup ? 'doppione' : r.is_transfer ? null : r.category_id == null ? 'senza_categoria' : r.category_source === 'dizionario' ? 'proposta' : null;
     if (reason) db.run('UPDATE transactions SET review = ? WHERE id = ?', [reason, r.id], false);
   }
+}
+
+/**
+ * "Sono lo stesso movimento": tiene una riga sola.
+ * - Se l'altro è stato scritto a mano, resta quello (con categoria, note, scontrini, etichette e collegamenti),
+ *   prende data e impronta della banca (così un nuovo import dello stesso file lo salta) e la descrizione
+ *   della banca finisce nelle note. La riga importata si cancella.
+ * - Se erano due import (due file con lo stesso movimento), si cancella quello nuovo.
+ * Restituisce l'id del movimento rimasto.
+ */
+export function mergeDuplicate(db: Db, importedId: number, keepId: number): number {
+  const imp = db.get<Transaction>('SELECT * FROM transactions WHERE id = ?', [importedId]);
+  const keep = db.get<Transaction>('SELECT * FROM transactions WHERE id = ?', [keepId]);
+  if (!imp || !keep) throw new Error('Movimento non trovato.');
+  if (imp.account_id !== keep.account_id || imp.amount_cents !== keep.amount_cents) throw new Error('Conto o importo diversi: non sono lo stesso movimento.');
+  db.transaction(() => {
+    db.run('UPDATE transactions SET transfer_peer_id = NULL, is_transfer = 0 WHERE transfer_peer_id = ?', [importedId], false);
+    db.run('DELETE FROM transactions WHERE id = ?', [importedId], false);
+    if (keep.import_hash == null && imp.import_hash != null) {
+      const bank = imp.description.trim();
+      const notes = bank && bank !== keep.description.trim() && !(keep.notes ?? '').includes(bank)
+        ? [keep.notes?.trim(), `In banca: ${bank}`].filter(Boolean).join('\n')
+        : keep.notes;
+      const useBankCategory = keep.category_id == null && !keep.is_transfer && imp.category_id != null;
+      db.run(
+        // import_batch_id resta vuoto: annullare quell'import non deve cancellare un movimento scritto a mano
+        `UPDATE transactions SET date = ?, import_hash = ?, notes = ?, review = NULL,
+                category_id = CASE WHEN ? THEN ? ELSE category_id END,
+                category_source = CASE WHEN ? THEN ? ELSE category_source END,
+                is_transfer = CASE WHEN ? THEN 1 ELSE is_transfer END
+          WHERE id = ?`,
+        [imp.date, imp.import_hash, notes ?? null, useBankCategory ? 1 : 0, imp.category_id, useBankCategory ? 1 : 0, imp.category_source,
+          keep.category_id == null && !keep.is_transfer && imp.is_transfer ? 1 : 0, keepId],
+        false,
+      );
+    } else {
+      db.run('UPDATE transactions SET review = NULL WHERE id = ?', [keepId], false);
+    }
+    if (imp.import_batch_id != null) {
+      db.run('UPDATE import_batches SET rows_new = max(0, rows_new - 1), rows_duplicate = rows_duplicate + 1 WHERE id = ?', [imp.import_batch_id], false);
+    }
+  });
+  return keepId;
 }
 
 export function reviewCount(db: Db): number {

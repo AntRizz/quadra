@@ -5,7 +5,7 @@ import { AidsSection } from './Aids';
 import * as fin from '../domain/finance';
 import * as plan from '../domain/planRepo';
 import { formatDate, formatMonth, todayIso } from '../domain/dates';
-import { formatCents } from '../domain/money';
+import { formatCents } from './privacy';
 
 /** Sezione Finanza dell'impresa: indicatori, cash flow, fidi, finanziamenti, beni e ammortamenti. */
 export function FinanceView() {

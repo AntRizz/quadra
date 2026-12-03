@@ -4,7 +4,7 @@ import { LineChart } from './charts';
 import * as plan from '../domain/planRepo';
 import { goalPlans, goalProjection, leftToSpend, type GoalPlan } from '../domain/month';
 import { formatDate, formatMonth, todayIso } from '../domain/dates';
-import { formatCents } from '../domain/money';
+import { formatCents } from './privacy';
 import { CatIcon } from './icons';
 
 /** Quanto resta da spendere fino a fine mese, tolte spese fatte, scadenze in arrivo e quote degli obiettivi. */
