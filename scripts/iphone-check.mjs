@@ -159,12 +159,32 @@ for (const name of process.env.DEMO_ONLY ? [] : PHONES) {
     await page.evaluate(() => window.scrollTo(0, 0));
     await shot(`${String(n++).padStart(2, '0')}-${label.toLowerCase()}`);
   }
+  // due conti in più: con più di 4 conti la scelta del conto diventa un pulsante che apre il pannello (come su Android)
+  for (const nome of ['Conto prova A', 'Conto prova B']) {
+    await page.click('.tabbar button:has-text("Conti")');
+    await page.click('button:has-text("+ Nuovo conto")');
+    await page.fill('.sheet input[placeholder^="es. Conto"]', nome);
+    await page.click('.sheet button.btn.primary:has-text("Salva")');
+    await page.waitForTimeout(300);
+  }
   // Importazione: CSV ed Excel di prova (tests/fixtures), come li sceglierebbe l'utente da File
   for (const [file, expect] of [['prova-movimenti.csv', 3], ['prova-movimenti.xlsx', 4]]) {
     await page.click('.tabbar button:has-text("Importa")');
     await page.waitForTimeout(300);
-    const acc = page.locator('.card').first().locator('button:has-text("Carta prepagata"), [role="radio"]:has-text("Carta prepagata"), .chip-opt:has-text("Carta prepagata")').first();
-    if (await acc.count()) await acc.click();
+    const pb = page.locator('.page .card').first().locator('.picker-btn').first();
+    if (await pb.count()) {
+      await pb.click();
+      await page.waitForSelector('.sheet [role="option"]', { timeout: 5000 });
+      await shot(`${String(n++).padStart(2, '0')}-scelta-conto`);
+      await page.click('.sheet [role="option"][aria-label="Conto prova A"]');
+      await page.waitForTimeout(400);
+      const open = await page.isVisible('.sheet-backdrop');
+      const label = (await pb.textContent())?.trim() ?? '';
+      check(!open && label.startsWith('Conto prova A'), `scelta del conto dal pannello (${open ? 'pannello ancora aperto' : label})`);
+    } else {
+      const acc = page.locator('.page .card').first().locator('.chip-opt:has-text("Carta prepagata")').first();
+      if (await acc.count()) await acc.click();
+    }
     await page.setInputFiles('input[type="file"]', join(process.cwd(), 'tests', 'fixtures', file));
     const go = page.locator('button.btn.primary.wide:has-text("Importa")').first();
     const ok = await go.waitFor({ timeout: 15_000 }).then(() => true).catch(() => false);
