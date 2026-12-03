@@ -890,3 +890,19 @@ ol.steps { padding-left: 1.2rem; margin: 0.4rem 0; }
 .acc-tile .cat-icon { color: inherit; }
 .acc-note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
 .acc-archived-toggle { font-size: 0.85rem; padding: 4px; }
+
+/* Profili */
+.avatar { display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: #fff; font-weight: 600; font-size: 0.95rem; letter-spacing: 0.02em; background: var(--muted); }
+.avatar.big { width: 48px; height: 48px; font-size: 1.05rem; flex: none; }
+.avatar.add { background: transparent; color: var(--muted); border: 1.5px dashed var(--line, var(--muted)); font-size: 1.3rem; font-weight: 400; }
+.profile-row { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin: 8px 0 18px; }
+.profile-pick { display: flex; flex-direction: column; align-items: center; gap: 6px; background: none; border: 0; padding: 4px; cursor: pointer; color: var(--muted); max-width: 76px; }
+.profile-pick .avatar { outline: 2px solid transparent; outline-offset: 3px; transition: outline-color .15s; }
+.profile-pick.on .avatar { outline-color: var(--accent); }
+.profile-pick.on { color: var(--text); }
+.profile-name { font-size: 0.8rem; max-width: 76px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.color-row { display: flex; gap: 10px; flex-wrap: wrap; }
+.color-dot { width: 30px; height: 30px; border-radius: 50%; border: 0; cursor: pointer; outline: 2px solid transparent; outline-offset: 2px; }
+.color-dot.on { outline-color: var(--text); }
+.profile-card { display: flex; align-items: center; gap: 12px; }
+.profile-card-text { flex: 1; min-width: 0; }

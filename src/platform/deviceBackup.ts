@@ -6,8 +6,11 @@
 // Se l'app viene reinstallata o si passa a un telefono nuovo, Android rimette il file al suo posto e Quadra
 // propone di riaprirlo con il PIN. La chiave di sessione e le impostazioni del browser restano fuori.
 import { isNative } from './native';
+import { currentProfile } from '../storage/idb';
 
 export const DEVICE_BACKUP_FILE = 'quadra-archivio.finbak';
+/** Il primo profilo resta nel file di sempre; gli altri nella cartella profili/ (inclusa nelle regole di backup). */
+const fileFor = (profile: string) => (profile === 'main' ? DEVICE_BACKUP_FILE : `profili/${profile}.finbak`);
 /** Attesa tra un salvataggio e la copia: molte modifiche di fila producono una sola scrittura. */
 const DELAY_MS = 3000;
 
@@ -26,22 +29,24 @@ function fromBase64(b64: string): Uint8Array {
 
 const fs = () => import('@capacitor/filesystem');
 
-let pending: Uint8Array | null = null;
+let pending: { blob: Uint8Array; path: string } | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let writing: Promise<void> = Promise.resolve();
 
-async function write(blob: Uint8Array): Promise<void> {
+async function write({ blob, path }: { blob: Uint8Array; path: string }): Promise<void> {
   const { Filesystem, Directory } = await fs();
   // si scrive accanto e poi si rinomina: un'interruzione a metà non lascia un file rovinato
-  const tmp = `${DEVICE_BACKUP_FILE}.tmp`;
-  await Filesystem.writeFile({ path: tmp, data: toBase64(blob), directory: Directory.Data });
-  await Filesystem.rename({ from: tmp, to: DEVICE_BACKUP_FILE, directory: Directory.Data, toDirectory: Directory.Data });
+  const tmp = `${path}.tmp`;
+  await Filesystem.writeFile({ path: tmp, data: toBase64(blob), directory: Directory.Data, recursive: true });
+  await Filesystem.rename({ from: tmp, to: path, directory: Directory.Data, toDirectory: Directory.Data });
 }
 
 /** Programma la copia dell'archivio cifrato (solo nell'app Android). */
 export function mirrorToDevice(blob: Uint8Array): void {
   if (!isNative()) return;
-  pending = blob;
+  // cambiando profilo la copia in attesa del profilo di prima si scrive subito
+  if (pending && pending.path !== fileFor(currentProfile())) void flushDeviceBackup();
+  pending = { blob, path: fileFor(currentProfile()) };
   if (timer) clearTimeout(timer);
   timer = setTimeout(() => void flushDeviceBackup(), DELAY_MS);
 }
@@ -66,8 +71,9 @@ export async function readDeviceBackup(): Promise<{ bytes: Uint8Array; savedAt: 
   if (!isNative()) return null;
   try {
     const { Filesystem, Directory } = await fs();
-    const stat = await Filesystem.stat({ path: DEVICE_BACKUP_FILE, directory: Directory.Data });
-    const { data } = await Filesystem.readFile({ path: DEVICE_BACKUP_FILE, directory: Directory.Data });
+    const path = fileFor(currentProfile());
+    const stat = await Filesystem.stat({ path, directory: Directory.Data });
+    const { data } = await Filesystem.readFile({ path, directory: Directory.Data });
     const bytes = typeof data === 'string' ? fromBase64(data) : new Uint8Array(await data.arrayBuffer());
     return { bytes, savedAt: stat.mtime ? new Date(stat.mtime).toISOString() : null };
   } catch {
@@ -82,7 +88,7 @@ export async function deleteDeviceBackup(): Promise<void> {
   timer = null;
   try {
     const { Filesystem, Directory } = await fs();
-    await Filesystem.deleteFile({ path: DEVICE_BACKUP_FILE, directory: Directory.Data });
+    await Filesystem.deleteFile({ path: fileFor(currentProfile()), directory: Directory.Data });
   } catch {
     /* già assente */
   }

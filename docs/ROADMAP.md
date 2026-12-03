@@ -25,8 +25,9 @@ Ordine deciso con Anto. Le stime sono **indicative** (giorni di lavoro, ipotesi 
 
 | # | Attività | Stato | Dipende da | Stima PERT (o / m / p) | Tempo atteso |
 | --- | --- | --- | --- | --- | --- |
-| A | **PR #10**: conti minimal e raggruppati, "+" del calendario sul giorno scelto, conti come bottoni in Movimenti | 🔄 in revisione | 1.3 | 0,5 / 1 / 2 | 1,1 |
-| B | **Impresa**: rivedere e completare la parte imprese (anche agricole) | ⏭️ | A | 2 / 4 / 7 | 4,2 |
+| A | **PR #10**: conti minimal e raggruppati, "+" del calendario sul giorno scelto, conti come bottoni in Movimenti | ✅ online 03/12 | 1.3 | 0,5 / 1 / 2 | 1,1 |
+| P | **Profili sul telefono**: nome, colore e PIN per profilo, dati separati, nessun dato raccolto; l'archivio esistente diventa il primo profilo | 🔄 in revisione | A | 0,5 / 1 / 2 | 1,1 |
+| B | **Impresa**: rivedere e completare la parte imprese (anche agricole) | ⏭️ | P | 2 / 4 / 7 | 4,2 |
 | C | **Pubblicità discreta** (banner solo nella versione gratuita Android) e **spese condivise, collette e richieste di denaro** | 🗓️ | B | 3 / 5 / 9 | 5,3 |
 | D | **Spesa e risparmio** | 🗓️ | C | 2 / 3 / 6 | 3,3 |
 | E | **Sezione feedback** con bot Telegram | 🗓️ | D | 1 / 2 / 4 | 2,2 |
@@ -51,7 +52,8 @@ flowchart LR
   classDef critical stroke:#c15f3c,stroke-width:3px
 
   V13["✅ 1.3 online<br/>02/12"]:::done
-  A["🔄 A · PR #10<br/>conti, calendario, filtri<br/>te 1,1"]:::doing
+  A["✅ A · PR #10<br/>conti, calendario, filtri<br/>03/12"]:::done
+  P["🔄 P · Profili<br/>sul telefono<br/>te 1,1"]:::doing
   B["⏭️ B · Impresa<br/>rivedere e finire<br/>te 4,2"]:::todo
   C["🗓️ C · Pubblicità discreta<br/>e spese condivise<br/>te 5,3"]:::todo
   D["🗓️ D · Spesa e risparmio<br/>te 3,3"]:::todo
@@ -62,7 +64,7 @@ flowchart LR
   I["🗓️ I · Test chiuso Play<br/>12 tester × 14 giorni<br/>te 14,7"]:::todo
   J["🗓️ J · Pubblicazione<br/>Google Play 2.0<br/>te 2,7"]:::todo
 
-  V13 --> A --> B --> C --> D --> E
+  V13 --> A --> P --> B --> C --> D --> E
   V13 --> F
   V13 --> H
   C --> G
@@ -75,7 +77,7 @@ flowchart LR
   E --> J
   G --> J
 
-  class A,B,C,I,J critical
+  class A,P,B,C,I,J critical
 ```
 
 I riquadri con il bordo terracotta sono il **percorso critico**: un ritardo lì sposta la data di pubblicazione.

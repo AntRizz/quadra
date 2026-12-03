@@ -3,6 +3,8 @@ import { AppProvider, useQuery } from './common';
 import { listAccounts } from '../domain/repo';
 import { todayIso } from '../domain/dates';
 import { LockScreen } from './LockScreen';
+import { activeProfile } from '../storage/profiles';
+import { setCurrentProfile } from '../storage/idb';
 import { ThemeButton } from './theme';
 import { Dashboard } from './Dashboard';
 import { Transactions, TxEditor } from './Transactions';
@@ -60,6 +62,8 @@ export function App() {
   const release = useRef<(() => void) | null>(null);
 
   const start = useCallback(async () => {
+    // l'ultimo profilo usato (il primo avvio dopo l'aggiornamento trasforma l'archivio in "Il mio profilo")
+    setCurrentProfile(await activeProfile().catch(() => 'main'));
     const has = await hasVault().catch(() => false);
     // ricaricare la pagina entro pochi minuti non richiede il PIN
     const resumed = has ? await resumeSession(setSaveState) : null;

@@ -2,15 +2,54 @@ import { useEffect, useState } from 'react';
 import { BiometricCancelledError, BiometricUnsupportedError, biometricAvailable, biometricEnabled, enableBiometric, pinFromBiometric } from '../crypto/biometric';
 import { isNative } from '../platform/native';
 import { ThemeButton } from './theme';
-import { createVault, openDemo, restoreBackup, unlockVault, wipeDevice, type SaveCb, type Session } from './session';
+import { createVault, hasVault, openDemo, restoreBackup, unlockVault, wipeDevice, type SaveCb, type Session } from './session';
+import { PROFILE_COLORS, initials, listProfiles, newProfileId, selectProfile, type Profile } from '../storage/profiles';
+import { currentProfile, setCurrentProfile } from '../storage/idb';
 import { NotAVaultError, WrongPinError } from '../crypto/vault';
 import { readDeviceBackup } from '../platform/deviceBackup';
 import { NoRecoveryError, WrongRecoveryCodeError, hasRecovery, pinFromRecovery } from '../crypto/recovery';
 
 type Mode = 'unlock' | 'create' | 'restore' | 'device' | 'forgot' | 'newpin';
 
-export function LockScreen({ hasData, onOpen, onSave }: { hasData: boolean; onOpen: (s: Session) => void; onSave: SaveCb }) {
-  const [mode, setMode] = useState<Mode>(hasData ? 'unlock' : 'create');
+export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasData: boolean; onOpen: (s: Session) => void; onSave: SaveCb }) {
+  // profili del telefono: ognuno con il suo archivio e il suo PIN
+  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [cur, setCur] = useState(currentProfile());
+  const [hasData, setHasData] = useState(initialHas);
+  // profilo nuovo in preparazione: si torna a questo se si annulla
+  const [newFrom, setNewFrom] = useState<string | null>(null);
+  const [name, setName] = useState('');
+  const [color, setColor] = useState(PROFILE_COLORS[0]);
+  useEffect(() => { void listProfiles().then(setProfiles); }, []);
+  const [mode, setMode] = useState<Mode>(initialHas ? 'unlock' : 'create');
+  const onOpen = (s: Session) => {
+    void selectProfile(currentProfile()).finally(() => open(s));
+  };
+  async function pick(id: string) {
+    setError(null);
+    setNewFrom(null);
+    setCurrentProfile(id);
+    setCur(id);
+    setFound(null);
+    const has = await hasVault().catch(() => false);
+    setHasData(has);
+    setMode(has ? 'unlock' : 'create');
+    setPin('');
+    setPin2('');
+  }
+  async function addProfile() {
+    const id = await newProfileId();
+    setNewFrom(cur);
+    setCurrentProfile(id);
+    setCur(id);
+    setHasData(false);
+    setFound(null);
+    setBio(false);
+    setName('');
+    setColor(PROFILE_COLORS[profiles.length % PROFILE_COLORS.length]);
+    setError(null);
+    setMode('create');
+  }
   const [pin, setPin] = useState('');
   const [pin2, setPin2] = useState('');
   const [file, setFile] = useState<File | null>(null);
@@ -26,7 +65,7 @@ export function LockScreen({ hasData, onOpen, onSave }: { hasData: boolean; onOp
   const [pending, setPending] = useState<Session | null>(null);
   const [code, setCode] = useState('');
   const [hasCode, setHasCode] = useState(false);
-  useEffect(() => { if (hasData) void hasRecovery().then(setHasCode); }, [hasData]);
+  useEffect(() => { if (hasData) void hasRecovery().then(setHasCode); }, [hasData, cur]);
 
   async function recoverWithCode(e: React.FormEvent) {
     e.preventDefault();
@@ -81,20 +120,20 @@ export function LockScreen({ hasData, onOpen, onSave }: { hasData: boolean; onOp
   }
 
   useEffect(() => {
-    if (hasData) return;
+    if (hasData || newFrom) return;
     void readDeviceBackup().then((b) => {
       if (!b) return;
       setFound(b);
       setMode('device');
     });
-  }, [hasData]);
+  }, [hasData, newFrom]);
 
   useEffect(() => {
     void biometricAvailable().then(setBioAvail).catch(() => setBioAvail(false));
   }, []);
 
   useEffect(() => {
-    if (!hasData) return;
+    if (!hasData) { setBio(false); return; }
     void biometricEnabled().then((on) => {
       setBio(on);
       if (!on) return;
@@ -103,7 +142,7 @@ export function LockScreen({ hasData, onOpen, onSave }: { hasData: boolean; onOp
       if (isNative()) void unlockWithBio();
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasData]);
+  }, [hasData, cur]);
 
   async function unlockWithBio() {
     setError(null);
@@ -135,7 +174,7 @@ export function LockScreen({ hasData, onOpen, onSave }: { hasData: boolean; onOp
     try {
       let s: Session;
       if (mode === 'unlock') s = await unlockVault(p, onSave);
-      else if (mode === 'create') s = await createVault(p, onSave);
+      else if (mode === 'create') s = await createVault(p, onSave, { name: name.trim() || 'Il mio profilo', color });
       else if (mode === 'device') s = await restoreBackup(found!.bytes, p, onSave);
       else s = await restoreBackup(new Uint8Array(await file!.arrayBuffer()), p, onSave);
       if (offerBio && useBio) {
@@ -157,10 +196,13 @@ export function LockScreen({ hasData, onOpen, onSave }: { hasData: boolean; onOp
   const offerBio = isNative() && bioAvail && !(bio && mode === 'unlock');
 
   async function wipe() {
-    const ok = window.prompt('Tutti i dati su questo telefono verranno cancellati per sempre. Scrivi CANCELLA per confermare.');
+    const ok = window.prompt(profiles.length > 1 ? 'I dati di questo profilo verranno cancellati per sempre (gli altri profili restano). Scrivi CANCELLA per confermare.' : 'Tutti i dati su questo telefono verranno cancellati per sempre. Scrivi CANCELLA per confermare.');
     if (ok !== 'CANCELLA') return;
     await wipeDevice();
-    setMode('create');
+    const rest = await listProfiles();
+    setProfiles(rest);
+    if (rest.length) await pick(rest[0].id);
+    else setMode('create');
   }
 
   return (
@@ -169,7 +211,21 @@ export function LockScreen({ hasData, onOpen, onSave }: { hasData: boolean; onOp
       <div className="lock-card">
         <div className="lock-logo" aria-hidden="true" />
         <h1>Quadra</h1>
-        <p className="muted">I tuoi dati restano su questo telefono, cifrati.</p>
+        {profiles.length > 0 && (
+          <div className="profile-row" role="group" aria-label="Profili">
+            {profiles.map((p) => (
+              <button key={p.id} type="button" className={`profile-pick ${p.id === cur && !newFrom ? 'on' : ''}`} aria-pressed={p.id === cur && !newFrom} onClick={() => void pick(p.id)} disabled={busy}>
+                <span className="avatar" style={{ background: p.color }}>{initials(p.name)}</span>
+                <span className="profile-name">{p.name}</span>
+              </button>
+            ))}
+            <button type="button" className={`profile-pick ${newFrom ? 'on' : ''}`} onClick={() => void addProfile()} disabled={busy || !!newFrom} aria-label="Nuovo profilo">
+              <span className={`avatar ${newFrom ? '' : 'add'}`} style={newFrom ? { background: color } : undefined}>{newFrom ? initials(name || '+') : '+'}</span>
+              <span className="profile-name">{newFrom ? name || 'Nuovo' : 'Nuovo'}</span>
+            </button>
+          </div>
+        )}
+        {profiles.length === 0 && <p className="muted">I tuoi dati restano su questo telefono, cifrati.</p>}
         {mode === 'device' && found && (
           <p className="ok-note">
             Ho trovato una copia dei tuoi dati{found.savedAt ? ` del ${new Date(found.savedAt).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })}` : ''}, rimessa dal backup del telefono. Inserisci il PIN per riaprirla.
@@ -236,6 +292,22 @@ export function LockScreen({ hasData, onOpen, onSave }: { hasData: boolean; onOp
               <input type="file" accept=".finbak,application/octet-stream" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
             </label>
           )}
+          {mode === 'create' && (
+            <>
+              <label className="field">
+                <span className="field-label">Il tuo nome</span>
+                <input value={name} onChange={(e) => setName(e.target.value)} placeholder="es. Anna" autoComplete="given-name" maxLength={30} />
+              </label>
+              <div className="field" role="group" aria-label="Colore del profilo">
+                <span className="field-label">Colore</span>
+                <div className="color-row">
+                  {PROFILE_COLORS.map((c) => (
+                    <button key={c} type="button" className={`color-dot ${c === color ? 'on' : ''}`} style={{ background: c }} aria-label={`Colore ${c}`} aria-pressed={c === color} onClick={() => setColor(c)} />
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
           <label className="field">
             <span className="field-label">{mode === 'create' ? 'Scegli un PIN' : mode === 'restore' || mode === 'device' ? 'PIN del backup' : 'PIN'}</span>
             <input type="password" inputMode="numeric" autoComplete={mode === 'create' ? 'new-password' : 'current-password'} value={pin} onChange={(e) => setPin(e.target.value)} autoFocus={!bio} />
@@ -256,18 +328,19 @@ export function LockScreen({ hasData, onOpen, onSave }: { hasData: boolean; onOp
           )}
           {error && <p className="error" role="alert">{error}</p>}
           <button className={bio && mode === 'unlock' ? 'btn wide' : 'btn primary wide'} disabled={busy}>
-            {busy ? 'Attendi…' : mode === 'create' ? 'Crea il mio archivio' : mode === 'restore' ? 'Ripristina' : mode === 'device' ? 'Riapri i miei dati' : 'Sblocca'}
+            {busy ? 'Attendi…' : mode === 'create' ? (profiles.length ? 'Crea il profilo' : 'Crea il mio archivio') : mode === 'restore' ? 'Ripristina' : mode === 'device' ? 'Riapri i miei dati' : 'Sblocca'}
           </button>
         </form>}
         <div className="lock-links">
           {mode !== 'restore' && mode !== 'newpin' && <button className="link" onClick={() => setMode('restore')}>Ripristina da un file di backup</button>}
           {mode === 'restore' && <button className="link" onClick={() => setMode(hasData ? 'unlock' : found ? 'device' : 'create')}>Indietro</button>}
           {mode === 'device' && <button className="link" onClick={() => setMode('create')}>Inizia da zero</button>}
-          {mode === 'create' && <button className="link" disabled={busy} onClick={() => void openDemo(onSave).then(onOpen)}>Prima dai un&rsquo;occhiata con dati di esempio</button>}
+          {mode === 'create' && newFrom && <button className="link" onClick={() => void pick(newFrom)}>Annulla</button>}
+          {mode === 'create' && !profiles.length && <button className="link" disabled={busy} onClick={() => void openDemo(onSave).then(open)}>Prima dai un&rsquo;occhiata con dati di esempio</button>}
           {mode === 'create' && found && <button className="link" onClick={() => setMode('device')}>Riapri la copia trovata</button>}
           {hasData && mode === 'unlock' && <button className="link" onClick={() => { setError(null); setMode('forgot'); }}>Ho dimenticato il PIN</button>}
           {mode === 'forgot' && <button className="link" onClick={() => { setError(null); setMode('unlock'); }}>Indietro</button>}
-          {mode === 'forgot' && <button className="link danger" onClick={wipe}>Ricomincia da zero (cancella tutto)</button>}
+          {mode === 'forgot' && <button className="link danger" onClick={wipe}>{profiles.length > 1 ? 'Cancella questo profilo' : 'Ricomincia da zero (cancella tutto)'}</button>}
         </div>
         {hasData && mode === 'restore' && <p className="warn">Il ripristino sostituisce i dati attuali di questo telefono.</p>}
       </div>

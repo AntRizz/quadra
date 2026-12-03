@@ -1,8 +1,21 @@
-// Archivio minimo su IndexedDB: un solo "cassetto" con il database cifrato.
+// Archivio minimo su IndexedDB: un "cassetto" cifrato per ogni profilo.
+// Il primo profilo usa le chiavi di sempre ('main', 'biometric'…), così gli archivi esistenti restano dove sono;
+// gli altri profili hanno le stesse chiavi con il proprio id in coda ('main:p1a2b').
 const DB_NAME = 'quadra';
 const STORE = 'vault';
 const SESSION_STORE = 'session';
-const KEY = 'main';
+const MAIN = 'main';
+
+let current = MAIN;
+/** Profilo su cui lavorano archivio, sessione, impronta e codice di recupero. */
+export function setCurrentProfile(id: string) {
+  current = id || MAIN;
+}
+export function currentProfile(): string {
+  return current;
+}
+const k = (key: string) => (current === MAIN ? key : `${key}:${current}`);
+const KEY = MAIN;
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -33,16 +46,16 @@ async function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRe
 }
 
 export async function loadVault(): Promise<Uint8Array | null> {
-  const v = await run<Uint8Array | undefined>('readonly', (s) => s.get(KEY));
+  const v = await run<Uint8Array | undefined>('readonly', (s) => s.get(k(KEY)));
   return v ? new Uint8Array(v) : null;
 }
 
 export function saveVault(blob: Uint8Array): Promise<unknown> {
-  return run('readwrite', (s) => s.put(blob, KEY));
+  return run('readwrite', (s) => s.put(blob, k(KEY)));
 }
 
 export function deleteVault(): Promise<unknown> {
-  return run('readwrite', (s) => s.delete(KEY));
+  return run('readwrite', (s) => s.delete(k(KEY)));
 }
 
 /**
@@ -58,15 +71,15 @@ export interface StoredSession {
 }
 
 export function saveSession(s: StoredSession): Promise<unknown> {
-  return run('readwrite', (st) => st.put(s, KEY), SESSION_STORE);
+  return run('readwrite', (st) => st.put(s, k(KEY)), SESSION_STORE);
 }
 
 export async function loadSession(): Promise<StoredSession | null> {
-  return (await run<StoredSession | undefined>('readonly', (st) => st.get(KEY), SESSION_STORE)) ?? null;
+  return (await run<StoredSession | undefined>('readonly', (st) => st.get(k(KEY)), SESSION_STORE)) ?? null;
 }
 
 export function clearSession(): Promise<unknown> {
-  return run('readwrite', (st) => st.delete(KEY), SESSION_STORE);
+  return run('readwrite', (st) => st.delete(k(KEY)), SESSION_STORE);
 }
 
 /** Chiede al browser di non cancellare i dati in caso di poco spazio. */
@@ -79,13 +92,30 @@ export async function requestPersistence(): Promise<boolean> {
   }
 }
 
-/** Altri valori locali non sensibili da soli (es. i dati per lo sblocco con impronta). */
+/** Altri valori locali del profilo, non sensibili da soli (es. i dati per lo sblocco con impronta). */
 export async function getLocal<T>(key: string): Promise<T | null> {
-  return (await run<T | undefined>('readonly', (st) => st.get(key), SESSION_STORE)) ?? null;
+  return getShared<T>(k(key));
 }
 export function putLocal(key: string, value: unknown): Promise<unknown> {
-  return run('readwrite', (st) => st.put(value, key), SESSION_STORE);
+  return putShared(k(key), value);
 }
 export function deleteLocal(key: string): Promise<unknown> {
+  return deleteShared(k(key));
+}
+
+/** Valori di tutto il telefono, non di un profilo (l'elenco dei profili). */
+export async function getShared<T>(key: string): Promise<T | null> {
+  return (await run<T | undefined>('readonly', (st) => st.get(key), SESSION_STORE)) ?? null;
+}
+export function putShared(key: string, value: unknown): Promise<unknown> {
+  return run('readwrite', (st) => st.put(value, key), SESSION_STORE);
+}
+export function deleteShared(key: string): Promise<unknown> {
   return run('readwrite', (st) => st.delete(key), SESSION_STORE);
+}
+
+/** C'è un archivio per questo profilo? (senza cambiare il profilo attuale) */
+export async function vaultExists(id: string): Promise<boolean> {
+  const key = id === MAIN ? MAIN : `${MAIN}:${id}`;
+  return (await run<unknown>('readonly', (s) => s.get(key))) != null;
 }
