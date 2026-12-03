@@ -1,0 +1,132 @@
+# Quadra · roadmap
+
+Aggiornata al **2 dicembre 2026**. Stato: versione **1.3** online sul sito e come APK di prova.
+
+Legenda: ✅ fatto · 🔄 in corso · ⏭️ prossimo · 🗓️ in programma · 🧭 in parallelo
+
+---
+
+## 1. Cosa abbiamo fatto
+
+| Versione | Data | Contenuto principale |
+| --- | --- | --- |
+| Fase 1a | 24/11/2026 | Conti, import CSV/XLSX con riconoscimento colonne, categorie e regole, giroconti, cruscotto, salvataggio cifrato e backup `.finbak` |
+| Fasi 1b e 1c | 24/11/2026 | Mutui e prestiti con ammortamento, patrimonio netto, budget, salvadanai, scadenze con avvisi, previsione di cassa, calendario `.ics`, scheda Piano |
+| 1.0 | 27/11/2026 | App Android con Capacitor, abbonamento `quadra_mensile` su Google Play, pagine legali, CSP, licenza proprietaria |
+| 1.1 | 01/12/2026 | Affidabilità Android, regole fiscali per anno, dati di esempio, etichette, garanzie, APK di prova con chiave fissa |
+| 1.2 | 01/12/2026 | Titoli con prezzo medio, patrimonio nel tempo, scontrino diviso, budget con riporto, FIRE, MT940 |
+| AI facoltativa | 01/12/2026 | "Organizza con l'AI" all'import, spento di default, chiave dell'utente |
+| Import reali | 02/12/2026 | Satispay, BancoPosta, Poste e BBVA leggono il saldo giusto |
+| 1.3 | 02/12/2026 | Configurazione guidata, conti selezionabili, obiettivi con quota mensile, fondo pensione, scenari Monte Carlo e PAC, codice di recupero del PIN |
+
+## 2. Cosa stiamo facendo e cosa faremo
+
+Ordine deciso con Anto. Le stime sono **indicative** (giorni di lavoro, ipotesi non verificata) e servono soprattutto a vedere le dipendenze.
+
+| # | Attività | Stato | Dipende da | Stima PERT (o / m / p) | Tempo atteso |
+| --- | --- | --- | --- | --- | --- |
+| A | **PR #10**: conti minimal e raggruppati, "+" del calendario sul giorno scelto, conti come bottoni in Movimenti | 🔄 in revisione | 1.3 | 0,5 / 1 / 2 | 1,1 |
+| B | **Impresa**: rivedere e completare la parte imprese (anche agricole) | ⏭️ | A | 2 / 4 / 7 | 4,2 |
+| C | **Pubblicità discreta** (banner solo nella versione gratuita Android) e **spese condivise, collette e richieste di denaro** | 🗓️ | B | 3 / 5 / 9 | 5,3 |
+| D | **Spesa e risparmio** | 🗓️ | C | 2 / 3 / 6 | 3,3 |
+| E | **Sezione feedback** con bot Telegram | 🗓️ | D | 1 / 2 / 4 | 2,2 |
+| F | Verifica **repo privato e hosting** del sito | 🧭 | — | 0,5 / 1 / 2 | 1,1 |
+| G | **Conformità Play Store e privacy**: privacy policy, scheda "Sicurezza dei dati", consenso pubblicità (UMP), dati legali del venditore | 🧭 | C, E, F | 1 / 2 / 4 | 2,2 |
+| H | **Vendita**: scelta del prezzo, account sviluppatore Play, verifica identità, commercialista | 🧭 | — | 2 / 5 / 10 | 5,3 |
+| I | **Test chiuso** su Google Play (per i nuovi account personali: 12 tester per 14 giorni) | 🗓️ | C, H | 14 / 14 / 18 | 14,7 |
+| J | **Pubblicazione** su Google Play (versione 2.0) | 🗓️ | D, E, G, I | 1 / 2 / 7 | 2,7 |
+
+Tempo atteso PERT: `te = (o + 4m + p) / 6`, con o = ottimistico, m = più probabile, p = pessimistico.
+
+**Percorso critico:** A → B → C → I → J, circa **28 giorni di lavoro**. Il test chiuso (14 giorni fissi di Google) è il collo di bottiglia: conviene avviarlo appena C è pronta e intanto chiudere D, E e G.
+
+## 3. Diagramma PERT
+
+```mermaid
+flowchart LR
+  classDef done fill:#d9ead3,stroke:#38761d,color:#1b3d0f
+  classDef doing fill:#fff2cc,stroke:#bf9000,color:#4d3a00
+  classDef todo fill:#f3f3f3,stroke:#888888,color:#222222
+  classDef parallel fill:#dfe7f5,stroke:#3d5a99,color:#1a2a4d
+  classDef critical stroke:#c15f3c,stroke-width:3px
+
+  V13["✅ 1.3 online<br/>02/12"]:::done
+  A["🔄 A · PR #10<br/>conti, calendario, filtri<br/>te 1,1"]:::doing
+  B["⏭️ B · Impresa<br/>rivedere e finire<br/>te 4,2"]:::todo
+  C["🗓️ C · Pubblicità discreta<br/>e spese condivise<br/>te 5,3"]:::todo
+  D["🗓️ D · Spesa e risparmio<br/>te 3,3"]:::todo
+  E["🗓️ E · Feedback<br/>Worker + bot Telegram<br/>te 2,2"]:::todo
+  F["🧭 F · Repo privato<br/>e hosting<br/>te 1,1"]:::parallel
+  G["🧭 G · Conformità Play<br/>e privacy<br/>te 2,2"]:::parallel
+  H["🧭 H · Vendita<br/>prezzo, account Play,<br/>commercialista<br/>te 5,3"]:::parallel
+  I["🗓️ I · Test chiuso Play<br/>12 tester × 14 giorni<br/>te 14,7"]:::todo
+  J["🗓️ J · Pubblicazione<br/>Google Play 2.0<br/>te 2,7"]:::todo
+
+  V13 --> A --> B --> C --> D --> E
+  V13 --> F
+  V13 --> H
+  C --> G
+  E --> G
+  F --> G
+  C --> I
+  H --> I
+  I --> J
+  D --> J
+  E --> J
+  G --> J
+
+  class A,B,C,I,J critical
+```
+
+I riquadri con il bordo terracotta sono il **percorso critico**: un ritardo lì sposta la data di pubblicazione.
+
+## 4. Flusso di lavoro per ogni funzione
+
+```mermaid
+flowchart TD
+  R["Richiesta di Anto"] --> P["Proposta o piano<br/>(documento quando serve)"]
+  P --> K["Codice su un ramo e test<br/>solo dati di fantasia"]
+  K --> PR["Pull request<br/>APK di prova nel ramo apk-pr"]
+  PR --> T["Anto prova sito e APK"]
+  T -- "modifiche" --> K
+  T -- "ok" --> M["Unione in main"]
+  M --> S["Sito aggiornato<br/>GitHub Pages"]
+  M --> APK["APK di prova<br/>pre-release apk-di-prova"]
+  M -. "con le chiavi di firma" .-> AAB["Bundle firmato<br/>per Google Play"]
+```
+
+## 5. Dettaglio delle prossime attività
+
+### B · Impresa
+Rivedere fatture, IVA, tasse stimate, finanza, campo e lavoro; completare ciò che manca per un'impresa agricola (coltivatore diretto, IAP) e per una partita IVA semplice. Le tasse restano **stime**, con un avviso chiaro.
+
+### C · Pubblicità discreta e spese condivise
+- **Pubblicità:** solo nell'app Android gratuita, un banner in fondo ad alcune schermate (mai su PIN, configurazione, import, inserimento, backup), niente pubblicità a schermo intero. L'abbonamento la toglie. Nessuna pubblicità sul sito. Resta spenta (ID di prova) finché non c'è l'account AdMob.
+- **Spese condivise:** gruppi con divisione uguale, per importi, percentuali o quote; collette; richieste di denaro (IBAN, QR EPC, PayPal.me); chi deve cosa a chi. Senza server: i gruppi si condividono con un file.
+
+### D · Spesa e risparmio
+Lista della spesa e controllo dei costi per aiutare a risparmiare, collegati ai movimenti importati.
+
+### E · Feedback con bot Telegram
+Scelta tecnica: in **Altro › Invia un feedback** l'utente scrive il messaggio e preme "Invia". L'app lo manda a un piccolo **relay su Cloudflare Worker**, che tiene il token del bot e lo inoltra ad Anto su Telegram.
+- Il link diretto a Telegram è stato scartato: il parametro `start` accetta al massimo 64 caratteri e non precompila il messaggio.
+- Il token del bot **non sta nell'app** (sarebbe leggibile da chiunque): resta solo nel Worker.
+- Si invia solo quello che l'utente scrive, più la versione dell'app. **Nessun dato finanziario**, nessun invio automatico.
+- Va aggiunto l'indirizzo del Worker in `connect-src` della CSP e il feedback va citato nella privacy policy e nella scheda "Sicurezza dei dati" di Play.
+
+### F · Repo privato e hosting
+GitHub Pages gratuito funziona solo con repo pubblici e non ne permette l'uso commerciale. Da verificare: tenere il repo pubblico (con licenza proprietaria) oppure renderlo privato e spostare il sito su un hosting statico gratuito (es. Cloudflare Pages). Cambiare indirizzo **non sposta i dati**: prima serve un backup `.finbak` e il ripristino.
+
+### G · Conformità Play Store e privacy
+Privacy policy aggiornata (pubblicità, feedback), scheda "Sicurezza dei dati" di Play coerente con l'SDK pubblicitario, consenso GDPR con UMP, dati del venditore (DSA) e pagina pubblica della privacy raggiungibile da Play.
+
+### H · Vendita
+Opzioni di prezzo in valutazione: **1 € una tantum**, **0,50 €/mese**, oppure **gratis con pubblicità** (con abbonamento per toglierla). Restano da fare: account sviluppatore Google Play, verifica identità, inquadramento fiscale con il commercialista.
+
+## 6. Punti aperti
+
+1. **Prezzo definitivo** tra le tre opzioni (oggi nel codice c'è l'abbonamento `quadra_mensile` con 30 giorni di prova).
+2. **Pubblicità e "nessun dato raccolto":** i dati finanziari restano sul telefono, ma l'SDK pubblicitario raccoglie l'ID pubblicitario del dispositivo. La frase "non raccogliamo dati" va precisata nella privacy policy e nella scheda di Play quando la pubblicità sarà attiva.
+3. **Bot Telegram e Worker:** account Cloudflare e Telegram di Anto, indirizzo del Worker da mettere nella CSP.
+4. **Email di assistenza** e dati legali del venditore per privacy policy, termini e Play Console.
+5. **Repo privato o pubblico** e hosting del sito (vedi F).
