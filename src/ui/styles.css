@@ -921,3 +921,26 @@ ol.steps { padding-left: 1.2rem; margin: 0.4rem 0; }
 /* spazio per il banner (solo app Android gratuita, quando la pubblicità è accesa) */
 html.with-ad .content { padding-bottom: calc(var(--tabbar-h) + 96px + 60px + env(safe-area-inset-bottom)); }
 html.with-ad .fab { bottom: calc(var(--tabbar-h) + 76px + env(safe-area-inset-bottom)); }
+/* Piano › Spesa */
+.grocery-add { display: flex; gap: 8px; }
+.grocery-add input { flex: 1; min-width: 0; }
+.grocery-add .btn { min-width: 48px; font-size: 1.2rem; }
+.grocery-staples { margin-top: 8px; }
+.grocery-list { margin-top: 6px; }
+.grocery-item { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--line); }
+.grocery-item:last-child { border-bottom: 0; }
+.grocery-check { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 46px; background: none; border: 0; padding: 4px 0; text-align: left; color: var(--text); cursor: pointer; min-width: 0; }
+.grocery-check .tick { width: 22px; height: 22px; flex-shrink: 0; border-radius: 50%; border: 1.5px solid var(--muted); display: inline-flex; align-items: center; justify-content: center; font-size: 0.8rem; }
+.grocery-item.done .tick { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.grocery-item.done .grocery-name { text-decoration: line-through; color: var(--muted); }
+.grocery-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.grocery-price { white-space: nowrap; font-size: 0.75rem; }
+.icon-btn.small { min-width: 36px; min-height: 36px; font-size: 1.1rem; color: var(--muted); }
+.grocery-tip { align-items: flex-start; gap: 10px; }
+.grocery-tip .lamp { margin-top: 6px; }
+.grocery-tip .btn { margin-top: 6px; }
+.grocery-prices .row { gap: 8px; align-items: center; }
+.grocery-price-in { width: 70px; flex-shrink: 0; }
+.segmented.mini { flex-shrink: 0; }
+.segmented.mini { display: inline-flex; width: auto; }
+.segmented.mini button { flex: 0 0 auto; min-width: 30px; overflow: visible; text-overflow: clip; padding: 0.2rem 0.4rem; min-height: 34px; font-size: 0.78rem; }
