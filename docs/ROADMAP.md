@@ -29,7 +29,7 @@ Ordine deciso con Anto. Le stime sono **indicative** (giorni di lavoro, ipotesi 
 | P | **Profili sul telefono**: nome, colore e PIN per profilo, dati separati, nessun dato raccolto; l'archivio esistente diventa il primo profilo | 🔄 in revisione | A | 0,5 / 1 / 2 | 1,1 |
 | B | **Impresa**: rivedere e completare la parte imprese (anche agricole). Fatto finora: icone minimal, spiegazioni dietro il "?", PAC e contributi attesi nel cash flow, libretto gasolio UMA | 🔄 in corso | P | 2 / 4 / 7 | 4,2 |
 | C | **Pubblicità discreta** (banner solo nella versione gratuita Android) e **spese condivise, collette e richieste di denaro**. Fatto: Piano › Insieme (gruppi, collette, richieste con IBAN, QR EPC e PayPal.me, file .quadragruppo); banner pronto ma spento finché non c'è l'account AdMob | 🔄 in revisione | B | 3 / 5 / 9 | 5,3 |
-| D | **Spesa e risparmio** | 🗓️ | C | 2 / 3 / 6 | 3,3 |
+| D | **Spesa e risparmio**: Piano › Spesa (lista, prezzi, abbinamento pagamenti), unita nella PR #15 | 🔄 in revisione | C | 2 / 3 / 6 | 3,3 |
 | E | **Sezione feedback** con bot Telegram | 🗓️ | D | 1 / 2 / 4 | 2,2 |
 | F | Verifica **repo privato e hosting** del sito | 🧭 | — | 0,5 / 1 / 2 | 1,1 |
 | G | **Conformità Play Store e privacy**: privacy policy, scheda "Sicurezza dei dati", consenso pubblicità (UMP), dati legali del venditore | 🧭 | C, E, F | 1 / 2 / 4 | 2,2 |
@@ -56,7 +56,7 @@ flowchart LR
   P["🔄 P · Profili<br/>sul telefono<br/>te 1,1"]:::doing
   B["🔄 B · Impresa<br/>rivedere e finire<br/>te 4,2"]:::doing
   C["🔄 C · Pubblicità discreta<br/>e spese condivise<br/>te 5,3"]:::doing
-  D["🗓️ D · Spesa e risparmio<br/>te 3,3"]:::todo
+  D["🔄 D · Spesa e risparmio<br/>te 3,3"]:::doing
   E["🗓️ E · Feedback<br/>Worker + bot Telegram<br/>te 2,2"]:::todo
   F["🧭 F · Repo privato<br/>e hosting<br/>te 1,1"]:::parallel
   G["🧭 G · Conformità Play<br/>e privacy<br/>te 2,2"]:::parallel
