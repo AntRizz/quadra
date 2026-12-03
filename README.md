@@ -80,10 +80,10 @@ Quadra **non raccoglie alcun dato**. Non c'è un backend, non ci sono analytics,
 | --- | --- | --- |
 | Movimenti, conti, fatture, allegati | Database SQLite cifrato sul dispositivo (IndexedDB) | Solo chi conosce il PIN |
 | Backup `.finbak` | Dove lo salva l'utente | Solo chi conosce il PIN |
-| Profilo utente (in arrivo) | Nome, avatar e PIN/impronta salvati solo sul telefono, niente email né server | Nessuno |
+| Profilo utente | Nome, avatar e PIN/impronta salvati solo sul telefono, niente email né server | Nessuno |
 | Abbonamento | Gestito da Google Play | Google (come per ogni acquisto su Play) |
 | Movimenti inviati all'AI | Solo se l'utente accende l'aiuto AI con la sua chiave | Il fornitore AI scelto dall'utente |
-| Feedback (in programma) | Solo il testo che l'utente scrive e invia, più la versione dell'app | Anto, tramite un relay Cloudflare Worker e un bot Telegram |
+| Feedback (Altro › Manda un feedback) | Solo il testo che l'utente scrive, più versione dell'app, modello del telefono e misure dello schermo | Chi l'utente sceglie in WhatsApp (o in un'altra app): Quadra non ha server e non invia nulla da sola |
 
 Garanzie tecniche:
 

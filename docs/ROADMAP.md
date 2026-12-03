@@ -30,7 +30,7 @@ Ordine deciso con Anto il 03/12: **profili → imprese → pubblicità + spese c
 | B | **Impresa**: icone minimal, spiegazioni dietro il "?", PAC e contributi attesi nel cash flow, libretto gasolio UMA | ✅ online 03/12 (PR #15) | A | 2 / 4 / 7 | 4,2 |
 | C | **Pubblicità discreta** (banner solo nella versione gratuita Android, pronto ma spento finché non c'è l'account AdMob) e **Piano › Insieme**: spese condivise, collette, richieste con IBAN, QR EPC e PayPal.me, collegamento al movimento in banca, promemoria | ✅ online 03/12 (PR #15) | B | 3 / 5 / 9 | 5,3 |
 | D | **Spesa e risparmio**: Piano › Spesa (lista, prezzi, abbinamento pagamenti) | ✅ online 03/12 (PR #15) | C | 1 / 2 / 4 | 2,2 |
-| E | **Feedback via WhatsApp**: in Altro, testo + invia, si apre WhatsApp (o la condivisione) e si sceglie a chi mandarlo; nessun server. Sostituisce per ora il bot Telegram | 🔄 in corso | D | 0,5 / 1 / 2 | 1,1 |
+| E | **Feedback via WhatsApp**: in Altro, testo + invia, si apre WhatsApp (o la condivisione) e si sceglie a chi mandarlo; nessun server. Sostituisce per ora il bot Telegram | ✅ 03/12 | D | 0,5 / 1 / 2 | 1,1 |
 | F | **Repo privato e Cloudflare Pages** (PR #12) | ⏸️ in pausa | — | 0,5 / 1 / 2 | 1,1 |
 | G | **Conformità Play Store e privacy**: privacy policy, scheda "Sicurezza dei dati", consenso pubblicità (UMP), dati legali del venditore | 🧭 | C, E | 1 / 2 / 4 | 2,2 |
 | H | **Vendita**: scelta del prezzo, account sviluppatore Play, verifica identità, commercialista | 🧭 | — | 2 / 5 / 10 | 5,3 |
@@ -59,7 +59,7 @@ flowchart LR
   B["✅ B · Impresa"]:::done
   C["✅ C · Pubblicità spenta<br/>e spese condivise"]:::done
   D["✅ D · Spesa e risparmio"]:::done
-  E["🔄 E · Feedback<br/>via WhatsApp<br/>te 1,1"]:::doing
+  E["✅ E · Feedback<br/>via WhatsApp"]:::done
   F["⏸️ F · Repo privato<br/>Cloudflare Pages<br/>in pausa"]:::paused
   G["🧭 G · Conformità Play<br/>e privacy<br/>te 2,2"]:::parallel
   H["🧭 H · Vendita<br/>prezzo, account Play,<br/>commercialista<br/>te 5,3"]:::parallel
@@ -113,12 +113,11 @@ Rivedere fatture, IVA, tasse stimate, finanza, campo e lavoro; completare ciò c
 ### D · Spesa e risparmio
 Lista della spesa e controllo dei costi per aiutare a risparmiare, collegati ai movimenti importati. La base (Piano › Spesa: lista, prezzi segnati, abbinamento del pagamento) è già scritta e testata in una PR in bozza; prima dell'unione va allineata a main.
 
-### E · Feedback con bot Telegram
-Scelta tecnica: in **Altro › Invia un feedback** l'utente scrive il messaggio e preme "Invia". L'app lo manda a un piccolo **relay su Cloudflare Worker**, che tiene il token del bot e lo inoltra ad Anto su Telegram.
-- Il link diretto a Telegram è stato scartato: il parametro `start` accetta al massimo 64 caratteri e non precompila il messaggio.
-- Il token del bot **non sta nell'app** (sarebbe leggibile da chiunque): resta solo nel Worker.
-- Si invia solo quello che l'utente scrive, più la versione dell'app. **Nessun dato finanziario**, nessun invio automatico.
-- Va aggiunto l'indirizzo del Worker in `connect-src` della CSP e il feedback va citato nella privacy policy e nella scheda "Sicurezza dei dati" di Play.
+### E · Feedback via WhatsApp
+In **Altro › Manda un feedback** il tester scrive il testo e preme il pulsante invia: si apre WhatsApp (link `wa.me` senza numero) e sceglie lui la chat, per esempio quella di Anto. "Usa un'altra app" apre la condivisione del sistema (o copia il testo).
+- Nessun server, nessun numero fisso nell'app, nessun invio automatico; nessuna modifica alla CSP (è una navigazione, non una connessione).
+- In fondo al messaggio vanno solo versione dell'app, modello del telefono e misure dello schermo. **Nessun dato finanziario.**
+- Il bot Telegram con relay Cloudflare Worker resta un'idea per dopo, se servirà raccogliere i feedback in un posto solo.
 
 ### F · Repo privato e hosting (in pausa)
 GitHub Pages gratuito funziona solo con repo pubblici. La PR #12 prepara il sito su Cloudflare Pages e la guida per rendere privato il repository: è **in pausa per scelta di Anto** e non va unita finché non si decide. Nel frattempo il repo resta pubblico con licenza proprietaria e il sito resta su GitHub Pages. Cambiare indirizzo **non sposta i dati**: prima serve un backup `.finbak` e il ripristino.
@@ -133,6 +132,6 @@ Opzioni di prezzo in valutazione: **1 € una tantum**, **0,50 €/mese**, oppur
 
 1. **Prezzo definitivo** tra le tre opzioni (oggi nel codice c'è l'abbonamento `quadra_mensile` con 30 giorni di prova).
 2. **Pubblicità e "nessun dato raccolto":** i dati finanziari restano sul telefono, ma l'SDK pubblicitario raccoglie l'ID pubblicitario del dispositivo. La frase "non raccogliamo dati" va precisata nella privacy policy e nella scheda di Play quando la pubblicità sarà attiva.
-3. **Bot Telegram e Worker:** account Cloudflare e Telegram di Anto, indirizzo del Worker da mettere nella CSP.
+3. **Feedback:** oggi via WhatsApp; va citato nella privacy policy (il testo lo manda l'utente, con le regole di WhatsApp).
 4. **Email di assistenza** e dati legali del venditore per privacy policy, termini e Play Console.
 5. **Repo privato o pubblico** e hosting del sito: PR #12 pronta ma in pausa (vedi F).

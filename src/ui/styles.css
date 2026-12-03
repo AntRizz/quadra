@@ -947,3 +947,9 @@ html.with-ad .fab { bottom: calc(var(--tabbar-h) + 76px + env(safe-area-inset-bo
 
 .link-tx { margin: 12px 0; }
 .link-tx .btn { margin-top: 8px; }
+
+/* Feedback: campo di testo con il pulsante invia dentro, come in una chat */
+.feedback-box { position: relative; padding: 0; margin-bottom: 10px; }
+.feedback-box textarea { display: block; width: 100%; min-height: 150px; border: 0; background: transparent; resize: vertical; padding: 14px 64px 14px 14px; font: inherit; color: inherit; outline: none; }
+.feedback-send { position: absolute; right: 10px; bottom: 10px; width: 44px; height: 44px; border-radius: 50%; border: 0; display: grid; place-items: center; background: var(--accent); color: #fff; cursor: pointer; }
+.feedback-send:disabled { opacity: .35; cursor: default; }
