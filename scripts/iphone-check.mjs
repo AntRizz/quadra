@@ -169,6 +169,8 @@ for (const name of process.env.DEMO_ONLY ? [] : PHONES) {
   await page.goto(BASE);
   await page.click('text=dati di esempio');
   await page.waitForSelector('.tabbar', { timeout: 30_000 });
+  // anche con i dati di esempio parte la guida introduttiva: si salta, altrimenti copre i tasti
+  if (await page.waitForSelector('.tour', { timeout: 5_000 }).catch(() => null)) await page.click('.tour button:has-text("Salta")');
   await page.waitForTimeout(500);
   await shot('01-cruscotto');
   await page.evaluate(() => window.scrollTo(0, 700));
