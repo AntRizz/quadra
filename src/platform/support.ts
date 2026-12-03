@@ -32,3 +32,38 @@ export async function reportProblem(schemaVersion: string | null): Promise<'mail
   await navigator.clipboard?.writeText(`${subject}\n\n${body}`).catch(() => undefined);
   return 'copy';
 }
+
+// ---------- Feedback dei tester ----------
+// Il tester scrive, preme invia e sceglie in WhatsApp a chi mandarlo: nessun numero fisso nell'app, nessun server.
+// In fondo vanno solo versione, telefono e schermo (diagnostics): nessun dato finanziario.
+
+export function feedbackText(message: string, schemaVersion: string | null): string {
+  return `${message.trim()}\n\n---\n${diagnostics(schemaVersion)}`;
+}
+
+/** Link di WhatsApp senza numero: WhatsApp apre la scelta della chat con il testo già scritto. */
+export function whatsappLink(text: string): string {
+  return `https://wa.me/?text=${encodeURIComponent(text)}`;
+}
+
+/** Apre WhatsApp (sul telefono l'app, sul computer WhatsApp Web). Nell'app Android il link esce dalla WebView
+ *  e Android lo passa a WhatsApp; se WhatsApp non c'è si apre la pagina nel browser. */
+export function openWhatsApp(text: string) {
+  const url = whatsappLink(text);
+  if (isNative()) window.location.href = url;
+  else window.open(url, '_blank', 'noopener');
+}
+
+/** Alternativa: condivisione del sistema (qualsiasi app), o copia negli appunti dove non c'è. */
+export async function shareFeedback(text: string): Promise<'share' | 'copy'> {
+  if (isNative()) {
+    const { Share } = await import('@capacitor/share');
+    await Share.share({ text, dialogTitle: 'Manda il feedback' }).catch(() => undefined);
+    return 'share';
+  }
+  if (navigator.share) {
+    try { await navigator.share({ text }); return 'share'; } catch { /* annullato o non permesso */ }
+  }
+  await navigator.clipboard?.writeText(text).catch(() => undefined);
+  return 'copy';
+}

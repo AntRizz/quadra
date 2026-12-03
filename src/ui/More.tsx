@@ -13,15 +13,15 @@ import { businessProfile } from '../domain/business';
 import { BusinessProfileForm } from './Business';
 import { isNative } from '../platform/native';
 import { adsActive, privacyOptions } from '../platform/ads';
-import { reportProblem } from '../platform/support';
+import { feedbackText, openWhatsApp, reportProblem, shareFeedback } from '../platform/support';
 import { askNotificationPermission, notificationPermission, notificationsSupported, notificationsWanted, setNotificationsWanted, syncNotifications } from '../platform/notify';
 import { APP_VERSION } from '../version';
 import { AiSettingsCard } from './AiOrganize';
 import { aiSettings } from '../ai/engine';
 import { CatIcon } from './icons';
-import { FileText, LifeBuoy, ShieldCheck, Sparkles, Tags, Tractor, Wand2 } from 'lucide-react';
+import { FileText, LifeBuoy, MessageCircle, Send, Share2, ShieldCheck, Sparkles, Tags, Tractor, Wand2 } from 'lucide-react';
 
-export type MoreView = 'menu' | 'regole' | 'categorie' | 'backup' | 'impresa' | 'legale' | 'ai';
+export type MoreView = 'menu' | 'regole' | 'categorie' | 'backup' | 'impresa' | 'legale' | 'ai' | 'feedback';
 
 export function More({ initialView = 'menu' }: { initialView?: MoreView }) {
   const [view, setView] = useState<MoreView>(initialView);
@@ -37,6 +37,7 @@ export function More({ initialView = 'menu' }: { initialView?: MoreView }) {
   if (view === 'backup') return <Backup back={() => setView('menu')} />;
   if (view === 'ai') return <section className="page"><Back onClick={() => setView('menu')} title="Aiuto AI (facoltativo)" /><AiSettingsCard /></section>;
   if (view === 'legale') return <Legal back={() => setView('menu')} />;
+  if (view === 'feedback') return <Feedback back={() => setView('menu')} />;
   if (view === 'impresa') return <section className="page"><Back onClick={() => setView('menu')} title="La tua impresa" /><BusinessProfileForm onSaved={() => setView('menu')} /></section>;
   return (
     <section className="page">
@@ -59,9 +60,47 @@ export function More({ initialView = 'menu' }: { initialView?: MoreView }) {
       <div className="card"><ThemePicker /></div>
       <h3 className="menu-group">Assistenza</h3>
       <ul className="list card menu">
+        <li><button className="row" onClick={() => setView('feedback')}><span className="menu-ico"><MessageCircle size={18} strokeWidth={1.6} /></span><div><div className="row-title">Manda un feedback</div><div className="row-sub">Idee, problemi, cosa non è chiaro</div></div><span className="chev">›</span></button></li>
         <li><button className="row" onClick={() => void report()}><span className="menu-ico"><LifeBuoy size={18} strokeWidth={1.6} /></span><div className="row-title">Segnala un problema</div><span className="chev">›</span></button></li>
       </ul>
       <p className="muted small center">Versione {APP_VERSION} · i dati restano su questo dispositivo</p>
+    </section>
+  );
+}
+
+/** Feedback dei tester: scrivono, premono invia e scelgono in WhatsApp a chi mandarlo. */
+function Feedback({ back }: { back: () => void }) {
+  const { db, toast } = useApp();
+  const [text, setText] = useState('');
+  const ready = text.trim().length > 0;
+  const full = () => feedbackText(text, db.getMeta('schema_version'));
+  function send() {
+    if (!ready) return;
+    openWhatsApp(full());
+  }
+  async function other() {
+    if (!ready) return;
+    const how = await shareFeedback(full());
+    if (how === 'copy') toast('Testo copiato: incollalo dove vuoi.');
+  }
+  return (
+    <section className="page">
+      <Back onClick={back} title="Manda un feedback" />
+      <div className="feedback-box card">
+        <textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="Scrivi qui: cosa ti piace, cosa non funziona, cosa manca…"
+          rows={6}
+          aria-label="Il tuo feedback"
+          autoFocus
+        />
+        <button className="feedback-send" onClick={send} disabled={!ready} aria-label="Invia con WhatsApp" title="Invia con WhatsApp">
+          <Send size={20} strokeWidth={1.8} />
+        </button>
+      </div>
+      <p className="small muted">Si apre WhatsApp: scegli a chi mandarlo. In fondo al messaggio aggiungiamo solo versione dell&rsquo;app e modello del telefono, mai i tuoi conti o movimenti.</p>
+      <button className="btn ghost small" onClick={() => void other()} disabled={!ready}><Share2 size={14} strokeWidth={1.8} /> Usa un&rsquo;altra app</button>
     </section>
   );
 }
