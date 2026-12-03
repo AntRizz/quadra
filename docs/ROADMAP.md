@@ -1,6 +1,6 @@
 # Quadra · roadmap
 
-Aggiornata al **2 dicembre 2026**. Stato: versione **1.3** online sul sito e come APK di prova.
+Aggiornata al **3 dicembre 2026**. Stato: versione **1.3.1** (1.3 + correzioni della PR #10) online sul sito, tag `v1.3.1`.
 
 Legenda: ✅ fatto · 🔄 in corso · ⏭️ prossimo · 🗓️ in programma · 🧭 in parallelo
 
@@ -18,27 +18,30 @@ Legenda: ✅ fatto · 🔄 in corso · ⏭️ prossimo · 🗓️ in programma �
 | AI facoltativa | 01/12/2026 | "Organizza con l'AI" all'import, spento di default, chiave dell'utente |
 | Import reali | 02/12/2026 | Satispay, BancoPosta, Poste e BBVA leggono il saldo giusto |
 | 1.3 | 02/12/2026 | Configurazione guidata, conti selezionabili, obiettivi con quota mensile, fondo pensione, scenari Monte Carlo e PAC, codice di recupero del PIN |
+| 1.3.1 | 03/12/2026 | PR #10: conti minimal e raggruppati, "+" del calendario sul giorno scelto, conti come bottoni in Movimenti. PR #11: README, roadmap e PERT |
 
 ## 2. Cosa stiamo facendo e cosa faremo
 
-Ordine deciso con Anto. Le stime sono **indicative** (giorni di lavoro, ipotesi non verificata) e servono soprattutto a vedere le dipendenze.
+Ordine deciso con Anto il 03/12: **profili → imprese → pubblicità + spese condivise + privacy → spesa**. Le stime sono **indicative** (giorni di lavoro, ipotesi non verificata) e servono soprattutto a vedere le dipendenze.
 
 | # | Attività | Stato | Dipende da | Stima PERT (o / m / p) | Tempo atteso |
 | --- | --- | --- | --- | --- | --- |
-| A | **PR #10**: conti minimal e raggruppati, "+" del calendario sul giorno scelto, conti come bottoni in Movimenti | 🔄 in revisione | 1.3 | 0,5 / 1 / 2 | 1,1 |
+| A | **Profili utente locali**: nome, avatar, PIN o impronta, dati separati per profilo, selettore all'avvio, migrazione automatica dell'archivio esistente. **Nessuna raccolta dati** | 🔄 in corso | 1.3.1 | 2 / 3 / 5 | 3,2 |
 | B | **Impresa**: rivedere e completare la parte imprese (anche agricole) | ⏭️ | A | 2 / 4 / 7 | 4,2 |
-| C | **Pubblicità discreta** (banner solo nella versione gratuita Android) e **spese condivise, collette e richieste di denaro** | 🗓️ | B | 3 / 5 / 9 | 5,3 |
-| D | **Spesa e risparmio** | 🗓️ | C | 2 / 3 / 6 | 3,3 |
-| E | **Sezione feedback** con bot Telegram | 🗓️ | D | 1 / 2 / 4 | 2,2 |
-| F | Verifica **repo privato e hosting** del sito | 🧭 | — | 0,5 / 1 / 2 | 1,1 |
-| G | **Conformità Play Store e privacy**: privacy policy, scheda "Sicurezza dei dati", consenso pubblicità (UMP), dati legali del venditore | 🧭 | C, E, F | 1 / 2 / 4 | 2,2 |
+| C | **Pubblicità discreta** (banner solo nella versione gratuita Android), **spese condivise, collette e richieste di denaro**, privacy e consenso | 🗓️ | B | 3 / 5 / 9 | 5,3 |
+| D | **Spesa e risparmio** (base già scritta, PR in bozza) | 🗓️ | C | 1 / 2 / 4 | 2,2 |
+| E | **Feedback con bot Telegram** (progetto pronto, codice da scrivere) | 🗓️ | D | 1 / 2 / 4 | 2,2 |
+| F | **Repo privato e Cloudflare Pages** (PR #12) | ⏸️ in pausa | — | 0,5 / 1 / 2 | 1,1 |
+| G | **Conformità Play Store e privacy**: privacy policy, scheda "Sicurezza dei dati", consenso pubblicità (UMP), dati legali del venditore | 🧭 | C, E | 1 / 2 / 4 | 2,2 |
 | H | **Vendita**: scelta del prezzo, account sviluppatore Play, verifica identità, commercialista | 🧭 | — | 2 / 5 / 10 | 5,3 |
 | I | **Test chiuso** su Google Play (per i nuovi account personali: 12 tester per 14 giorni) | 🗓️ | C, H | 14 / 14 / 18 | 14,7 |
 | J | **Pubblicazione** su Google Play (versione 2.0) | 🗓️ | D, E, G, I | 1 / 2 / 7 | 2,7 |
 
+Legenda aggiuntiva: ⏸️ in pausa per scelta di Anto.
+
 Tempo atteso PERT: `te = (o + 4m + p) / 6`, con o = ottimistico, m = più probabile, p = pessimistico.
 
-**Percorso critico:** A → B → C → I → J, circa **28 giorni di lavoro**. Il test chiuso (14 giorni fissi di Google) è il collo di bottiglia: conviene avviarlo appena C è pronta e intanto chiudere D, E e G.
+**Percorso critico:** A → B → C → I → J, circa **30 giorni di lavoro**. Il test chiuso (14 giorni fissi di Google) è il collo di bottiglia: conviene avviarlo appena C è pronta e intanto chiudere D, E e G.
 
 ## 3. Diagramma PERT
 
@@ -48,26 +51,26 @@ flowchart LR
   classDef doing fill:#fff2cc,stroke:#bf9000,color:#4d3a00
   classDef todo fill:#f3f3f3,stroke:#888888,color:#222222
   classDef parallel fill:#dfe7f5,stroke:#3d5a99,color:#1a2a4d
+  classDef paused fill:#eeeeee,stroke:#999999,color:#666666,stroke-dasharray:4 3
   classDef critical stroke:#c15f3c,stroke-width:3px
 
-  V13["✅ 1.3 online<br/>02/12"]:::done
-  A["🔄 A · PR #10<br/>conti, calendario, filtri<br/>te 1,1"]:::doing
+  V131["✅ 1.3.1 online<br/>03/12"]:::done
+  A["🔄 A · Profili locali<br/>nessun dato raccolto<br/>te 3,2"]:::doing
   B["⏭️ B · Impresa<br/>rivedere e finire<br/>te 4,2"]:::todo
-  C["🗓️ C · Pubblicità discreta<br/>e spese condivise<br/>te 5,3"]:::todo
-  D["🗓️ D · Spesa e risparmio<br/>te 3,3"]:::todo
+  C["🗓️ C · Pubblicità, spese<br/>condivise e privacy<br/>te 5,3"]:::todo
+  D["🗓️ D · Spesa e risparmio<br/>te 2,2"]:::todo
   E["🗓️ E · Feedback<br/>Worker + bot Telegram<br/>te 2,2"]:::todo
-  F["🧭 F · Repo privato<br/>e hosting<br/>te 1,1"]:::parallel
+  F["⏸️ F · Repo privato<br/>Cloudflare Pages<br/>in pausa"]:::paused
   G["🧭 G · Conformità Play<br/>e privacy<br/>te 2,2"]:::parallel
   H["🧭 H · Vendita<br/>prezzo, account Play,<br/>commercialista<br/>te 5,3"]:::parallel
   I["🗓️ I · Test chiuso Play<br/>12 tester × 14 giorni<br/>te 14,7"]:::todo
   J["🗓️ J · Pubblicazione<br/>Google Play 2.0<br/>te 2,7"]:::todo
 
-  V13 --> A --> B --> C --> D --> E
-  V13 --> F
-  V13 --> H
+  V131 --> A --> B --> C --> D --> E
+  V131 -.-> F
+  V131 --> H
   C --> G
   E --> G
-  F --> G
   C --> I
   H --> I
   I --> J
@@ -97,6 +100,9 @@ flowchart TD
 
 ## 5. Dettaglio delle prossime attività
 
+### A · Profili utente locali
+All'apertura si crea un profilo: nome, avatar, PIN o impronta. Il profilo resta **solo sul telefono**: niente email, niente server, nessun dato raccolto. Ogni profilo ha conti e dati separati; più profili sullo stesso telefono con un selettore all'avvio; il backup `.finbak` include il profilo. L'archivio già esistente passa in automatico nel primo profilo. Va prima delle imprese perché tocca la base (cassaforte, sessione, backup).
+
 ### B · Impresa
 Rivedere fatture, IVA, tasse stimate, finanza, campo e lavoro; completare ciò che manca per un'impresa agricola (coltivatore diretto, IAP) e per una partita IVA semplice. Le tasse restano **stime**, con un avviso chiaro.
 
@@ -105,7 +111,7 @@ Rivedere fatture, IVA, tasse stimate, finanza, campo e lavoro; completare ciò c
 - **Spese condivise:** gruppi con divisione uguale, per importi, percentuali o quote; collette; richieste di denaro (IBAN, QR EPC, PayPal.me); chi deve cosa a chi. Senza server: i gruppi si condividono con un file.
 
 ### D · Spesa e risparmio
-Lista della spesa e controllo dei costi per aiutare a risparmiare, collegati ai movimenti importati.
+Lista della spesa e controllo dei costi per aiutare a risparmiare, collegati ai movimenti importati. La base (Piano › Spesa: lista, prezzi segnati, abbinamento del pagamento) è già scritta e testata in una PR in bozza; prima dell'unione va allineata a main.
 
 ### E · Feedback con bot Telegram
 Scelta tecnica: in **Altro › Invia un feedback** l'utente scrive il messaggio e preme "Invia". L'app lo manda a un piccolo **relay su Cloudflare Worker**, che tiene il token del bot e lo inoltra ad Anto su Telegram.
@@ -114,8 +120,8 @@ Scelta tecnica: in **Altro › Invia un feedback** l'utente scrive il messaggio 
 - Si invia solo quello che l'utente scrive, più la versione dell'app. **Nessun dato finanziario**, nessun invio automatico.
 - Va aggiunto l'indirizzo del Worker in `connect-src` della CSP e il feedback va citato nella privacy policy e nella scheda "Sicurezza dei dati" di Play.
 
-### F · Repo privato e hosting
-GitHub Pages gratuito funziona solo con repo pubblici e non ne permette l'uso commerciale. Da verificare: tenere il repo pubblico (con licenza proprietaria) oppure renderlo privato e spostare il sito su un hosting statico gratuito (es. Cloudflare Pages). Cambiare indirizzo **non sposta i dati**: prima serve un backup `.finbak` e il ripristino.
+### F · Repo privato e hosting (in pausa)
+GitHub Pages gratuito funziona solo con repo pubblici. La PR #12 prepara il sito su Cloudflare Pages e la guida per rendere privato il repository: è **in pausa per scelta di Anto** e non va unita finché non si decide. Nel frattempo il repo resta pubblico con licenza proprietaria e il sito resta su GitHub Pages. Cambiare indirizzo **non sposta i dati**: prima serve un backup `.finbak` e il ripristino.
 
 ### G · Conformità Play Store e privacy
 Privacy policy aggiornata (pubblicità, feedback), scheda "Sicurezza dei dati" di Play coerente con l'SDK pubblicitario, consenso GDPR con UMP, dati del venditore (DSA) e pagina pubblica della privacy raggiungibile da Play.
@@ -129,4 +135,4 @@ Opzioni di prezzo in valutazione: **1 € una tantum**, **0,50 €/mese**, oppur
 2. **Pubblicità e "nessun dato raccolto":** i dati finanziari restano sul telefono, ma l'SDK pubblicitario raccoglie l'ID pubblicitario del dispositivo. La frase "non raccogliamo dati" va precisata nella privacy policy e nella scheda di Play quando la pubblicità sarà attiva.
 3. **Bot Telegram e Worker:** account Cloudflare e Telegram di Anto, indirizzo del Worker da mettere nella CSP.
 4. **Email di assistenza** e dati legali del venditore per privacy policy, termini e Play Console.
-5. **Repo privato o pubblico** e hosting del sito (vedi F).
+5. **Repo privato o pubblico** e hosting del sito: PR #12 pronta ma in pausa (vedi F).

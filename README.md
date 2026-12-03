@@ -6,7 +6,7 @@ Tutto resta **sul telefono di chi la usa**, cifrato con il suo PIN.
 
 - **Sito (PWA, versione web):** https://antrizz.github.io/quadra/
 - **App Android:** stessa app impacchettata con Capacitor, in preparazione per Google Play
-- **Versione attuale:** 1.3 (vedi `src/version.ts`)
+- **Versione attuale:** 1.3.1 (vedi `src/version.ts`, tag `v1.3.1`)
 - **Roadmap e diagramma PERT:** [docs/ROADMAP.md](docs/ROADMAP.md)
 
 ---
@@ -80,6 +80,7 @@ Quadra **non raccoglie alcun dato**. Non c'è un backend, non ci sono analytics,
 | --- | --- | --- |
 | Movimenti, conti, fatture, allegati | Database SQLite cifrato sul dispositivo (IndexedDB) | Solo chi conosce il PIN |
 | Backup `.finbak` | Dove lo salva l'utente | Solo chi conosce il PIN |
+| Profilo utente (in arrivo) | Nome, avatar e PIN/impronta salvati solo sul telefono, niente email né server | Nessuno |
 | Abbonamento | Gestito da Google Play | Google (come per ogni acquisto su Play) |
 | Movimenti inviati all'AI | Solo se l'utente accende l'aiuto AI con la sua chiave | Il fornitore AI scelto dall'utente |
 | Feedback (in programma) | Solo il testo che l'utente scrive e invia, più la versione dell'app | Anto, tramite un relay Cloudflare Worker e un bot Telegram |
