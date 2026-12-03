@@ -19,14 +19,14 @@ export interface Field {
 
 export type OpKind = 'trattamento' | 'concimazione' | 'lavorazione' | 'semina' | 'irrigazione' | 'raccolta' | 'altro';
 
-export const OP_KINDS: { value: OpKind; label: string; icon: string }[] = [
-  { value: 'trattamento', label: 'Trattamento', icon: '🧪' },
-  { value: 'concimazione', label: 'Concimazione', icon: '🌱' },
-  { value: 'lavorazione', label: 'Lavorazione', icon: '🚜' },
-  { value: 'semina', label: 'Semina o trapianto', icon: '🌾' },
-  { value: 'irrigazione', label: 'Irrigazione', icon: '💧' },
-  { value: 'raccolta', label: 'Raccolta', icon: '🧺' },
-  { value: 'altro', label: 'Altro', icon: '📝' },
+export const OP_KINDS: { value: OpKind; label: string }[] = [
+  { value: 'trattamento', label: 'Trattamento' },
+  { value: 'concimazione', label: 'Concimazione' },
+  { value: 'lavorazione', label: 'Lavorazione' },
+  { value: 'semina', label: 'Semina o trapianto' },
+  { value: 'irrigazione', label: 'Irrigazione' },
+  { value: 'raccolta', label: 'Raccolta' },
+  { value: 'altro', label: 'Altro' },
 ];
 
 export interface FieldOp {

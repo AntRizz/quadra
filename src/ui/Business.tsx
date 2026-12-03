@@ -149,7 +149,7 @@ export function GlobalScopeSwitch() {
   if (!has) return null;
   return (
     <div className={`scope-strip scope-${value}`}>
-      <Segmented label="Ambito" value={value} onChange={onChange} options={[{ value: 'tutto', label: 'Insieme' }, { value: 'casa', label: '🏠 Casa' }, { value: 'impresa', label: '🚜 Impresa' }]} />
+      <Segmented label="Ambito" value={value} onChange={onChange} options={[{ value: 'tutto', label: 'Insieme' }, { value: 'casa', label: 'Casa' }, { value: 'impresa', label: 'Impresa' }]} />
     </div>
   );
 }
@@ -160,8 +160,8 @@ export function ScopeField({ value, onChange, label = 'Di chi è', allowAuto }: 
   if (!has) return null;
   const opts: { value: 'auto' | 'casa' | 'impresa'; label: string }[] = [
     ...(allowAuto ? [{ value: 'auto' as const, label: 'Dal conto' }] : []),
-    { value: 'casa', label: '🏠 Casa' },
-    { value: 'impresa', label: '🚜 Impresa' },
+    { value: 'casa', label: 'Casa' },
+    { value: 'impresa', label: 'Impresa' },
   ];
   return (
     <Field label={label} group>

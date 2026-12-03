@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { AccountSelect, Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery, Help } from './common';
 import { LoanEditor } from './Wealth';
+import { AidsSection } from './Aids';
 import * as fin from '../domain/finance';
 import * as plan from '../domain/planRepo';
 import { formatDate, formatMonth, todayIso } from '../domain/dates';
@@ -12,6 +13,7 @@ export function FinanceView() {
     <>
       <Indicators />
       <CashFlow />
+      <AidsSection />
       <CreditLines />
       <BusinessLoans />
       <Assets />

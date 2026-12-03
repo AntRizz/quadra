@@ -3,6 +3,7 @@ import { AppProvider, useQuery } from './common';
 import { listAccounts } from '../domain/repo';
 import { todayIso } from '../domain/dates';
 import { LockScreen } from './LockScreen';
+import { ArrowLeftRight, CalendarClock, Ellipsis, LayoutDashboard, Tractor, Upload, Wallet, type LucideIcon } from 'lucide-react';
 import { activeProfile } from '../storage/profiles';
 import { setCurrentProfile } from '../storage/idb';
 import { ThemeButton } from './theme';
@@ -36,14 +37,14 @@ export interface GoOpts {
   moreView?: MoreView;
 }
 
-const TABS: { id: Tab; label: string; icon: string }[] = [
-  { id: 'cruscotto', label: 'Cruscotto', icon: '◧' },
-  { id: 'movimenti', label: 'Movimenti', icon: '☰' },
-  { id: 'importa', label: 'Importa', icon: '⇪' },
-  { id: 'conti', label: 'Conti', icon: '▤' },
-  { id: 'piano', label: 'Piano', icon: '◷' },
-  { id: 'impresa', label: 'Impresa', icon: '⚒' },
-  { id: 'altro', label: 'Altro', icon: '⋯' },
+const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
+  { id: 'cruscotto', label: 'Cruscotto', icon: LayoutDashboard },
+  { id: 'movimenti', label: 'Movimenti', icon: ArrowLeftRight },
+  { id: 'importa', label: 'Importa', icon: Upload },
+  { id: 'conti', label: 'Conti', icon: Wallet },
+  { id: 'piano', label: 'Piano', icon: CalendarClock },
+  { id: 'impresa', label: 'Impresa', icon: Tractor },
+  { id: 'altro', label: 'Altro', icon: Ellipsis },
 ];
 
 
@@ -298,7 +299,7 @@ function TabBar({ tab, go }: { tab: Tab; go: (t: Tab) => void }) {
         </div>
         {tabs.map((t) => (
           <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => go(t.id)} aria-current={tab === t.id ? 'page' : undefined}>
-            <span className="tab-icon" aria-hidden="true">{t.icon}</span>
+            <span className="tab-icon" aria-hidden="true"><t.icon size={20} strokeWidth={tab === t.id ? 2 : 1.6} /></span>
             <span>{t.label}</span>
           </button>
         ))}

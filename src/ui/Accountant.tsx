@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { FileText, Printer } from 'lucide-react';
 import { printPage } from '../platform/native';
 import { createPortal } from 'react-dom';
 import { Segmented, Sheet, useQuery, Help } from './common';
@@ -34,7 +35,7 @@ export function AccountantSheet({ onClose }: { onClose: () => void }) {
           </table>
           <div className="help-inline"><Help>Il PDF contiene anche l&rsquo;elenco delle fatture, le liquidazioni IVA, i corrispettivi, beni e ammortamenti, finanziamenti, IMU e F24.</Help></div>
           <div className="actions">
-            <button className="btn primary" onClick={() => setShow(true)}>📄 Apri il PDF</button>
+            <button className="btn primary" onClick={() => setShow(true)}><FileText size={15} strokeWidth={1.7} aria-hidden="true" /> Apri il PDF</button>
           </div>
         </>
       )}
@@ -60,7 +61,7 @@ function AccountantReport({ year, onClose }: { year: number; onClose: () => void
     <div className="report-overlay" role="dialog" aria-modal="true" aria-label="Riepilogo per il commercialista">
       <div className="report-toolbar">
         <button className="btn" onClick={onClose}>‹ Indietro</button>
-        <button className="btn primary" onClick={() => printPage()}>🖨 Stampa o salva PDF</button>
+        <button className="btn primary" onClick={() => printPage()}><Printer size={15} strokeWidth={1.7} aria-hidden="true" /> Stampa o salva PDF</button>
       </div>
       <p className="report-hint muted small">Nella finestra di stampa scegli &ldquo;Salva come PDF&rdquo;, poi mandalo per email o WhatsApp.</p>
       {/* contenuto generato dall'app con i testi già sottoposti a escape */}
