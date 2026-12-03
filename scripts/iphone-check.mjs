@@ -24,7 +24,7 @@ const server = createServer(async (req, res) => {
 }).listen(0);
 const BASE = `http://localhost:${server.address().port}/`;
 
-const PHONES = ['iPhone SE', 'iPhone 15', 'iPhone 15 Pro Max'];
+const PHONES = process.env.PHONES ? process.env.PHONES.split(',') : ['iPhone SE', 'iPhone 15', 'iPhone 15 Pro Max'];
 const failures = [];
 const check = (ok, what) => {
   console.log(`${ok ? '✓' : '✗'} ${what}`);
@@ -34,7 +34,7 @@ const check = (ok, what) => {
 await mkdir(OUT, { recursive: true });
 const browser = await engine.launch();
 
-for (const name of PHONES) {
+for (const name of process.env.DEMO_ONLY ? [] : PHONES) {
   const dev = playwright.devices[name];
   const ctx = await browser.newContext({ ...dev, acceptDownloads: true, reducedMotion: 'reduce' });
   const page = await ctx.newPage();
@@ -96,7 +96,7 @@ for (const name of PHONES) {
     const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     const wide = over > 1 ? await page.evaluate(() => [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 0.5 && !e.closest('.tabbar')).slice(0, 4).map((e) => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')} (${Math.round(e.getBoundingClientRect().right)}px) «${(e.textContent ?? '').trim().slice(0, 30)}»`).join(' | ')) : '';
     check(over <= 1, `${label}: nessuno scorrimento orizzontale (${over}px)${wide ? ' → ' + wide : ''}`);
-    if (name === 'iPhone 15') await shot(`5-${label.toLowerCase()}`);
+    if (name === 'iPhone 15' || process.env.ALL_SHOTS) await shot(`5-${label.toLowerCase()}`);
   }
 
   // 5. Backup: pannello "Salva in File" al posto di Download/Quadra
@@ -130,6 +130,37 @@ for (const name of PHONES) {
   await page.click('.theme-btn');
 
   check(errors.length === 0, `nessun errore JavaScript${errors.length ? ': ' + errors.join(' | ') : ''}`);
+  await ctx.close();
+}
+
+// Giro con i dati di esempio (inventati) per confrontare le schermate con l'app Android
+{
+  const dev = playwright.devices[PHONES[1] ?? PHONES[0]];
+  const ctx = await browser.newContext({ ...dev, reducedMotion: 'reduce' });
+  await ctx.addInitScript(() => Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true }));
+  const page = await ctx.newPage();
+  const shot = (step) => page.screenshot({ path: join(OUT, `demo-${step}.png`) });
+  await page.goto(BASE);
+  await page.click('text=dati di esempio');
+  await page.waitForSelector('.tabbar', { timeout: 30_000 });
+  await page.waitForTimeout(500);
+  await shot('01-cruscotto');
+  await page.evaluate(() => window.scrollTo(0, 700));
+  await shot('02-cruscotto-giu');
+  const tabs = ['Movimenti', 'Importa', 'Conti', 'Piano', 'Impresa', 'Altro'];
+  let n = 3;
+  for (const label of tabs) {
+    const b = page.locator(`.tabbar button:has-text("${label}")`);
+    if (!(await b.count())) continue;
+    await b.click();
+    await page.waitForTimeout(400);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await shot(`${String(n++).padStart(2, '0')}-${label.toLowerCase()}`);
+  }
+  await page.click('.tabbar button:has-text("Movimenti")');
+  await page.click('.fab');
+  await page.waitForTimeout(400);
+  await shot(`${String(n++).padStart(2, '0')}-nuovo-movimento`);
   await ctx.close();
 }
 

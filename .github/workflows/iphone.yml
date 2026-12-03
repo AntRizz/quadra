@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write # solo per il ramo iphone-shots (schermate con dati inventati) quando la si lancia a mano
 
 concurrency:
   group: iphone-${{ github.ref }}
@@ -39,3 +39,12 @@ jobs:
           name: schermate-iphone
           path: iphone-shots
           retention-days: 7
+      - name: Schermate nel ramo iphone-shots (solo se lanciata a mano)
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd iphone-shots
+          git init -q -b iphone-shots && git add *.png
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -q -m "Schermate iPhone (WebKit) da ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:iphone-shots
