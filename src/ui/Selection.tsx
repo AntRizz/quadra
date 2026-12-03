@@ -43,6 +43,11 @@ export function useSelectedAccounts(): number[] | null {
   return valid.length ? valid : null;
 }
 
+/** Per cambiare i conti scelti da codice (es. un filtro salvato con un conto). */
+export function useSetSelectedAccounts(): (ids: number[]) => void {
+  return useContext(Ctx)[1];
+}
+
 /** Striscia di conti da toccare: "Tutti" più un bottone per conto, con colore e saldo. */
 export function AccountStrip() {
   const [ids, set] = useContext(Ctx);

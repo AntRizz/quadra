@@ -22,7 +22,8 @@ export interface CalendarMonth {
   planned_cents: number;
 }
 
-export function calendarMonth(db: Db, month: string, today = todayIso(), accountId?: number | null): CalendarMonth {
+export function calendarMonth(db: Db, month: string, today = todayIso(), accountId?: number | number[] | null): CalendarMonth {
+  const ids = accountId == null ? [] : Array.isArray(accountId) ? accountId : [accountId];
   const [y, m] = month.split('-').map(Number);
   const n = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const from = `${month}-01`;
@@ -36,8 +37,8 @@ export function calendarMonth(db: Db, month: string, today = todayIso(), account
   }));
   const rows = db.all<{ date: string; amount_cents: number; flow: number }>(
     `SELECT date, amount_cents, CASE WHEN is_transfer = 0 THEN 1 ELSE 0 END AS flow FROM transactions
-      WHERE date BETWEEN ? AND ? ${accountId ? 'AND account_id = ?' : ''}`,
-    accountId ? [from, to, accountId] : [from, to],
+      WHERE date BETWEEN ? AND ? ${ids.length ? `AND account_id IN (${ids.map(() => '?').join(',')})` : ''}`,
+    [from, to, ...ids],
   );
   let inc = 0, exp = 0;
   for (const r of rows) {
@@ -50,7 +51,7 @@ export function calendarMonth(db: Db, month: string, today = todayIso(), account
   let planned = 0;
   if (to >= today) {
     for (const it of agenda(db, from < today ? today : from, to)) {
-      if (accountId && it.reminder && it.reminder.account_id && it.reminder.account_id !== accountId) continue;
+      if (ids.length && it.reminder && it.reminder.account_id && !ids.includes(it.reminder.account_id)) continue;
       // le scadenze già passate restano in agenda come "prossima": nel calendario le mostro oggi
       const date = it.date < today ? today : it.date;
       if (date < from || date > to) continue;

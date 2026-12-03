@@ -877,3 +877,16 @@ ol.steps { padding-left: 1.2rem; margin: 0.4rem 0; }
 .recovery-code { font: 600 1.15rem/1.4 ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: 0.06em; text-align: center; background: var(--surface-2); border-radius: 12px; padding: 12px; user-select: all; word-break: break-all; }
 .card.attention { border-color: var(--accent); }
 .lock-sub { margin: 8px 0 10px; }
+
+/* Conti: pagina minimal, raggruppata */
+.acc-hero { padding: 16px 18px; }
+.acc-hero-value { font-family: var(--serif); font-size: 1.9rem; font-weight: 600; margin: 2px 0 10px; }
+.acc-section { margin-top: 14px; }
+.acc-section .acc-group { padding: 0 4px 6px; font-size: 0.82rem; color: var(--muted); font-weight: 500; letter-spacing: 0.02em; }
+.acc-section .acc-group .money { color: var(--text); font-weight: 500; }
+.acc-row { gap: 12px; align-items: center; }
+.acc-row > div:nth-child(2) { min-width: 0; flex: 1; }
+.acc-tile { flex: none; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; color: var(--acc); background: color-mix(in srgb, var(--acc) 14%, transparent); }
+.acc-tile .cat-icon { color: inherit; }
+.acc-note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+.acc-archived-toggle { font-size: 0.85rem; padding: 4px; }
