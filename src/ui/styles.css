@@ -944,3 +944,6 @@ html.with-ad .fab { bottom: calc(var(--tabbar-h) + 76px + env(safe-area-inset-bo
 .segmented.mini { flex-shrink: 0; }
 .segmented.mini { display: inline-flex; width: auto; }
 .segmented.mini button { flex: 0 0 auto; min-width: 30px; overflow: visible; text-overflow: clip; padding: 0.2rem 0.4rem; min-height: 34px; font-size: 0.78rem; }
+
+.link-tx { margin: 12px 0; }
+.link-tx .btn { margin-top: 8px; }
