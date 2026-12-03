@@ -119,8 +119,8 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
       <div className="card">
         <div className="help-inline"><Help>Il file viene letto solo su questo telefono: non viene caricato da nessuna parte.</Help></div>
         {pendingFile && <p className="ok-note">Ho ricevuto <b>{pendingFile.name}</b>: scegli il conto e lo leggo.</p>}
-        <Field label="1. In quale conto?">
-          <AccountSelect value={accountId} onChange={(id) => { setAccountId(id); setGrid(null); setStructured(null); setSummary(null); }} placeholder="Scegli il conto" />
+        <Field label="1. In quale conto?" group>
+          <AccountSelect value={accountId} onChange={(id) => { setAccountId(id); setGrid(null); setStructured(null); setSummary(null); }} placeholder="Scegli il conto" buttons />
         </Field>
         {accountId && (
           <Field label="2. File della banca" hint="CSV, Excel (.xlsx) o estratto conto standard CAMT.053 (XML), MT940, OFX, QIF. Dal sito o dall'app della banca: lista movimenti, esporta.">

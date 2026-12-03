@@ -171,20 +171,13 @@ for (const name of process.env.DEMO_ONLY ? [] : PHONES) {
   for (const [file, expect] of [['prova-movimenti.csv', 3], ['prova-movimenti.xlsx', 4]]) {
     await page.click('.tabbar button:has-text("Importa")');
     await page.waitForTimeout(300);
-    const pb = page.locator('.page .card').first().locator('.picker-btn').first();
-    if (await pb.count()) {
-      await pb.click();
-      await page.waitForSelector('.sheet [role="option"]', { timeout: 5000 });
-      await shot(`${String(n++).padStart(2, '0')}-scelta-conto`);
-      await page.click('.sheet [role="option"][aria-label="Conto prova A"]');
-      await page.waitForTimeout(400);
-      const open = await page.isVisible('.sheet-backdrop');
-      const label = (await pb.textContent())?.trim() ?? '';
-      check(!open && label.startsWith('Conto prova A'), `scelta del conto dal pannello (${open ? 'pannello ancora aperto' : label})`);
-    } else {
-      const acc = page.locator('.page .card').first().locator('.chip-opt:has-text("Carta prepagata")').first();
-      if (await acc.count()) await acc.click();
-    }
+    // la scelta del conto è sempre a pulsanti, anche con tanti conti
+    const chip = page.locator('.page .card').first().locator('.chip-opt[aria-label="Conto prova A"]');
+    check(await chip.isVisible(), 'conti come pulsanti nell’importazione (anche con 6 conti)');
+    await chip.click();
+    await page.waitForTimeout(200);
+    check((await chip.getAttribute('aria-checked')) === 'true' && !(await page.isVisible('.sheet-backdrop')), 'conto scelto con un tocco, senza pannello');
+    if (file.endsWith('.csv')) await shot(`${String(n++).padStart(2, '0')}-scelta-conto`);
     await page.setInputFiles('input[type="file"]', join(process.cwd(), 'tests', 'fixtures', file));
     const go = page.locator('button.btn.primary.wide:has-text("Importa")').first();
     const ok = await go.waitFor({ timeout: 15_000 }).then(() => true).catch(() => false);
