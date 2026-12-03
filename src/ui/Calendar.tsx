@@ -3,13 +3,15 @@ import { Money, useQuery } from './common';
 import { calendarMonth } from '../domain/calendar';
 import * as repo from '../domain/repo';
 import { addMonths, formatDate, todayIso } from '../domain/dates';
-import { GROUP, formatCents } from '../domain/money';
+import { GROUP } from '../domain/money';
+import { amountsHidden, formatCents } from './privacy';
 
 const MESI = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
 const GG = ['L', 'M', 'M', 'G', 'V', 'S', 'D'];
 
 /** Importo corto per la cella del calendario: 1.234 → "1,2k", 45,90 → "46". */
 function cellEuro(cents: number): string {
+  if (amountsHidden()) return '•••';
   const v = cents / 100;
   if (v >= 1000) return `${(v / 1000).toLocaleString('it-IT', { maximumFractionDigits: 1 })}k`;
   return Math.round(v).toLocaleString('it-IT', GROUP);

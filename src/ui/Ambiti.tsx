@@ -4,7 +4,7 @@ import { useScope } from './Business';
 import * as amb from '../domain/ambiti';
 import { hasBusinessAccounts } from '../domain/business';
 import { addMonths, formatMonth, todayIso } from '../domain/dates';
-import { formatCents } from '../domain/money';
+import { formatCents } from './privacy';
 
 /** Cruscotto: in Insieme la quadratura Casa + Impresa; in Casa o Impresa il risultato del mese di quell'ambito. */
 export function ScopeMonthCard() {

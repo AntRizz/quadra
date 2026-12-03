@@ -15,7 +15,7 @@ import { businessProfile } from '../domain/business';
 import { Receipts, PendingReceipts, saveReceipt } from './Receipts';
 import * as extras from '../domain/extras';
 import * as splits from '../domain/splits';
-import { formatCents } from '../domain/money';
+import { formatCents } from './privacy';
 import { TagsSheet, TagPicker, WarrantiesSheet, WarrantyField, SavedFilters, BulkBar } from './TxExtras';
 import { AiOrganizeButton } from './AiOrganize';
 
@@ -161,12 +161,13 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
                   </div>
                   <Money cents={t.amount_cents} signed />
                 </button>
-                {t.review && !selected && (
+                {t.review === 'doppione' && !selected ? (
+                  <DuplicateActions id={t.id} />
+                ) : t.review && !selected ? (
                   <span className="review-actions">
-                    {t.review === 'doppione' && <button className="btn small danger" onClick={() => repo.deleteTransaction(db, t.id)} aria-label="Elimina il doppione">Elimina</button>}
                     <button className="btn small" onClick={() => repo.confirmReview(db, [t.id])} aria-label="Va bene">✓</button>
                   </span>
-                )}
+                ) : null}
               </li>
             ))}
           </ul>
@@ -181,6 +182,27 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
       {sheet === 'garanzie' && <WarrantiesSheet onClose={() => setSheet(null)} onOpen={(id) => { const r = db.get<repo.TxRow>('SELECT t.*, a.name AS account_name FROM transactions t JOIN accounts a ON a.id = t.account_id WHERE t.id = ?', [id]); setSheet(null); if (r) setEditing(r); }} />}
       {editing && <TxEditor tx={editing === 'new' ? null : editing} defaultAccount={accountId} defaultDate={editing === 'new' && view === 'calendario' ? calendarDay() : null} onClose={() => setEditing(null)} />}
     </section>
+  );
+}
+
+/** Possibile doppione: mostra con quale movimento coincide e permette di unirli (o dire che sono diversi). */
+function DuplicateActions({ id }: { id: number }) {
+  const { db, toast } = useApp();
+  const other = useQuery((d) => repo.duplicateMatch(d, id), [id]);
+  return (
+    <span className="review-actions dup">
+      {other ? (
+        <span className="small muted dup-of">
+          Sembra lo stesso di &laquo;{other.description || 'senza descrizione'}&raquo; del {formatDate(other.date)}{other.manual ? ', scritto a mano' : ''}
+        </span>
+      ) : null}
+      {other ? (
+        <button className="btn small primary" onClick={() => { repo.mergeDuplicate(db, id, other.id); toast(other.manual ? 'Uniti: resta il tuo movimento, con la data della banca.' : 'Uniti: tolto il doppione.'); }}>Unisci</button>
+      ) : (
+        <button className="btn small danger" onClick={() => repo.deleteTransaction(db, id)} aria-label="Elimina il doppione">Elimina</button>
+      )}
+      <button className="btn small" onClick={() => repo.confirmReview(db, [id])}>Sono diversi</button>
+    </span>
   );
 }
 

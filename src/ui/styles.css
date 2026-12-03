@@ -619,6 +619,9 @@ body.has-report { overflow: hidden; }
 .review-row { display: flex; align-items: center; gap: 6px; }
 .review-row > .row { flex: 1; min-width: 0; }
 .review-actions { display: flex; gap: 4px; padding-right: 4px; }
+.review-row:has(.review-actions.dup) { flex-wrap: wrap; }
+.review-actions.dup { flex-basis: 100%; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 10px 10px; }
+.review-actions.dup .dup-of { flex-basis: 100%; }
 .meter-proj { position: absolute; left: 0; top: 0; height: 100%; border-radius: 999px; background: var(--bar-in); opacity: .28; }
 .meter > .meter-fill { position: relative; }
 .scen-table tr.sel td { font-weight: 600; }
@@ -976,3 +979,37 @@ html.ios .file-ready .file-name { overflow-wrap: anywhere; margin-top: 0; }
 /* in orizzontale: margini per la tacca e la Dynamic Island */
 html.ios .topbar, html.ios .content { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
 html.ios .tabbar { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+
+/* Guida introduttiva (Tour.tsx): il tasto spiegato resta illuminato, il resto si scurisce */
+.tour { position: fixed; inset: 0; z-index: 80; }
+.tour-dim { position: absolute; inset: 0; background: rgb(0 0 0 / 0.55); }
+.tour-spot {
+  position: fixed; border-radius: 14px; pointer-events: none;
+  box-shadow: 0 0 0 3px var(--accent), 0 0 0 9999px rgb(0 0 0 / 0.55);
+  transition: top .2s ease, left .2s ease, width .2s ease, height .2s ease;
+}
+.tour-card {
+  position: fixed; left: 16px; right: 16px; margin: 0 auto; max-width: 420px;
+  background: var(--surface); color: var(--text); border-radius: 18px; padding: 16px 18px 14px;
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.3);
+}
+.tour-card h2 { margin: 0 0 6px; }
+.tour-card p { margin: 0 0 12px; }
+.tour-card .tour-count { margin: 0 0 4px; }
+.tour-card.center { top: 50%; transform: translateY(-50%); }
+.tour-card.top { top: calc(env(safe-area-inset-top) + 16px); }
+.tour-card.bottom { bottom: calc(var(--tabbar-h) + 24px + env(safe-area-inset-bottom)); }
+.tour-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.tour-nav { display: flex; gap: 8px; }
+@media (prefers-reduced-motion: reduce) { .tour-spot { transition: none; } }
+.export-actions .btn { display: inline-flex; align-items: center; gap: 6px; }
+/* Schermi stretti (iPhone SE, 320-375 px): con l'occhio "Nascondi" in alto i tasti si stringono un po' */
+@media (max-width: 400px) {
+  .topbar { gap: 0.25rem; }
+  .icon-btn.labeled { min-width: 46px; padding: 2px 1px; }
+  .topbar .theme-btn { min-width: 36px; }
+}
+@media (max-width: 340px) {
+  .topbar .brand { font-size: 1.05rem; }
+  .icon-btn.labeled { min-width: 42px; }
+}

@@ -3,7 +3,7 @@ import { AccountSelect, Empty, Field, Money, Picker, Segmented, Sheet, centsToIn
 import * as plan from '../domain/planRepo';
 import { LOAN_FREQS, LOAN_KINDS, amortization, earlyRepayment, type AmortMethod, type LoanKind } from '../domain/plans';
 import { addMonths, formatDate, formatMonth, todayIso } from '../domain/dates';
-import { formatCents } from '../domain/money';
+import { formatCents } from './privacy';
 import { ScopeField, useScopeValue } from './Business';
 import { GoalPlanFields } from './Goals';
 import { goalPlans, goalProjection, setGoalPlan } from '../domain/month';

@@ -5,7 +5,7 @@ import { Empty, Field, Money, Picker, Segmented, Sheet, inputToCents, useApp, us
 import * as h from '../domain/holdings';
 import * as inv from '../domain/investRepo';
 import { formatDate, todayIso } from '../domain/dates';
-import { formatCents } from '../domain/money';
+import { formatCents } from './privacy';
 
 const eur = (x: number | null) => (x == null ? '—' : x.toLocaleString('it-IT', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 4 }));
 const pct = (x: number | null) => (x == null ? '—' : `${x >= 0 ? '+' : ''}${(x * 100).toLocaleString('it-IT', { maximumFractionDigits: 1, minimumFractionDigits: 1 })}%`);

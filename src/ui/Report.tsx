@@ -7,7 +7,7 @@ import { listAccounts } from '../domain/repo';
 import { netWorth } from '../domain/planRepo';
 import { detectSubscriptions, subscriptionTotals, cadenceLabel } from '../domain/subscriptions';
 import { formatDate, todayIso } from '../domain/dates';
-import { formatCents } from '../domain/money';
+import { formatCents } from '../domain/money'; // resoconto da stampare: sempre le cifre vere
 import { Donut, topWithOther, shortDate } from './charts';
 import { quadratura } from '../domain/ambiti';
 import { hasBusinessAccounts } from '../domain/business';

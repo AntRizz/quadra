@@ -19,6 +19,7 @@ Legenda: ✅ fatto · 🔄 in corso · ⏭️ prossimo · 🗓️ in programma �
 | Import reali | 02/12/2026 | Satispay, BancoPosta, Poste e BBVA leggono il saldo giusto |
 | 1.3 | 02/12/2026 | Configurazione guidata, conti selezionabili, obiettivi con quota mensile, fondo pensione, scenari Monte Carlo e PAC, codice di recupero del PIN |
 | 1.3.1 | 03/12/2026 | PR #10: conti minimal e raggruppati, "+" del calendario sul giorno scelto, conti come bottoni in Movimenti. PR #11: README, roadmap e PERT |
+| 1.4 | 03/12/2026 | Guida introduttiva, tasto "Nascondi i saldi", esporta in PDF/Excel/CSV/JSON, unione dei doppioni tra spese a mano e import, correzioni: export CSV su Android (ora conferma dove salva) e notifiche delle scadenze (non chiedono più la sveglia esatta) |
 
 ## 2. Cosa stiamo facendo e cosa faremo
 
@@ -32,6 +33,7 @@ Ordine deciso con Anto il 03/12: **profili → imprese → pubblicità + spese c
 | D | **Spesa e risparmio**: Piano › Spesa (lista, prezzi, abbinamento pagamenti) | ✅ online 03/12 (PR #15) | C | 1 / 2 / 4 | 2,2 |
 | E | **Feedback via WhatsApp**: in Altro, testo + invia, si apre WhatsApp (o la condivisione) e si sceglie a chi mandarlo; nessun server. Sostituisce per ora il bot Telegram | ✅ 03/12 | D | 0,5 / 1 / 2 | 1,1 |
 | K | **iPhone come Android**: app dalla Home di Safari con stessa icona, avvio, schermate e temi; "Salva in File" per backup e CSV, scadenze nel Calendario al posto delle notifiche, Face ID da iOS 18, prova WebKit in CI | ✅ 03/12 | E | 1 / 2 / 3 | 2,0 |
+| L | **Richieste dei tester 03/12**: guida introduttiva, nascondi saldi, esportazione PDF/Excel/CSV/JSON, doppioni manuale/import, correzione export CSV e notifiche | ✅ 1.4 | K | 1 / 2 / 3 | 2,0 |
 | F | **Repo privato e Cloudflare Pages** (PR #12) | ⏸️ in pausa | — | 0,5 / 1 / 2 | 1,1 |
 | G | **Conformità Play Store e privacy**: privacy policy, scheda "Sicurezza dei dati", consenso pubblicità (UMP), dati legali del venditore | 🧭 | C, E | 1 / 2 / 4 | 2,2 |
 | H | **Vendita**: scelta del prezzo, account sviluppatore Play, verifica identità, commercialista | 🧭 | — | 2 / 5 / 10 | 5,3 |

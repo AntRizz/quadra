@@ -71,6 +71,10 @@ export async function syncNotifications(db: Db): Promise<number> {
         body: n.body,
         schedule: { at: n.at, allowWhileIdle: true },
         smallIcon: 'ic_stat_quadra',
+        // Il plugin (dalla 8.3) per default vuole la sveglia esatta e apre la schermata "Sveglie e promemoria":
+        // Quadra non ha quel permesso (Google Play lo limita), quindi la chiamata si bloccava e il tasto non faceva nulla.
+        // Una notifica delle 9 che arriva con qualche minuto di scarto va benissimo.
+        isExactNotification: false,
       })),
     });
     return planned.length;
@@ -78,6 +82,23 @@ export async function syncNotifications(db: Db): Promise<number> {
     console.warn('Notifiche non programmate', e);
     return 0;
   }
+}
+
+/** Notifica di prova subito, per controllare che il telefono le mostri davvero. */
+export async function testNotification(): Promise<boolean> {
+  if (!isNative()) return false;
+  const ln = await plugin();
+  if ((await ln.checkPermissions()).display !== 'granted' && !(await askNotificationPermission())) return false;
+  await ln.schedule({
+    notifications: [{
+      id: 1,
+      title: 'Quadra',
+      body: 'Notifiche attive: ti avviserò delle scadenze.',
+      smallIcon: 'ic_stat_quadra',
+      isExactNotification: false,
+    }],
+  });
+  return true;
 }
 
 export function setNotificationsWanted(db: Db, on: boolean) {

@@ -4,7 +4,7 @@ import { Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCen
 import * as work from '../domain/work';
 import { businessProfile, isAgricultural } from '../domain/business';
 import { addMonths, formatDate, formatMonth, todayIso } from '../domain/dates';
-import { formatCents } from '../domain/money';
+import { formatCents } from './privacy';
 import { downloadBytes } from './session';
 
 type View = 'diario' | 'lavori' | 'persone' | 'mese';

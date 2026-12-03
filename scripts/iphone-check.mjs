@@ -86,7 +86,24 @@ for (const name of process.env.DEMO_ONLY ? [] : PHONES) {
     await next.click();
     await page.waitForTimeout(250);
   }
+  // guida introduttiva: compare da sola la prima volta, si salta con un tocco
+  const tour = await page.waitForSelector('.tour', { timeout: 5_000 }).catch(() => null);
+  check(!!tour, 'guida introduttiva al primo avvio');
+  if (tour) {
+    await shot('4a-guida');
+    await page.click('.tour button:has-text("Salta")');
+    check(!(await page.isVisible('.tour')), 'guida saltata');
+  }
   check(await page.isVisible('.tabbar'), 'app aperta con la barra in basso');
+  const topOver = await page.evaluate(() => Math.max(...[...document.querySelectorAll('.topbar > *')].map((e) => e.getBoundingClientRect().right)) - window.innerWidth);
+  check(topOver <= 0.5, `tasti in alto dentro lo schermo (${Math.round(topOver)}px)`);
+  // nascondi i saldi: nessuna cifra in euro sullo schermo, poi di nuovo visibili
+  await page.click('[data-tour="occhio"]');
+  await page.waitForTimeout(150);
+  const shown = await page.evaluate(() => (document.querySelector('.content')?.textContent ?? '').match(/\d[\d.]*,\d{2}\s?€/g) ?? []);
+  check(shown.length === 0, `saldi nascosti${shown.length ? ': ' + shown.slice(0, 3).join(', ') : ''}`);
+  if (name === 'iPhone 15') await shot('4b-saldi-nascosti');
+  await page.click('[data-tour="occhio"]');
   await shot('4-cruscotto');
 
   // 4. Nessuna pagina più larga dello schermo, in ogni scheda
@@ -120,6 +137,13 @@ for (const name of process.env.DEMO_ONLY ? [] : PHONES) {
   check(/quadra-scadenze\.ics/.test(await page.textContent('.file-ready .file-name')), 'calendario pronto (.ics)');
   await shot('7-calendario');
   await page.click('.file-ready button[aria-label="Chiudi"]');
+  // esportazione dei dati: anche su iPhone passa da "Salva in File"
+  for (const [btn, ext] of [['CSV', 'csv'], ['Excel', 'xlsx'], ['JSON', 'json'], ['PDF', 'pdf']]) {
+    await page.click(`.export-actions button:has-text("${btn}")`);
+    await page.waitForSelector('.file-ready', { timeout: 30_000 });
+    check(new RegExp(`\\.${ext}$`).test((await page.textContent('.file-ready .file-name')) ?? ''), `esporta ${btn} pronto`);
+    await page.click('.file-ready button[aria-label="Chiudi"]');
+  }
 
   // 7. Tema scuro
   await page.click('.theme-btn');

@@ -5,7 +5,7 @@ import { BUDGET_SUGGESTIONS, GOAL_SUGGESTIONS, PRESETS, applySetup, type ChosenA
 import { listCategories } from '../domain/repo';
 import type { IncomePlan } from '../domain/month';
 import { expectedMonthlyIncome } from '../domain/month';
-import { formatCents } from '../domain/money';
+import { formatCents } from './privacy';
 import type { GoOpts, Tab } from './App';
 
 // Prima configurazione a domande (come Pennii), pensata per chi ha tanti conti:

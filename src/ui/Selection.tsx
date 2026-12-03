@@ -3,7 +3,7 @@ import { useQuery } from './common';
 import { listAccounts } from '../domain/repo';
 import { marketValue } from '../domain/investRepo';
 import { isValued } from '../domain/types';
-import { formatCents } from '../domain/money';
+import { formatCents } from './privacy';
 import { AccountKindIcon } from './icons';
 import { currentProfile } from '../storage/idb';
 

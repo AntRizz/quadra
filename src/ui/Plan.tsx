@@ -4,7 +4,7 @@ import * as plan from '../domain/planRepo';
 import * as repo from '../domain/repo';
 import { RECURRENCES, SUGGESTED_REMINDERS, daysUntil, type Recurrence, type Reminder } from '../domain/plans';
 import { addDays, addMonths, formatDate, formatMonth, todayIso } from '../domain/dates';
-import { formatCents } from '../domain/money';
+import { formatCents } from './privacy';
 import { openOrDownload } from './session';
 import { isNative } from '../platform/native';
 import { isIOS } from '../platform/ios';

@@ -7,7 +7,7 @@ import { LineChart } from './charts';
 import { outlook } from '../domain/outlook';
 import { netWorthHistory } from '../domain/history';
 import { formatDate, todayIso } from '../domain/dates';
-import { formatCents } from '../domain/money';
+import { formatCents } from './privacy';
 import { useScopeValue } from './Business';
 import { useSelectedAccounts } from './Selection';
 

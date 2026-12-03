@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AccountSelect, Empty, Field, Help, Sheet, Toggle, centsToInput, inputToCents, useApp, useQuery } from './common';
 import * as g from '../domain/grocery';
 import { formatMonth, todayIso } from '../domain/dates';
-import { formatCents } from '../domain/money';
+import { formatCents } from './privacy';
 
 /** Piano › Spesa: lista della spesa collegata ai movimenti, al budget e ai prezzi visti. */
 export function GroceryView() {

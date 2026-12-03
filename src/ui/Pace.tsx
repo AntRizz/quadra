@@ -1,6 +1,6 @@
 import { useQuery } from './common';
 import { monthPace } from '../domain/stats';
-import { formatCents } from '../domain/money';
+import { formatCents } from './privacy';
 import { PaceChart, type PaceSeries } from './charts';
 
 const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];

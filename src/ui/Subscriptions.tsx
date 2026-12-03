@@ -4,7 +4,7 @@ import * as subs from '../domain/subscriptions';
 import { saveReminder } from '../domain/planRepo';
 import { RECURRENCES } from '../domain/plans';
 import { addMonths, formatDate, todayIso } from '../domain/dates';
-import { formatCents } from '../domain/money';
+import { formatCents } from './privacy';
 
 export function SubscriptionsView() {
   const today = todayIso();

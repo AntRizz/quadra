@@ -7,7 +7,7 @@ import { Empty, Field, Money, Segmented, Sheet, centsToInput, inputToCents, useA
 import * as repo from '../domain/repo';
 import * as inv from '../domain/investRepo';
 import { formatDate, todayIso } from '../domain/dates';
-import { formatCents } from '../domain/money';
+import { formatCents } from './privacy';
 
 const pct = (x: number | null) => (x == null ? '—' : `${x >= 0 ? '+' : ''}${(x * 100).toLocaleString('it-IT', { maximumFractionDigits: 1, minimumFractionDigits: 1 })}%`);
 
