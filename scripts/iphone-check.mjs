@@ -94,7 +94,8 @@ for (const name of PHONES) {
     await page.click(`.tabbar button:has-text("${label}")`);
     await page.waitForTimeout(250);
     const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    check(over <= 1, `${label}: nessuno scorrimento orizzontale (${over}px)`);
+    const wide = over > 1 ? await page.evaluate(() => [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 0.5 && !e.closest('.tabbar')).slice(0, 4).map((e) => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')} (${Math.round(e.getBoundingClientRect().right)}px) «${(e.textContent ?? '').trim().slice(0, 30)}»`).join(' | ')) : '';
+    check(over <= 1, `${label}: nessuno scorrimento orizzontale (${over}px)${wide ? ' → ' + wide : ''}`);
     if (name === 'iPhone 15') await shot(`5-${label.toLowerCase()}`);
   }
 
