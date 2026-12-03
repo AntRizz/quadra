@@ -21,6 +21,7 @@ interface NativeBio {
   encrypt(o: { secret: string }): Promise<{ data: string; iv: string }>;
   decrypt(o: { data: string; iv: string }): Promise<{ secret: string }>;
   remove(): Promise<void>;
+  cancel(): Promise<void>;
 }
 const QuadraBiometric = registerPlugin<NativeBio>('QuadraBiometric');
 interface NativeRecord {
@@ -37,7 +38,27 @@ interface BioRecord {
 }
 
 export class BiometricUnsupportedError extends Error {}
-export class BiometricCancelledError extends Error {}
+/** Impronta non riuscita. `byUser`: chiusa da chi usa l'app (tasto «Usa il PIN», indietro): niente messaggi d'errore. */
+export class BiometricCancelledError extends Error {
+  constructor(message: string, readonly byUser = false) {
+    super(message);
+  }
+}
+/** Troppi tentativi: il sensore è bloccato per un po' (o fino allo sblocco del telefono). */
+export class BiometricLockoutError extends Error {}
+
+/** Traduce l'errore del plugin Android (codici in BiometricPlugin.java). */
+export function nativeBioError(e: unknown): Error {
+  const msg = String((e as Error)?.message ?? e);
+  switch (errCode(e)) {
+    case 'CANCELLED':
+      return new BiometricCancelledError(msg, true);
+    case 'LOCKOUT':
+      return new BiometricLockoutError(msg);
+    default:
+      return new BiometricCancelledError(msg, false);
+  }
+}
 
 const rand = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 const buf = (b: Uint8Array) => b as BufferSource;
@@ -117,8 +138,8 @@ export async function enableBiometric(pin: string): Promise<void> {
       const rec = await QuadraBiometric.encrypt({ secret: pin });
       await putLocal(NATIVE_KEY, rec satisfies NativeRecord);
     } catch (e) {
-      if (errCode(e) === 'CANCELLED') throw new BiometricCancelledError(String((e as Error)?.message ?? e));
-      throw e;
+      if (errCode(e) === 'ERROR') throw e;
+      throw nativeBioError(e);
     }
     return;
   }
@@ -156,8 +177,40 @@ export async function enableBiometric(pin: string): Promise<void> {
   await putLocal(KEY, { credentialId, prfSalt, iv, pinCipher } satisfies BioRecord);
 }
 
+/** Attende che l'app sia visibile: la finestra dell'impronta aperta con l'app in sottofondo viene chiusa dal sistema. */
+export function whenVisible(doc: Document | undefined = typeof document === 'undefined' ? undefined : document): Promise<void> {
+  if (!doc || doc.visibilityState !== 'hidden') return Promise.resolve();
+  return new Promise((resolve) => {
+    const on = () => {
+      if (doc.visibilityState === 'hidden') return;
+      doc.removeEventListener('visibilitychange', on);
+      resolve();
+    };
+    doc.addEventListener('visibilitychange', on);
+  });
+}
+
+// una sola richiesta d'impronta alla volta: chi chiede mentre è già aperta riceve lo stesso risultato
+let inFlight: Promise<string> | null = null;
+
 /** Chiede l'impronta e restituisce il PIN. */
-export async function pinFromBiometric(): Promise<string> {
+export function pinFromBiometric(): Promise<string> {
+  if (!inFlight) {
+    inFlight = whenVisible()
+      .then(askPin)
+      .finally(() => {
+        inFlight = null;
+      });
+  }
+  return inFlight;
+}
+
+/** Chiude la finestra dell'impronta se è aperta (si è entrati con il PIN). */
+export function cancelBiometric(): void {
+  if (isNative() && inFlight) void QuadraBiometric.cancel().catch(() => undefined);
+}
+
+async function askPin(): Promise<string> {
   if (isNative()) {
     const rec = await getLocal<NativeRecord>(NATIVE_KEY);
     if (!rec) throw new BiometricUnsupportedError('Sblocco con impronta non attivo.');
@@ -168,7 +221,7 @@ export async function pinFromBiometric(): Promise<string> {
         await disableBiometric();
         throw new BiometricUnsupportedError('Le impronte del telefono sono cambiate: entra con il PIN e riattiva l’impronta.');
       }
-      throw new BiometricCancelledError(String((e as Error)?.message ?? e));
+      throw nativeBioError(e);
     }
   }
   const rec = await getLocal<BioRecord>(KEY);

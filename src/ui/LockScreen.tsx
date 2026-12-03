@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import { BiometricCancelledError, BiometricUnsupportedError, biometricAvailable, biometricEnabled, enableBiometric, pinFromBiometric } from '../crypto/biometric';
+import { BiometricCancelledError, BiometricUnsupportedError, biometricAvailable, biometricEnabled, cancelBiometric, enableBiometric, pinFromBiometric } from '../crypto/biometric';
 import { appLike, bioWith, isIOS, isStandalone, pickerAccept } from '../platform/ios';
 import { ThemeButton } from './theme';
+import { isNative } from '../platform/native';
+import { bioErrorMessage } from './bioMessages';
 import { createVault, hasVault, openDemo, restoreBackup, unlockVault, wipeDevice, type SaveCb, type Session } from './session';
 import { PROFILE_COLORS, initials, listProfiles, newProfileId, selectProfile, type Profile } from '../storage/profiles';
 import { currentProfile, setCurrentProfile } from '../storage/idb';
@@ -55,6 +57,8 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // impronta in corso: blocca solo il suo pulsante, il PIN resta sempre usabile
+  const [bioBusy, setBioBusy] = useState(false);
   const [bio, setBio] = useState(false);
   // impronta non ancora attiva ma possibile: si propone di attivarla insieme al PIN
   const [bioAvail, setBioAvail] = useState(false);
@@ -87,15 +91,16 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
 
   async function recoverWithBio() {
     setError(null);
-    setBusy(true);
+    setBioBusy(true);
     try {
       const p = await pinFromBiometric();
       setPending(await unlockVault(p, onSave));
       setMode('newpin');
     } catch (err) {
-      setError(err instanceof BiometricCancelledError ? (isIOS() ? 'Face ID non riconosciuto o annullato: riprova.' : 'Impronta non letta o annullata: riprova.') : err instanceof Error ? err.message : String(err));
+      const m = bioErrorMessage(err, false);
+      if (m) setError(m);
     } finally {
-      setBusy(false);
+      setBioBusy(false);
     }
   }
 
@@ -134,30 +139,49 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
 
   useEffect(() => {
     if (!hasData) { setBio(false); return; }
+    let alive = true;
     void biometricEnabled().then((on) => {
+      if (!alive) return;
       setBio(on);
       if (!on) return;
       (document.activeElement as HTMLElement | null)?.blur();
       // nell'app Android (e su iPhone con Face ID) il sensore si apre da solo, come nelle app delle banche
       if (appLike()) void unlockWithBio(true);
     });
+    return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasData, cur]);
 
+  // tornando nell'app con la schermata di sblocco aperta, l'impronta si richiede da sola (solo Android:
+  // su iPhone iOS vuole un tocco). Se è già aperta, pinFromBiometric non ne apre una seconda.
+  const autoAgain = bio && mode === 'unlock' && isNative();
+  useEffect(() => {
+    if (!autoAgain) return;
+    // solo dopo un vero passaggio in sottofondo (più di un secondo): un attimo di "nascosta" mentre si chiude
+    // la finestra dell'impronta non deve riaprirla dopo che si è scelto «Usa il PIN»
+    let hiddenAt = 0;
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') hiddenAt = Date.now();
+      else if (hiddenAt && Date.now() - hiddenAt > 1000) void unlockWithBio(true);
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoAgain]);
+
   async function unlockWithBio(auto = false) {
     setError(null);
-    setBusy(true);
+    setBioBusy(true);
     try {
       const p = await pinFromBiometric();
       onOpen(await unlockVault(p, onSave));
     } catch (err) {
+      if (err instanceof BiometricUnsupportedError) setBio(false);
       // su iPhone l'apertura automatica può essere rifiutata da iOS: resta il pulsante, senza messaggi
-      if (err instanceof BiometricCancelledError) { if (!(auto && isIOS())) setError(`${isIOS() ? 'Face ID non riconosciuto' : 'Impronta non letta'} o annullato: riprova o usa il PIN.`); }
-      else if (err instanceof BiometricUnsupportedError) { setBio(false); setError(err.message); }
-      else if (err instanceof WrongPinError) setError(`${isIOS() ? 'Face ID non è più valido' : 'L’impronta non è più valida'} (PIN cambiato): usa il PIN.`);
-      else setError(err instanceof Error ? err.message : String(err));
+      const m = auto && isIOS() && err instanceof BiometricCancelledError ? null : bioErrorMessage(err, true);
+      if (m) setError(m);
     } finally {
-      setBusy(false);
+      setBioBusy(false);
     }
   }
 
@@ -169,6 +193,7 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
       if (pin !== pin2) return setError('I due PIN non coincidono.');
     }
     if (mode === 'restore' && !file) return setError('Scegli il file di backup.');
+    cancelBiometric();
     if (mode === 'create' && found && !window.confirm('Iniziando da zero, la copia trovata sul telefono verrà sostituita dal nuovo archivio. Continuare?')) return;
     setBusy(true);
     const p = pin;
@@ -239,7 +264,7 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
         )}
         {bio && mode === 'unlock' && (
           <>
-            <button type="button" className="btn primary wide bio-btn" disabled={busy} onClick={() => void unlockWithBio()}>
+            <button type="button" className="btn primary wide bio-btn" disabled={busy || bioBusy} onClick={() => void unlockWithBio()}>
               <span aria-hidden="true">{isIOS() ? '🙂' : '☝'}</span> Sblocca {bioWith()}
             </button>
             <p className="muted small or">oppure con il PIN</p>
@@ -250,7 +275,7 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
             <h2 className="lock-sub">PIN dimenticato</h2>
             {bio && (
               <>
-                <button type="button" className="btn primary wide bio-btn" disabled={busy} onClick={() => void recoverWithBio()}>
+                <button type="button" className="btn primary wide bio-btn" disabled={busy || bioBusy} onClick={() => void recoverWithBio()}>
                   <span aria-hidden="true">{isIOS() ? '🙂' : '☝'}</span> Entra {bioWith()} e cambia PIN
                 </button>
                 <p className="muted small or">oppure</p>
@@ -353,3 +378,4 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
     </main>
   );
 }
+
