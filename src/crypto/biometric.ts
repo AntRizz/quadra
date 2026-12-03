@@ -1,4 +1,5 @@
 import { isNative } from '../platform/native';
+import { iosMajor, isIOS } from '../platform/ios';
 // Sblocco con impronta (o volto) tramite WebAuthn con estensione PRF.
 //
 // Come funziona: il sensore del telefono custodisce una passkey legata a Quadra. Con l'estensione PRF
@@ -51,6 +52,9 @@ export async function biometricAvailable(): Promise<boolean> {
       return false;
     }
   }
+  // iPhone: Face ID/Touch ID con le passkey di iCloud restituisce il segreto PRF solo da iOS 18.
+  // Prima si resta sul PIN, senza creare passkey inutili.
+  if (isIOS() && iosMajor() < 18) return false;
   try {
     return !!window.PublicKeyCredential && (await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable());
   } catch {

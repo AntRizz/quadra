@@ -57,7 +57,7 @@ export function Onboarding({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
     }
     const g = Object.entries(goals).map(([name, v]) => ({ name, target_cents: inputToCents(v.target) ?? 0, monthly_cents: inputToCents(v.monthly) ?? 0, day: payday }));
     const r = applySetup(db, { accounts, income: incomePlan, budgets: b, goals: g });
-    toast(`Fatto: ${r.accounts} conti${r.budgets ? `, ${r.budgets} tetti di spesa` : ''}${r.goals ? `, ${r.goals} obiettivi` : ''}.`);
+    toast(`Fatto: ${r.accounts} ${r.accounts === 1 ? 'conto' : 'conti'}${r.budgets ? `, ${r.budgets} tetti di spesa` : ''}${r.goals ? `, ${r.goals} obiettivi` : ''}.`);
   }
 
   const groups = [...new Set(PRESETS.map((p) => p.group))];

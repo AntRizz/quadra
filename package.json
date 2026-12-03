@@ -10,7 +10,9 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "android:sync": "npm run build && cap sync android",
-    "android:icons": "node scripts/android-icons.cjs"
+    "android:icons": "node scripts/android-icons.cjs",
+    "ios:icons": "node scripts/ios-icons.cjs",
+    "iphone:check": "node scripts/iphone-check.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.8.0",

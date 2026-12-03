@@ -10,6 +10,7 @@ import type { StructuredResult } from '../import/structured';
 import { formatDate } from '../domain/dates';
 import type { Tab } from './App';
 import { AiColumnsButton, AiOrganizeButton } from './AiOrganize';
+import { pickerAccept } from '../platform/ios';
 
 export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; incoming?: File | null }) {
   const { db, toast } = useApp();
@@ -124,7 +125,7 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
         {accountId && (
           <Field label="2. File della banca" hint="CSV, Excel (.xlsx) o estratto conto standard CAMT.053 (XML), MT940, OFX, QIF. Dal sito o dall'app della banca: lista movimenti, esporta.">
             <span className="file-btn">
-              <input type="file" accept=".csv,.txt,.xlsx,.xls,.xml,.ofx,.qfx,.qif,.camt,.053,.sta,.mt940,.940,text/csv,text/xml,application/xml" onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ''; }} />
+              <input type="file" accept={pickerAccept('.csv,.txt,.xlsx,.xls,.xml,.ofx,.qfx,.qif,.camt,.053,.sta,.mt940,.940,text/csv,text/xml,application/xml')} onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ''; }} />
               <span className="file-btn-face" aria-hidden="true">📄 {fileName && (grid || structured) ? fileName : 'Scegli il file'}</span>
             </span>
           </Field>

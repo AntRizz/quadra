@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { BiometricCancelledError, BiometricUnsupportedError, biometricAvailable, biometricEnabled, enableBiometric, pinFromBiometric } from '../crypto/biometric';
-import { isNative } from '../platform/native';
+import { appLike, bioWith, isIOS, isStandalone, pickerAccept } from '../platform/ios';
 import { ThemeButton } from './theme';
 import { createVault, hasVault, openDemo, restoreBackup, unlockVault, wipeDevice, type SaveCb, type Session } from './session';
 import { PROFILE_COLORS, initials, listProfiles, newProfileId, selectProfile, type Profile } from '../storage/profiles';
@@ -93,7 +93,7 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
       setPending(await unlockVault(p, onSave));
       setMode('newpin');
     } catch (err) {
-      setError(err instanceof BiometricCancelledError ? 'Impronta non letta o annullata: riprova.' : err instanceof Error ? err.message : String(err));
+      setError(err instanceof BiometricCancelledError ? (isIOS() ? 'Face ID non riconosciuto o annullato: riprova.' : 'Impronta non letta o annullata: riprova.') : err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
@@ -108,7 +108,7 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
     setBusy(true);
     try {
       await pending.changePin(pin);
-      if (isNative() && bioAvail && useBio) await enableBiometric(pin).catch(() => undefined);
+      if (appLike() && bioAvail && useBio) await enableBiometric(pin).catch(() => undefined);
       onOpen(pending);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -138,22 +138,23 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
       setBio(on);
       if (!on) return;
       (document.activeElement as HTMLElement | null)?.blur();
-      // nell'app Android il sensore si apre da solo, come nelle app delle banche
-      if (isNative()) void unlockWithBio();
+      // nell'app Android (e su iPhone con Face ID) il sensore si apre da solo, come nelle app delle banche
+      if (appLike()) void unlockWithBio(true);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasData, cur]);
 
-  async function unlockWithBio() {
+  async function unlockWithBio(auto = false) {
     setError(null);
     setBusy(true);
     try {
       const p = await pinFromBiometric();
       onOpen(await unlockVault(p, onSave));
     } catch (err) {
-      if (err instanceof BiometricCancelledError) setError('Impronta non letta o annullata: riprova o usa il PIN.');
+      // su iPhone l'apertura automatica può essere rifiutata da iOS: resta il pulsante, senza messaggi
+      if (err instanceof BiometricCancelledError) { if (!(auto && isIOS())) setError(`${isIOS() ? 'Face ID non riconosciuto' : 'Impronta non letta'} o annullato: riprova o usa il PIN.`); }
       else if (err instanceof BiometricUnsupportedError) { setBio(false); setError(err.message); }
-      else if (err instanceof WrongPinError) setError('L’impronta non è più valida (PIN cambiato): usa il PIN.');
+      else if (err instanceof WrongPinError) setError(`${isIOS() ? 'Face ID non è più valido' : 'L’impronta non è più valida'} (PIN cambiato): usa il PIN.`);
       else setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
@@ -193,7 +194,7 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
     }
   }
 
-  const offerBio = isNative() && bioAvail && !(bio && mode === 'unlock');
+  const offerBio = appLike() && bioAvail && !(bio && mode === 'unlock');
 
   async function wipe() {
     const ok = window.prompt(profiles.length > 1 ? 'I dati di questo profilo verranno cancellati per sempre (gli altri profili restano). Scrivi CANCELLA per confermare.' : 'Tutti i dati su questo telefono verranno cancellati per sempre. Scrivi CANCELLA per confermare.');
@@ -211,6 +212,11 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
       <div className="lock-card">
         <div className="lock-logo" aria-hidden="true" />
         <h1>Quadra</h1>
+        {isIOS() && !isStandalone() && (
+          <p className="warn ios-install">
+            <strong>Installa Quadra sull&rsquo;iPhone:</strong> tocca <strong>Condividi</strong> <span aria-hidden="true">(il quadrato con la freccia)</span>, poi <strong>Aggiungi alla schermata Home</strong>, e apri Quadra dall&rsquo;icona. I dati creati qui in Safari restano in Safari e non passano all&rsquo;app.
+          </p>
+        )}
         {profiles.length > 0 && (
           <div className="profile-row" role="group" aria-label="Profili">
             {profiles.map((p) => (
@@ -234,7 +240,7 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
         {bio && mode === 'unlock' && (
           <>
             <button type="button" className="btn primary wide bio-btn" disabled={busy} onClick={() => void unlockWithBio()}>
-              <span aria-hidden="true">☝</span> Sblocca con l&rsquo;impronta
+              <span aria-hidden="true">{isIOS() ? '🙂' : '☝'}</span> Sblocca {bioWith()}
             </button>
             <p className="muted small or">oppure con il PIN</p>
           </>
@@ -245,7 +251,7 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
             {bio && (
               <>
                 <button type="button" className="btn primary wide bio-btn" disabled={busy} onClick={() => void recoverWithBio()}>
-                  <span aria-hidden="true">☝</span> Entra con l&rsquo;impronta e cambia PIN
+                  <span aria-hidden="true">{isIOS() ? '🙂' : '☝'}</span> Entra {bioWith()} e cambia PIN
                 </button>
                 <p className="muted small or">oppure</p>
               </>
@@ -262,7 +268,7 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
             ) : (
               <>
                 {error && <p className="error" role="alert">{error}</p>}
-                {!bio && <p className="warn">Su questo telefono non c&rsquo;è un codice di recupero né l&rsquo;impronta attiva. Puoi ripristinare un backup di cui ricordi il PIN, oppure ricominciare da zero.</p>}
+                {!bio && <p className="warn">Su questo telefono non c&rsquo;è un codice di recupero né {isIOS() ? 'Face ID attivo' : 'l’impronta attiva'}. Puoi ripristinare un backup di cui ricordi il PIN, oppure ricominciare da zero.</p>}
               </>
             )}
           </>
@@ -278,8 +284,8 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
               <span className="field-label">Ripeti il PIN</span>
               <input type="password" inputMode="numeric" autoComplete="new-password" value={pin2} onChange={(e) => setPin2(e.target.value)} />
             </label>
-            {isNative() && bioAvail && (
-              <label className="check"><input type="checkbox" checked={useBio} onChange={(e) => setUseBio(e.target.checked)} /> Apri con l&rsquo;impronta</label>
+            {appLike() && bioAvail && (
+              <label className="check"><input type="checkbox" checked={useBio} onChange={(e) => setUseBio(e.target.checked)} /> Apri {bioWith()}</label>
             )}
             {error && <p className="error" role="alert">{error}</p>}
             <button className="btn primary wide" disabled={busy}>{busy ? 'Attendi…' : 'Salva il PIN e entra'}</button>
@@ -289,7 +295,7 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
           {mode === 'restore' && (
             <label className="field">
               <span className="field-label">File di backup (.finbak)</span>
-              <input type="file" accept=".finbak,application/octet-stream" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+              <input type="file" accept={pickerAccept('.finbak,application/octet-stream')} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
             </label>
           )}
           {mode === 'create' && (
@@ -323,7 +329,7 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
           )}
           {offerBio && (
             <label className="check">
-              <input type="checkbox" checked={useBio} onChange={(e) => setUseBio(e.target.checked)} /> Le prossime volte apri con l&rsquo;impronta
+              <input type="checkbox" checked={useBio} onChange={(e) => setUseBio(e.target.checked)} /> Le prossime volte apri {bioWith()}
             </label>
           )}
           {error && <p className="error" role="alert">{error}</p>}

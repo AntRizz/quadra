@@ -6,6 +6,7 @@ import * as gr from '../domain/groups';
 import { addDays, formatDate, todayIso } from '../domain/dates';
 import { formatCents } from '../domain/money';
 import { openOrDownload } from './session';
+import { pickerAccept } from '../platform/ios';
 
 const who = (m: string) => (m === gr.ME ? 'Tu' : m);
 
@@ -46,7 +47,7 @@ export function GroupsView() {
         <button className="btn primary" onClick={() => setEditing('spese')}>+ Gruppo di spese</button>
         <button className="btn" onClick={() => setEditing('colletta')}>+ Colletta</button>
         <button className="btn ghost" onClick={() => fileRef.current?.click()}>Apri un file</button>
-        <input ref={fileRef} type="file" accept=".quadragruppo,application/json" hidden aria-label="File del gruppo" onChange={(e) => { const f = e.target.files?.[0]; if (f) void f.text().then(setImporting); e.target.value = ''; }} />
+        <input ref={fileRef} type="file" accept={pickerAccept('.quadragruppo,application/json')} hidden aria-label="File del gruppo" onChange={(e) => { const f = e.target.files?.[0]; if (f) void f.text().then(setImporting); e.target.value = ''; }} />
         <Help text="Viaggi, casa condivisa, cene: segni chi ha pagato e come dividere, l'app dice chi deve cosa a chi. Il gruppo si manda agli altri come file: niente account e niente server." />
       </div>
       {!groups.length ? <Empty>Nessun gruppo ancora.</Empty> : (
