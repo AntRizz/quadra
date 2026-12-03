@@ -80,13 +80,14 @@ export function CategorySelect({ value, onChange, allowEmpty = true, kind, extra
   return <Picker value={value} options={options} onChange={onChange} title={label} placeholder="Scegli la categoria" searchable chips />;
 }
 
-export function AccountSelect({ value, onChange, allowAll, placeholder }: { value: number | null; onChange: (id: number | null) => void; allowAll?: boolean; placeholder?: string }) {
+/** buttons: i conti sempre come pulsanti visibili, anche se sono tanti (scelta del conto nell'import). */
+export function AccountSelect({ value, onChange, allowAll, placeholder, buttons }: { value: number | null; onChange: (id: number | null) => void; allowAll?: boolean; placeholder?: string; buttons?: boolean }) {
   const accounts = useQuery((db) => listAccounts(db));
   const options: PickOption<number | null>[] = [
     ...(allowAll || placeholder ? [{ value: null, label: placeholder ?? 'Tutti i conti' }] : []),
     ...accounts.map((a) => ({ value: a.id, label: a.name, sub: [a.institution, formatCents(a.balance_cents, a.currency)].filter(Boolean).join(' · ') })),
   ];
-  return <Picker value={value} options={options} onChange={onChange} title="Conto" placeholder={placeholder ?? 'Scegli il conto'} />;
+  return <Picker value={value} options={buttons ? options.filter((o) => o.value != null) : options} onChange={onChange} title="Conto" placeholder={placeholder ?? 'Scegli il conto'} inline={buttons} />;
 }
 
 // ---------- Scelte con pulsanti (al posto delle tendine) ----------
@@ -102,7 +103,7 @@ export interface PickOption<T> {
 }
 
 /** Pulsante che apre un pannello dal basso con le opzioni come pulsanti; con ricerca se le opzioni sono tante. */
-export function Picker<T>({ value, options, onChange, title, placeholder = 'Scegli', searchable, chips, id }: {
+export function Picker<T>({ value, options, onChange, title, placeholder = 'Scegli', searchable, chips, id, inline }: {
   value: T;
   options: PickOption<T>[];
   onChange: (v: T) => void;
@@ -111,12 +112,14 @@ export function Picker<T>({ value, options, onChange, title, placeholder = 'Sceg
   searchable?: boolean;
   chips?: boolean;
   id?: string;
+  /** sempre pulsanti visibili, senza pannello */
+  inline?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const current = options.find((o) => o.value === value);
   // poche scelte senza gruppi: bottoni subito visibili, niente pannello da aprire
-  if (options.length <= 5 && !options.some((o) => o.group) && options.every((o) => (o.short ?? o.label).length <= 28)) {
+  if (inline || options.length <= 5 && !options.some((o) => o.group) && options.every((o) => (o.short ?? o.label).length <= 28)) {
     return (
       <div className="chip-row" role="radiogroup" aria-label={title} id={id}>
         {options.map((o, i) => (

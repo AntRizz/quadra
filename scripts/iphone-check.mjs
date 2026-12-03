@@ -24,7 +24,7 @@ const server = createServer(async (req, res) => {
 }).listen(0);
 const BASE = `http://localhost:${server.address().port}/`;
 
-const PHONES = ['iPhone SE', 'iPhone 15', 'iPhone 15 Pro Max'];
+const PHONES = process.env.PHONES ? process.env.PHONES.split(',') : ['iPhone SE', 'iPhone 15', 'iPhone 15 Pro Max'];
 const failures = [];
 const check = (ok, what) => {
   console.log(`${ok ? '✓' : '✗'} ${what}`);
@@ -34,7 +34,7 @@ const check = (ok, what) => {
 await mkdir(OUT, { recursive: true });
 const browser = await engine.launch();
 
-for (const name of PHONES) {
+for (const name of process.env.DEMO_ONLY ? [] : PHONES) {
   const dev = playwright.devices[name];
   const ctx = await browser.newContext({ ...dev, acceptDownloads: true, reducedMotion: 'reduce' });
   const page = await ctx.newPage();
@@ -96,7 +96,7 @@ for (const name of PHONES) {
     const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     const wide = over > 1 ? await page.evaluate(() => [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 0.5 && !e.closest('.tabbar')).slice(0, 4).map((e) => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')} (${Math.round(e.getBoundingClientRect().right)}px) «${(e.textContent ?? '').trim().slice(0, 30)}»`).join(' | ')) : '';
     check(over <= 1, `${label}: nessuno scorrimento orizzontale (${over}px)${wide ? ' → ' + wide : ''}`);
-    if (name === 'iPhone 15') await shot(`5-${label.toLowerCase()}`);
+    if (name === 'iPhone 15' || process.env.ALL_SHOTS) await shot(`5-${label.toLowerCase()}`);
   }
 
   // 5. Backup: pannello "Salva in File" al posto di Download/Quadra
@@ -130,6 +130,106 @@ for (const name of PHONES) {
   await page.click('.theme-btn');
 
   check(errors.length === 0, `nessun errore JavaScript${errors.length ? ': ' + errors.join(' | ') : ''}`);
+  await ctx.close();
+}
+
+// Giro con i dati di esempio (inventati) per confrontare le schermate con l'app Android
+{
+  const dev = playwright.devices[PHONES[1] ?? PHONES[0]];
+  const ctx = await browser.newContext({ ...dev, reducedMotion: 'reduce' });
+  await ctx.addInitScript(() => Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true }));
+  const page = await ctx.newPage();
+  const demoErrors = [];
+  page.on('pageerror', (e) => demoErrors.push(String(e)));
+  const shot = (step) => page.screenshot({ path: join(OUT, `demo-${step}.png`) });
+  await page.goto(BASE);
+  await page.click('text=dati di esempio');
+  await page.waitForSelector('.tabbar', { timeout: 30_000 });
+  await page.waitForTimeout(500);
+  await shot('01-cruscotto');
+  await page.evaluate(() => window.scrollTo(0, 700));
+  await shot('02-cruscotto-giu');
+  const tabs = ['Movimenti', 'Importa', 'Conti', 'Piano', 'Impresa', 'Altro'];
+  let n = 3;
+  for (const label of tabs) {
+    const b = page.locator(`.tabbar button:has-text("${label}")`);
+    if (!(await b.count())) continue;
+    await b.click();
+    await page.waitForTimeout(400);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await shot(`${String(n++).padStart(2, '0')}-${label.toLowerCase()}`);
+  }
+  // due conti in più: con più di 4 conti la scelta del conto diventa un pulsante che apre il pannello (come su Android)
+  for (const nome of ['Conto prova A', 'Conto prova B']) {
+    await page.click('.tabbar button:has-text("Conti")');
+    await page.click('button:has-text("+ Nuovo conto")');
+    await page.fill('.sheet input[placeholder^="es. Conto"]', nome);
+    await page.click('.sheet button.btn.primary:has-text("Salva")');
+    await page.waitForTimeout(300);
+  }
+  // Importazione: CSV ed Excel di prova (tests/fixtures), come li sceglierebbe l'utente da File
+  for (const [file, expect] of [['prova-movimenti.csv', 3], ['prova-movimenti.xlsx', 4]]) {
+    await page.click('.tabbar button:has-text("Importa")');
+    await page.waitForTimeout(300);
+    // la scelta del conto è sempre a pulsanti, anche con tanti conti
+    const chip = page.locator('.page .card').first().locator('.chip-opt[aria-label="Conto prova A"]');
+    check(await chip.isVisible(), 'conti come pulsanti nell’importazione (anche con 6 conti)');
+    await chip.click();
+    await page.waitForTimeout(200);
+    check((await chip.getAttribute('aria-checked')) === 'true' && !(await page.isVisible('.sheet-backdrop')), 'conto scelto con un tocco, senza pannello');
+    if (file.endsWith('.csv')) await shot(`${String(n++).padStart(2, '0')}-scelta-conto`);
+    await page.setInputFiles('input[type="file"]', join(process.cwd(), 'tests', 'fixtures', file));
+    const go = page.locator('button.btn.primary.wide:has-text("Importa")').first();
+    const ok = await go.waitFor({ timeout: 15_000 }).then(() => true).catch(() => false);
+    const err = ok ? '' : ((await page.locator('.error, [role="alert"]').allTextContents()).join(' ') || 'nessun pulsante Importa');
+    if (ok) await shot(`${String(n++).padStart(2, '0')}-import-${file.split('.').pop()}`);
+    if (ok) await go.click();
+    const toast = ok ? await page.waitForSelector(`text=Importati ${expect} movimenti`, { timeout: 10_000 }).then(() => true).catch(() => false) : false;
+    check(ok && toast, `importazione ${file}${err ? ': ' + err : ''}`);
+  }
+  // tutte le sotto-schermate: i selettori in alto di ogni scheda e le voci di Altro
+  for (const label of ['Cruscotto', 'Movimenti', 'Conti', 'Piano', 'Impresa']) {
+    const t = page.locator(`.tabbar button:has-text("${label}")`);
+    if (!(await t.count())) continue;
+    await t.click();
+    await page.waitForTimeout(300);
+    const seg = page.locator('.page .segmented').first();
+    const k = (await seg.count()) ? await seg.locator('button').count() : 0;
+    for (let i = 0; i < k; i++) {
+      await page.locator('.page .segmented').first().locator('button').nth(i).click();
+      await page.waitForTimeout(250);
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      if (over > 1) check(false, `${label} › vista ${i + 1}: scorrimento orizzontale ${over}px`);
+    }
+  }
+  await page.click('.tabbar button:has-text("Altro")');
+  await page.waitForTimeout(300);
+  const rows = await page.locator('.page button.row').count();
+  let visited = 0;
+  for (let i = 0; i < rows; i++) {
+    await page.click('.tabbar button:has-text("Altro")');
+    await page.waitForTimeout(200);
+    const back = page.locator('.page-head button[aria-label="Indietro"]');
+    if (await back.count()) await back.first().click();
+    await page.waitForTimeout(200);
+    const r = page.locator('.page button.row').nth(i);
+    if (!(await r.count())) continue;
+    const title = (await r.textContent())?.trim().slice(0, 30);
+    await r.click();
+    await page.waitForTimeout(300);
+    visited++;
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    if (over > 1) check(false, `Altro › ${title}: scorrimento orizzontale ${over}px`);
+    // eventuale finestra aperta: si chiude
+    await page.keyboard.press('Escape').catch(() => undefined);
+  }
+  check(visited >= 5, `aperte ${visited} voci di Altro`);
+  check(demoErrors.length === 0, `dati di esempio senza errori JavaScript${demoErrors.length ? ': ' + demoErrors.join(' | ') : ''}`);
+
+  await page.click('.tabbar button:has-text("Movimenti")');
+  await page.click('.fab');
+  await page.waitForTimeout(400);
+  await shot(`${String(n++).padStart(2, '0')}-nuovo-movimento`);
   await ctx.close();
 }
 
