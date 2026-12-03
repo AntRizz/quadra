@@ -22,7 +22,8 @@ import { businessProfile } from '../domain/business';
 import { onTakeOverRequest, takeOver, tryAcquire } from './singleTab';
 import { flushDeviceBackup } from '../platform/deviceBackup';
 import { syncNotifications } from '../platform/notify';
-import { anchorTrial } from '../platform/billing';
+import { anchorTrial, subscribe as subscribeBilling } from '../platform/billing';
+import { AD_TABS, setBanner } from '../platform/ads';
 import { onFileShared, takeSharedFile } from '../platform/shareIn';
 import { isNative } from '../platform/native';
 import { AUTO_LOCK_MS, downloadBytes, hasVault, resumeSession, type SaveState, type Session } from './session';
@@ -84,6 +85,13 @@ export function App() {
 
   const sessionRef = useRef<Session | null>(null);
   sessionRef.current = session;
+
+  // banner solo in alcune schermate, solo senza abbonamento e mai nei dati di esempio (spento finché ADS.enabled è false)
+  const [subActive, setSubActive] = useState(false);
+  useEffect(() => subscribeBilling((st) => setSubActive(st.state === 'active')), []);
+  useEffect(() => {
+    setBanner(!!session && !session.ephemeral && !subActive && AD_TABS.has(tab));
+  }, [session, subActive, tab]);
 
   // un'altra finestra chiede l'archivio: salvo, chiudo e lo cedo
   useEffect(() => {

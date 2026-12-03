@@ -906,3 +906,18 @@ ol.steps { padding-left: 1.2rem; margin: 0.4rem 0; }
 .color-dot.on { outline-color: var(--text); }
 .profile-card { display: flex; align-items: center; gap: 12px; }
 .profile-card-text { flex: 1; min-width: 0; }
+
+/* Insieme: spese condivise e richieste */
+.inline-add { display: flex; gap: 8px; margin-top: 8px; }
+.inline-add input { flex: 1; min-width: 0; }
+.split-list .row { gap: 10px; align-items: center; }
+.split-list .row-title { flex: 1; }
+.split-input { width: 92px; text-align: right; }
+.request-amount { font-family: var(--serif); font-size: 2rem; font-weight: 600; text-align: center; margin: 4px 0 10px; }
+.request-text { white-space: pre-wrap; font-family: var(--sans); font-size: 0.9rem; background: var(--surface-2); border-radius: 12px; padding: 12px 14px; margin: 0 0 12px; }
+.request-qr { width: 200px; margin: 0 auto; background: #fff; padding: 8px; border-radius: 12px; }
+.request-qr svg { display: block; width: 100%; height: auto; }
+
+/* spazio per il banner (solo app Android gratuita, quando la pubblicità è accesa) */
+html.with-ad .content { padding-bottom: calc(var(--tabbar-h) + 96px + 60px + env(safe-area-inset-bottom)); }
+html.with-ad .fab { bottom: calc(var(--tabbar-h) + 76px + env(safe-area-inset-bottom)); }

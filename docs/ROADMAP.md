@@ -28,7 +28,7 @@ Ordine deciso con Anto. Le stime sono **indicative** (giorni di lavoro, ipotesi 
 | A | **PR #10**: conti minimal e raggruppati, "+" del calendario sul giorno scelto, conti come bottoni in Movimenti | ✅ online 03/12 | 1.3 | 0,5 / 1 / 2 | 1,1 |
 | P | **Profili sul telefono**: nome, colore e PIN per profilo, dati separati, nessun dato raccolto; l'archivio esistente diventa il primo profilo | 🔄 in revisione | A | 0,5 / 1 / 2 | 1,1 |
 | B | **Impresa**: rivedere e completare la parte imprese (anche agricole). Fatto finora: icone minimal, spiegazioni dietro il "?", PAC e contributi attesi nel cash flow, libretto gasolio UMA | 🔄 in corso | P | 2 / 4 / 7 | 4,2 |
-| C | **Pubblicità discreta** (banner solo nella versione gratuita Android) e **spese condivise, collette e richieste di denaro** | 🗓️ | B | 3 / 5 / 9 | 5,3 |
+| C | **Pubblicità discreta** (banner solo nella versione gratuita Android) e **spese condivise, collette e richieste di denaro**. Fatto: Piano › Insieme (gruppi, collette, richieste con IBAN, QR EPC e PayPal.me, file .quadragruppo); banner pronto ma spento finché non c'è l'account AdMob | 🔄 in revisione | B | 3 / 5 / 9 | 5,3 |
 | D | **Spesa e risparmio** | 🗓️ | C | 2 / 3 / 6 | 3,3 |
 | E | **Sezione feedback** con bot Telegram | 🗓️ | D | 1 / 2 / 4 | 2,2 |
 | F | Verifica **repo privato e hosting** del sito | 🧭 | — | 0,5 / 1 / 2 | 1,1 |
@@ -55,7 +55,7 @@ flowchart LR
   A["✅ A · PR #10<br/>conti, calendario, filtri<br/>03/12"]:::done
   P["🔄 P · Profili<br/>sul telefono<br/>te 1,1"]:::doing
   B["🔄 B · Impresa<br/>rivedere e finire<br/>te 4,2"]:::doing
-  C["🗓️ C · Pubblicità discreta<br/>e spese condivise<br/>te 5,3"]:::todo
+  C["🔄 C · Pubblicità discreta<br/>e spese condivise<br/>te 5,3"]:::doing
   D["🗓️ D · Spesa e risparmio<br/>te 3,3"]:::todo
   E["🗓️ E · Feedback<br/>Worker + bot Telegram<br/>te 2,2"]:::todo
   F["🧭 F · Repo privato<br/>e hosting<br/>te 1,1"]:::parallel
