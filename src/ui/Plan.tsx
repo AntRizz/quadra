@@ -7,6 +7,7 @@ import { addDays, addMonths, formatDate, formatMonth, todayIso } from '../domain
 import { formatCents } from '../domain/money';
 import { openOrDownload } from './session';
 import { isNative } from '../platform/native';
+import { isIOS } from '../platform/ios';
 import { SubscriptionsView } from './Subscriptions';
 import { ScopeField, useScopeValue } from './Business';
 import { CalculatorsView } from './Calculators';
@@ -62,7 +63,7 @@ function Deadlines() {
 
   function exportIcs() {
     openOrDownload(plan.calendarIcs(db), 'quadra-scadenze.ics', 'text/calendar;charset=utf-8', 'Apri con Calendario');
-    if (!isNative()) toast('File calendario scaricato: aprilo per aggiungere le scadenze a Google Calendar.');
+    if (!isNative() && !isIOS()) toast('File calendario scaricato: aprilo per aggiungere le scadenze a Google Calendar.');
   }
 
   return (

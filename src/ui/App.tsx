@@ -26,6 +26,7 @@ import { anchorTrial, subscribe as subscribeBilling } from '../platform/billing'
 import { AD_TABS, setBanner } from '../platform/ads';
 import { onFileShared, takeSharedFile } from '../platform/shareIn';
 import { isNative } from '../platform/native';
+import { isIOS } from '../platform/ios';
 import { AUTO_LOCK_MS, downloadBytes, hasVault, resumeSession, type SaveState, type Session } from './session';
 
 // il lucchetto si chiede una volta sola per pagina; si rilascia cedendolo o chiudendo la pagina
@@ -201,7 +202,7 @@ export function App() {
     if (!s) return;
     const bytes = await s.backupBlob();
     downloadBytes(bytes, `quadra-backup-${todayIso()}.finbak`, 'application/octet-stream');
-    toast(isNative() ? 'Backup salvato nel telefono, in Download/Quadra. Copiane ogni tanto uno sul PC o su Google Drive.' : 'Salvato. Backup scaricato: copialo sul PC o su Google Drive.');
+    if (!isIOS()) toast(isNative() ? 'Backup salvato nel telefono, in Download/Quadra. Copiane ogni tanto uno sul PC o su Google Drive.' : 'Salvato. Backup scaricato: copialo sul PC o su Google Drive.');
   }, [toast]);
 
   const [moreView, setMoreView] = useState<{ v: MoreView; k: number } | null>(null);

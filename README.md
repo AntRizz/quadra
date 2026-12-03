@@ -6,6 +6,7 @@ Tutto resta **sul telefono di chi la usa**, cifrato con il suo PIN.
 
 - **Sito (PWA, versione web):** https://antrizz.github.io/quadra/
 - **App Android:** stessa app impacchettata con Capacitor, in preparazione per Google Play
+- **iPhone e iPad:** il sito aggiunto alla schermata Home da Safari (PWA), con le stesse schermate dell'app Android
 - **Versione attuale:** 1.3.1 (vedi `src/version.ts`, tag `v1.3.1`)
 - **Roadmap e diagramma PERT:** [docs/ROADMAP.md](docs/ROADMAP.md)
 
@@ -125,7 +126,18 @@ flowchart LR
 | Versione Android | Stessa app con [Capacitor](https://capacitorjs.com) 8: file dentro l'APK, condivisione e stampa native, notifiche locali, impronta |
 | Abbonamento | `cordova-plugin-purchase`, prodotto `quadra_mensile` su Google Play, senza server (verifica sul dispositivo) |
 
-Differenze tra sito e app Android: `src/platform/native.ts`.
+Differenze tra sito e app Android: `src/platform/native.ts`. Differenze per iPhone: `src/platform/ios.ts` e `src/ui/IosShell.tsx`.
+
+| Su Android (app) | Su iPhone (app dalla Home) |
+| --- | --- |
+| File in Download/Quadra | Pannello "Salva in File" (iCloud Drive o Sul mio iPhone) |
+| Calendario .ics con "Apri con" | "Aggiungi al Calendario" (anteprima di iOS, "Aggiungi tutti") |
+| Notifiche delle scadenze | Avvisi del Calendario (ogni scadenza esportata ha il suo promemoria): senza server iOS non permette notifiche programmate |
+| Sblocco con impronta | Face ID / Touch ID da iOS 18 (passkey con PRF); prima solo PIN |
+| Copia automatica nel backup di Google | Nessuna: backup manuale in iCloud Drive |
+| "Condividi → Quadra" da altre app | Importa › scegli il file da File |
+| Stampa nativa | Stampa di Safari |
+| Abbonamento Google Play, pubblicità | Non presenti (come sul sito) |
 
 ## Struttura del codice
 
@@ -144,11 +156,12 @@ src/
 tests/        test automatici della logica (Vitest)
 public/       icone, manifest PWA, service worker, pagine legali
 android/      progetto Android generato da Capacitor (+ PrintPlugin.java)
-scripts/      generazione icone Android
+scripts/      generazione icone Android e iPhone, prova su iPhone (WebKit)
 docs/         roadmap e diagramma PERT
 .github/workflows/
   pages.yml   pubblica il sito su GitHub Pages a ogni push su main
   android.yml compila l'APK di prova (e il bundle firmato se ci sono le chiavi)
+  iphone.yml  prova l'app con WebKit (Safari) alle misure di iPhone SE, 15 e 15 Pro Max
 ```
 
 ## Sviluppo in locale
@@ -169,6 +182,7 @@ Per l'app Android serve anche Android Studio (o l'SDK Android) e Java 21:
 npm run android:sync   # build web + copia in android/
 npx cap open android   # apre il progetto in Android Studio
 npm run android:icons  # rigenera icone e schermate di avvio
+npm run ios:icons      # icona e schermate di avvio per iPhone
 ```
 
 ## Pubblicazione
@@ -192,6 +206,12 @@ Prima di ogni pubblicazione: aumentare `APP_VERSION` in `src/version.ts`, far pa
 1. Aprire https://antrizz.github.io/quadra/ con Chrome.
 2. Menu ⋮ › "Installa app" (o "Aggiungi a schermata Home").
 3. Scegliere il PIN. Alla prima apertura una configurazione guidata aiuta a creare i conti.
+
+**iPhone e iPad:**
+
+1. Aprire https://antrizz.github.io/quadra/ con **Safari**.
+2. Condividi (quadrato con la freccia) › "Aggiungi alla schermata Home" › Aggiungi.
+3. Aprire Quadra **dall'icona** e scegliere il PIN. I dati creati in una scheda di Safari restano lì e non passano all'app dalla Home.
 
 ## Regole per chi contribuisce
 

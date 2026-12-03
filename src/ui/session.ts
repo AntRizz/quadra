@@ -3,6 +3,7 @@ import wasmUrl from 'sql.js/dist/sql-wasm-browser.wasm?url';
 import { Db } from '../db/database';
 import { isNative, openWithApp, saveToDevice } from '../platform/native';
 import { deleteDeviceBackup, mirrorToDevice } from '../platform/deviceBackup';
+import { isIOS, offerFile } from '../platform/ios';
 import { upgradeData } from '../domain/repo';
 import { todayIso } from '../domain/dates';
 import { disableBiometric } from '../crypto/biometric';
@@ -290,6 +291,8 @@ export function downloadBytes(bytes: Uint8Array | string, fileName: string, mime
     void saveToDevice(bytes, fileName, mime).catch((e) => window.dispatchEvent(new CustomEvent('quadra-error', { detail: `File non salvato: ${(e as Error)?.message ?? e}` })));
     return;
   }
+  // iPhone: pannello "Salva in File" (condivisione di iOS), l'equivalente più vicino di Download/Quadra
+  if (isIOS()) return offerFile({ bytes, name: fileName, mime });
   const blob = new Blob([bytes as BlobPart], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

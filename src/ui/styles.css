@@ -172,7 +172,8 @@ a.row { color: inherit; text-decoration: none; }
 .chip.todo { background: var(--warn-bg); color: var(--warn-ink); }
 .chip.guess { border: 1px dashed var(--muted); background: transparent; }
 .chip.transfer { background: transparent; border: 1px solid var(--line); }
-.filters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+.filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+.filters > * { min-width: 0; }
 .filters input[type='search'] { grid-column: 1 / -1; }
 .preview .row-title { white-space: normal; }
 
@@ -279,7 +280,7 @@ summary { cursor: pointer; color: var(--accent); margin-bottom: 0.5rem; }
 .picker-btn:active { transform: scale(0.99); }
 .picker-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-soft); border-color: var(--accent); }
 .picker-btn.empty .picker-value { color: var(--muted); }
-.picker-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picker-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .picker-chev { color: var(--muted); font-size: 0.8rem; }
 .picker-search { margin: 4px 0 12px; }
 .picker-group { margin-bottom: 14px; }
@@ -953,3 +954,25 @@ html.with-ad .fab { bottom: calc(var(--tabbar-h) + 76px + env(safe-area-inset-bo
 .feedback-box textarea { display: block; width: 100%; min-height: 150px; border: 0; background: transparent; resize: vertical; padding: 14px 64px 14px 14px; font: inherit; color: inherit; outline: none; }
 .feedback-send { position: absolute; right: 10px; bottom: 10px; width: 44px; height: 44px; border-radius: 50%; border: 0; display: grid; place-items: center; background: var(--accent); color: #fff; cursor: pointer; }
 .feedback-send:disabled { opacity: .35; cursor: default; }
+
+/* iPhone e iPad (app dalla schermata Home di Safari): stesso aspetto dell'app Android */
+html.ios {
+  background: var(--bg);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+/* niente "rimbalzo" della pagina oltre i bordi, come nell'app Android */
+html.ios, html.ios body { overscroll-behavior-y: none; }
+/* iOS ingrandisce la pagina quando si tocca un campo con testo sotto i 16 px */
+html.ios input, html.ios select, html.ios textarea { font-size: max(16px, 1em); }
+/* niente menu "copia/condividi" a pressione lunga su pulsanti e icone; il testo nei campi resta selezionabile */
+html.ios button, html.ios .tabbar, html.ios img, html.ios svg { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+/* altezza vera dello schermo anche in Safari, con le barre che compaiono e spariscono */
+html.ios .splash, html.ios .lock { min-height: 100dvh; }
+/* pannelli dal basso sopra la tastiera (--kb la calcola platform/ios.ts) */
+html.ios .sheet-backdrop { padding-bottom: var(--kb, 0px); }
+html.ios .sheet { max-height: calc(92dvh - var(--kb, 0px)); }
+html.ios .file-ready .file-name { overflow-wrap: anywhere; margin-top: 0; }
+/* in orizzontale: margini per la tacca e la Dynamic Island */
+html.ios .topbar, html.ios .content { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+html.ios .tabbar { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }

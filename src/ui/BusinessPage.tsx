@@ -14,6 +14,7 @@ import * as work from '../domain/work';
 import { businessProfile, saveBusinessProfile, REGIMES } from '../domain/business';
 import { formatDate, todayIso } from '../domain/dates';
 import { formatCents } from '../domain/money';
+import { pickerAccept } from '../platform/ios';
 
 type View = 'fatture' | 'iva' | 'tasse' | 'finanza' | 'campo' | 'lavoro';
 const VKEY = 'quadra-biz-view';
@@ -114,7 +115,7 @@ function Invoices() {
         <div className="kpi"><span className="kpi-label">Da pagare</span><span className="kpi-value"><Money cents={totals.payable} /></span>{totals.overduePayable > 0 && <span className="small neg">scadute {formatCents(totals.overduePayable)}</span>}</div>
       </div>
       <div className="card">
-        <input ref={fileRef} type="file" multiple accept=".xml,.p7m,.zip,application/zip,text/xml" hidden onChange={(e) => onFiles(e.target.files)} aria-label="File delle fatture" />
+        <input ref={fileRef} type="file" multiple accept={pickerAccept('.xml,.p7m,.zip,application/zip,text/xml')} hidden onChange={(e) => onFiles(e.target.files)} aria-label="File delle fatture" />
         <div className="actions left"><button className="btn primary" disabled={busy} onClick={() => fileRef.current?.click()}>{busy ? 'Lettura…' : <><Upload size={15} strokeWidth={1.7} aria-hidden="true" /> Carica fatture</>}</button><Help text="Fatture elettroniche dal cassetto fiscale (Fatture e Corrispettivi), dal programma di fatturazione o arrivate via PEC: file .xml, .p7m firmati o uno .zip con tutto dentro." /></div>
         {errors.length > 0 && (
           <ul className="small neg">{errors.slice(0, 5).map((e) => <li key={e}>{e}</li>)}{errors.length > 5 && <li>e altri {errors.length - 5} file</li>}</ul>

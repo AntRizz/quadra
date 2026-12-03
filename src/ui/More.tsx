@@ -5,13 +5,15 @@ import { BiometricCancelledError, BiometricUnsupportedError, biometricAvailable,
 import { AccountSelect, CategorySelect, Empty, Field, Segmented, Sheet, inputToCents, useApp, useQuery, Help } from './common';
 import * as repo from '../domain/repo';
 import { exportTransactionsCsv } from '../domain/reports';
-import { downloadBytes, renameProfile, verifyPin } from './session';
+import { downloadBytes, openOrDownload, renameProfile, verifyPin } from './session';
+import { calendarIcs } from '../domain/planRepo';
 import { PROFILE_COLORS, initials } from '../storage/profiles';
 import { todayIso } from '../domain/dates';
 import type { Direction, MatchType } from '../domain/types';
 import { businessProfile } from '../domain/business';
 import { BusinessProfileForm } from './Business';
 import { isNative } from '../platform/native';
+import { bioName, bioThe, bioWith, isIOS, isStandalone } from '../platform/ios';
 import { adsActive, privacyOptions } from '../platform/ads';
 import { feedbackText, openWhatsApp, reportProblem, shareFeedback } from '../platform/support';
 import { askNotificationPermission, notificationPermission, notificationsSupported, notificationsWanted, setNotificationsWanted, syncNotifications } from '../platform/notify';
@@ -45,7 +47,7 @@ export function More({ initialView = 'menu' }: { initialView?: MoreView }) {
       <ProfileCard />
       <h3 className="menu-group">Sicurezza e dati</h3>
       <ul className="list card menu">
-        <li><button className="row" onClick={() => setView('backup')}><span className="menu-ico"><ShieldCheck size={18} strokeWidth={1.6} /></span><div className="row-title">Backup, PIN e impronta</div><span className="chev">›</span></button></li>
+        <li><button className="row" onClick={() => setView('backup')}><span className="menu-ico"><ShieldCheck size={18} strokeWidth={1.6} /></span><div className="row-title">Backup, PIN e {bioName()}</div><span className="chev">›</span></button></li>
         <li><button className="row" onClick={() => setView('legale')}><span className="menu-ico"><FileText size={18} strokeWidth={1.6} /></span><div className="row-title">Privacy e note legali</div><span className="chev">›</span></button></li>
         {adsActive() && <li><button className="row" onClick={() => void privacyOptions()}><span className="menu-ico"><ShieldCheck size={18} strokeWidth={1.6} /></span><div className="row-title">Consenso per la pubblicità</div><span className="chev">›</span></button></li>}
       </ul>
@@ -375,7 +377,7 @@ function Backup({ back }: { back: () => void }) {
   async function backup() {
     const bytes = await session.backupBlob();
     downloadBytes(bytes, `quadra-backup-${todayIso()}.finbak`, 'application/octet-stream');
-    toast(isNative() ? 'Backup salvato nel telefono, in Download/Quadra. Copiane ogni tanto uno sul PC o su Google Drive.' : 'Backup scaricato. Copialo sul PC o su Google Drive.');
+    if (!isIOS()) toast(isNative() ? 'Backup salvato nel telefono, in Download/Quadra. Copiane ogni tanto uno sul PC o su Google Drive.' : 'Backup scaricato. Copialo sul PC o su Google Drive.');
   }
 
   function exportCsv() {
@@ -393,9 +395,13 @@ function Backup({ back }: { back: () => void }) {
             <strong>Copia automatica attiva.</strong> Ogni modifica viene copiata, cifrata con il tuo PIN, nel backup del telefono (Impostazioni › Google › Backup, se attivo). Se reinstalli l&rsquo;app o passi a un telefono nuovo, Quadra la ritrova e ti chiede il PIN.
           </p>
         )}
-        <p>{isNative() ? 'Per una copia in più, fuori da Google, scarica il file di backup.' : 'Scarica una copia completa dei tuoi dati, cifrata con il tuo PIN.'} Tienila fuori dal telefono (PC, chiavetta, Google Drive): se perdi il telefono, la ripristini da qui.</p>
+        {isIOS() ? (
+          <p>Su iPhone non c&rsquo;è la copia automatica nel backup del telefono: ogni tanto salva qui il backup in <strong>File › iCloud Drive</strong> (cifrato con il tuo PIN). Se cambi o ripristini l&rsquo;iPhone, lo riapri da &laquo;Ripristina da un file di backup&raquo;.</p>
+        ) : (
+          <p>{isNative() ? 'Per una copia in più, fuori da Google, scarica il file di backup.' : 'Scarica una copia completa dei tuoi dati, cifrata con il tuo PIN.'} Tienila fuori dal telefono (PC, chiavetta, Google Drive): se perdi il telefono, la ripristini da qui.</p>
+        )}
         <p className="small muted">Ultimo backup: {last ? new Date(last).toLocaleString('it-IT') : 'mai'}</p>
-        <button className="btn primary" onClick={() => void backup()}>Scarica backup</button>
+        <button className="btn primary" onClick={() => void backup()}>{isIOS() ? 'Salva backup' : 'Scarica backup'}</button>
       </div>
       <div className="card">
         <h2>Esporta i movimenti</h2>
@@ -405,7 +411,7 @@ function Backup({ back }: { back: () => void }) {
       <div className="card">
         <h2>Sicurezza</h2>
         <p className="small">
-          Archiviazione protetta dal browser: {session.persisted ? 'attiva' : 'non concessa (installa l’app sulla schermata Home per ottenerla)'}.
+          Archiviazione protetta dal browser: {session.persisted ? 'attiva' : isIOS() && isStandalone() ? 'decide iOS (aperta dalla Home i dati non scadono, ma tieni un backup in iCloud Drive)' : 'non concessa (installa l’app sulla schermata Home per ottenerla)'}.
         </p>
         <div className="actions left">
           <button className="btn" onClick={() => setChanging(true)}>Cambia PIN</button>
@@ -414,6 +420,7 @@ function Backup({ back }: { back: () => void }) {
       </div>
       <BiometricCard key={bioKey} />
       {notificationsSupported() && <NotificationsCard />}
+      {isIOS() && <IosRemindersCard />}
       {changing && <ChangePin onClose={() => { setChanging(false); setBioKey((k) => k + 1); }} />}
     </section>
   );
@@ -449,6 +456,18 @@ function NotificationsCard() {
   );
 }
 
+/** iPhone: senza server non si possono programmare notifiche. L'equivalente: le scadenze nel Calendario, con i loro avvisi. */
+function IosRemindersCard() {
+  const { db } = useApp();
+  return (
+    <div className="card">
+      <h2>Avvisi delle scadenze</h2>
+      <p className="small">Su iPhone gli avvisi li dà il Calendario: aggiungi le scadenze (rate, F24, IMU) e ognuna avrà il suo promemoria, anche ad app chiusa e senza internet. Rifallo quando aggiungi scadenze nuove. Il testo non mostra importi.</p>
+      <button className="btn" onClick={() => openOrDownload(calendarIcs(db), 'quadra-scadenze.ics', 'text/calendar;charset=utf-8', 'Apri con Calendario')}>Aggiungi al Calendario</button>
+    </div>
+  );
+}
+
 function BiometricCard() {
   const { toast } = useApp();
   const [available, setAvailable] = useState<boolean | null>(null);
@@ -470,9 +489,9 @@ function BiometricCard() {
       await enableBiometric(pin);
       setEnabled(true);
       setAsking(false);
-      toast('Sblocco con impronta attivo.');
+      toast(`Sblocco ${bioWith()} attivo.`);
     } catch (e) {
-      if (e instanceof BiometricUnsupportedError) setError(isNative() ? `Non disponibile: ${e.message}` : `Non disponibile su questo telefono: ${e.message} Serve Android 9+ con Chrome aggiornato e Gestore password di Google.`);
+      if (e instanceof BiometricUnsupportedError) setError(isNative() ? `Non disponibile: ${e.message}` : isIOS() ? `Non disponibile su questo iPhone: ${e.message} Serve iOS 18 o successivo, con Face ID (o Touch ID) e il Portachiavi iCloud attivi.` : `Non disponibile su questo telefono: ${e.message} Serve Android 9+ con Chrome aggiornato e Gestore password di Google.`);
       else if (e instanceof BiometricCancelledError) setError('Registrazione annullata.');
       else setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -483,25 +502,27 @@ function BiometricCard() {
 
   return (
     <div className="card">
-      <h2>Sblocco con impronta</h2>
+      <h2>Sblocco {bioWith()}</h2>
       {available === false ? (
-        <div className="help-inline"><Help>Questo dispositivo o browser non offre un sensore di impronta o volto utilizzabile.</Help></div>
+        <div className="help-inline"><Help>{isIOS() ? 'Su iPhone lo sblocco con Face ID o Touch ID richiede iOS 18 o successivo. Fino ad allora si entra con il PIN.' : 'Questo dispositivo o browser non offre un sensore di impronta o volto utilizzabile.'}</Help></div>
       ) : enabled ? (
         <>
-          <p className="small">Attivo: all&rsquo;apertura puoi usare l&rsquo;impronta al posto del PIN. Il PIN resta valido e serve per i backup.</p>
-          <button className="btn" onClick={() => void disableBiometric().then(() => { setEnabled(false); toast('Sblocco con impronta disattivato.'); })}>Disattiva</button>
+          <p className="small">Attivo: all&rsquo;apertura puoi usare {bioThe()} al posto del PIN. Il PIN resta valido e serve per i backup.</p>
+          <button className="btn" onClick={() => void disableBiometric().then(() => { setEnabled(false); toast(`Sblocco ${bioWith()} disattivato.`); })}>Disattiva</button>
         </>
       ) : (
         <>
-          <p className="small">Apri l&rsquo;app con l&rsquo;impronta invece del PIN. Il PIN viene cifrato con una chiave che il telefono usa solo dopo l&rsquo;impronta: senza, resta illeggibile. Se aggiungi una nuova impronta nelle impostazioni, Quadra ti chiederà di nuovo il PIN.</p>
+          {isIOS() ? (
+            <p className="small">Apri l&rsquo;app con Face ID (o Touch ID) invece del PIN. Il PIN viene cifrato con una chiave che l&rsquo;iPhone rilascia solo dopo Face ID, tramite una passkey &laquo;Quadra&raquo; nel Portachiavi iCloud: senza, resta illeggibile. Il PIN resta valido.</p>
+          ) : <p className="small">Apri l&rsquo;app con l&rsquo;impronta invece del PIN. Il PIN viene cifrato con una chiave che il telefono usa solo dopo l&rsquo;impronta: senza, resta illeggibile. Se aggiungi una nuova impronta nelle impostazioni, Quadra ti chiederà di nuovo il PIN.</p>}
           <button className="btn" onClick={() => setAsking(true)}>Attiva</button>
         </>
       )}
       {asking && (
-        <Sheet title="Attiva l’impronta" onClose={() => setAsking(false)}>
+        <Sheet title={isIOS() ? 'Attiva Face ID' : 'Attiva l’impronta'} onClose={() => setAsking(false)}>
           <Field label="Conferma il PIN"><input type="password" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} /></Field>
           {error && <p className="error">{error}</p>}
-          <div className="actions"><button className="btn primary" disabled={busy} onClick={() => void enable()}>{busy ? 'Appoggia il dito…' : 'Continua'}</button></div>
+          <div className="actions"><button className="btn primary" disabled={busy} onClick={() => void enable()}>{busy ? (isIOS() ? 'Guarda l’iPhone…' : 'Appoggia il dito…') : 'Continua'}</button></div>
         </Sheet>
       )}
     </div>
@@ -519,7 +540,7 @@ function ChangePin({ onClose }: { onClose: () => void }) {
     if (pin.length < 6) return setError('Il nuovo PIN deve avere almeno 6 caratteri.');
     if (pin !== pin2) return setError('I due PIN non coincidono.');
     await session.changePin(pin);
-    toast('PIN cambiato. I backup vecchi si aprono ancora con il PIN vecchio. Se usavi l’impronta, riattivala.');
+    toast('PIN cambiato. I backup vecchi si aprono ancora con il PIN vecchio. Se usavi l’impronta, riattivala.'.replace('l’impronta, riattivala', isIOS() ? 'Face ID, riattivalo' : 'l’impronta, riattivala'));
     onClose();
   }
   return (

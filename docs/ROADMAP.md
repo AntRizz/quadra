@@ -31,6 +31,7 @@ Ordine deciso con Anto il 03/12: **profili → imprese → pubblicità + spese c
 | C | **Pubblicità discreta** (banner solo nella versione gratuita Android, pronto ma spento finché non c'è l'account AdMob) e **Piano › Insieme**: spese condivise, collette, richieste con IBAN, QR EPC e PayPal.me, collegamento al movimento in banca, promemoria | ✅ online 03/12 (PR #15) | B | 3 / 5 / 9 | 5,3 |
 | D | **Spesa e risparmio**: Piano › Spesa (lista, prezzi, abbinamento pagamenti) | ✅ online 03/12 (PR #15) | C | 1 / 2 / 4 | 2,2 |
 | E | **Feedback via WhatsApp**: in Altro, testo + invia, si apre WhatsApp (o la condivisione) e si sceglie a chi mandarlo; nessun server. Sostituisce per ora il bot Telegram | ✅ 03/12 | D | 0,5 / 1 / 2 | 1,1 |
+| K | **iPhone come Android**: app dalla Home di Safari con stessa icona, avvio, schermate e temi; "Salva in File" per backup e CSV, scadenze nel Calendario al posto delle notifiche, Face ID da iOS 18, prova WebKit in CI | ✅ 03/12 | E | 1 / 2 / 3 | 2,0 |
 | F | **Repo privato e Cloudflare Pages** (PR #12) | ⏸️ in pausa | — | 0,5 / 1 / 2 | 1,1 |
 | G | **Conformità Play Store e privacy**: privacy policy, scheda "Sicurezza dei dati", consenso pubblicità (UMP), dati legali del venditore | 🧭 | C, E | 1 / 2 / 4 | 2,2 |
 | H | **Vendita**: scelta del prezzo, account sviluppatore Play, verifica identità, commercialista | 🧭 | — | 2 / 5 / 10 | 5,3 |
