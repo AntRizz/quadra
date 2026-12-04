@@ -18,7 +18,7 @@ export function splitParts(db: Db, parentId: number): (Transaction & { category_
   return db.all(
     `SELECT t.*, CASE WHEN c.id IS NULL THEN NULL WHEN p.id IS NULL THEN c.name ELSE p.name || ' › ' || c.name END AS category_label
        FROM transactions t LEFT JOIN categories c ON c.id = t.category_id LEFT JOIN categories p ON p.id = c.parent_id
-      WHERE t.split_of = ? ORDER BY t.id`,
+      WHERE t.split_of = ? AND t.plan_ref IS NULL ORDER BY t.id`,
     [parentId],
   );
 }
@@ -40,14 +40,16 @@ export function splitTransaction(db: Db, parentId: number, parts: SplitPart[]): 
   if (tx.is_transfer) throw new SplitError('Un giroconto non si divide in categorie.');
   const clean = parts.filter((p) => p.amount_cents !== 0);
   if (clean.some((p) => p.amount_cents < 0)) throw new SplitError('Gli importi delle parti vanno scritti senza segno.');
-  const total = splitTotal(db, parentId);
+  // le quote degli altri (spesa condivisa, gruppi: parti con plan_ref) restano dove sono: si divide solo il resto
+  const shared = Number(db.get<{ s: number }>('SELECT COALESCE(SUM(amount_cents), 0) AS s FROM transactions WHERE split_of = ? AND plan_ref IS NOT NULL', [parentId])?.s ?? 0);
+  const total = splitTotal(db, parentId) - shared;
   const sign = total < 0 ? -1 : 1;
   const sum = clean.reduce((s, p) => s + p.amount_cents, 0);
   if (sum >= Math.abs(total)) throw new SplitError('Le parti superano il totale: all’originale deve restare almeno un centesimo.');
   const ids: number[] = [];
   db.transaction(() => {
     // via le parti vecchie: il trigger rimette i loro importi nell'originale
-    db.run('DELETE FROM transactions WHERE split_of = ?', [parentId], false);
+    db.run('DELETE FROM transactions WHERE split_of = ? AND plan_ref IS NULL', [parentId], false);
     for (const p of clean) {
       ids.push(
         db.run(
@@ -65,5 +67,5 @@ export function splitTransaction(db: Db, parentId: number, parts: SplitPart[]): 
 
 /** Riunisce lo scontrino: cancella le parti, l'importo torna tutto all'originale. */
 export function mergeSplit(db: Db, parentId: number) {
-  db.run('DELETE FROM transactions WHERE split_of = ?', [parentId]);
+  db.run('DELETE FROM transactions WHERE split_of = ? AND plan_ref IS NULL', [parentId]);
 }

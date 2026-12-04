@@ -75,6 +75,8 @@ export function savePersonLoan(db: Db, l: PersonLoanInput, id?: number, txId?: n
 
 export function deletePersonLoan(db: Db, id: number) {
   db.transaction(() => {
+    // le quote di una spesa condivisa tornano nella spesa (trigger tx_split_part_back), le entrate scritte da Quadra al saldo spariscono
+    db.run('DELETE FROM transactions WHERE plan_ref LIKE ? AND (split_of IS NOT NULL OR (notes = ? AND import_batch_id IS NULL))', [`p:${id}:%`, SETTLE_NOTE], false);
     unlinkLike(db, `p:${id}:%`);
     db.run('DELETE FROM person_loans WHERE id = ?', [id], false);
   });
@@ -110,6 +112,7 @@ function insertRepayment(db: Db, loanId: number, amount_cents: number, date: str
 
 export function deleteRepayment(db: Db, loanId: number, moveId: number) {
   db.transaction(() => {
+    db.run('DELETE FROM transactions WHERE plan_ref = ? AND notes = ? AND import_batch_id IS NULL', [`p:${loanId}:m${moveId}`, SETTLE_NOTE], false);
     unlinkLike(db, `p:${loanId}:m${moveId}`);
     db.run('DELETE FROM person_loan_moves WHERE id = ?', [moveId], false);
     refreshClosed(db, loanId);
@@ -122,6 +125,7 @@ export function unlinkTransaction(db: Db, txId: number) {
   const m = ref && /^p:(\d+):(o|m(\d+))$/.exec(ref);
   if (!m) return;
   if (m[3]) deleteRepayment(db, Number(m[1]), Number(m[3]));
+  else if (db.get('SELECT 1 FROM transactions WHERE id = ? AND split_of IS NOT NULL', [txId])) deletePersonLoan(db, Number(m[1])); // quota di una spesa condivisa
   else db.run('UPDATE transactions SET plan_ref = NULL, is_transfer = 0 WHERE id = ?', [txId]);
 }
 
@@ -194,4 +198,148 @@ export function peopleAlerts(db: Db, today = todayIso()): { level: 'rosso' | 'ar
     else if (d <= 3) out.push({ level: 'arancio', text: `${what}: ${d === 0 ? 'oggi' : d === 1 ? 'domani' : `entro ${d} giorni`}` });
   }
   return out;
+}
+
+// ---------- Spesa condivisa ----------
+// Ho pagato io per più persone (es. pizza 30 €): la parte degli altri diventa un credito verso ciascuno.
+// Il movimento si divide come uno scontrino: all'originale resta la mia parte (con la sua categoria),
+// ogni quota altrui è una parte (split_of) fuori dalle spese, collegata al credito con plan_ref "p:<id>:o".
+// Se il credito è tutto l'importo, è il movimento intero a diventare l'origine del credito.
+// Quando l'amico paga, saldo il credito su un conto: Quadra scrive l'entrata (che non conta come entrata
+// vera, perché sono soldi che tornano) e chiude il credito. Si riconosce dalla nota SETTLE_NOTE.
+
+export const SETTLE_NOTE = 'Scritto da Quadra al saldo del credito';
+
+export interface ShareInput {
+  person: string;
+  amount_cents: number;
+}
+
+export class ShareError extends Error {}
+
+export interface SharedCredit {
+  loan: PersonLoan;
+  /** movimento che porta la quota (la parte, o il movimento intero) */
+  tx_id: number;
+}
+
+/** Crediti nati da questo movimento (sue parti condivise, o il movimento stesso). */
+export function sharedCredits(db: Db, txId: number): SharedCredit[] {
+  const rows = db.all<{ id: number; plan_ref: string }>(
+    `SELECT id, plan_ref FROM transactions
+      WHERE (id = ? OR split_of = ?) AND plan_ref LIKE 'p:%:o' ORDER BY id`,
+    [txId, txId],
+  );
+  const out: SharedCredit[] = [];
+  for (const r of rows) {
+    const m = /^p:(\d+):o$/.exec(r.plan_ref);
+    const loan = m ? getPersonLoan(db, Number(m[1])) : null;
+    if (loan && loan.direction === 'dato') out.push({ loan, tx_id: r.id });
+  }
+  return out;
+}
+
+/** Movimento d'origine di un credito, se c'è (il movimento pagato, non la parte). */
+export function originOfLoan(db: Db, loanId: number): { id: number; date: string; description: string; account_id: number; total_cents: number } | null {
+  const r = db.get<{ id: number; split_of: number | null }>("SELECT id, split_of FROM transactions WHERE plan_ref = ? ORDER BY id LIMIT 1", [`p:${loanId}:o`]);
+  if (!r) return null;
+  const id = r.split_of ?? r.id;
+  const t = db.get<{ id: number; date: string; description: string; account_id: number }>('SELECT id, date, description, account_id FROM transactions WHERE id = ?', [id]);
+  if (!t) return null;
+  const tot = db.get<{ s: number }>('SELECT (SELECT amount_cents FROM transactions WHERE id = ?) + COALESCE((SELECT SUM(amount_cents) FROM transactions WHERE split_of = ?), 0) AS s', [id, id]);
+  return { ...t, total_cents: Number(tot?.s ?? 0) };
+}
+
+/**
+ * Segna come condivisa una spesa già salvata: un credito per ogni persona.
+ * Le quote si aggiungono a quelle già presenti; insieme devono lasciare almeno un centesimo a me,
+ * tranne quando c'è una sola persona e la spesa era tutta per lei.
+ */
+export function shareExpense(db: Db, txId: number, shares: ShareInput[], note?: string | null): number[] {
+  const tx = db.get<{ id: number; account_id: number; date: string; amount_cents: number; description: string; is_transfer: number; split_of: number | null; plan_ref: string | null; job_id: number | null }>(
+    'SELECT id, account_id, date, amount_cents, description, is_transfer, split_of, plan_ref, job_id FROM transactions WHERE id = ?',
+    [txId],
+  );
+  if (!tx) throw new ShareError('Movimento non trovato.');
+  if (tx.amount_cents >= 0) throw new ShareError('Si condivide una spesa (un’uscita).');
+  if (tx.split_of != null) throw new ShareError('Apri il movimento intero per condividerlo.');
+  if (tx.is_transfer || tx.plan_ref) throw new ShareError('Questo movimento è già un giroconto o un prestito.');
+  const clean = shares.map((s) => ({ person: s.person.trim(), amount_cents: Math.abs(Math.round(s.amount_cents)) })).filter((s) => s.person || s.amount_cents);
+  if (!clean.length) throw new ShareError('Scrivi almeno un nome e quanto ti deve.');
+  if (clean.some((s) => !s.person)) throw new ShareError('Manca il nome di una persona.');
+  if (clean.some((s) => s.amount_cents <= 0)) throw new ShareError(`Manca quanto ti deve ${clean.find((s) => s.amount_cents <= 0)!.person}.`);
+  const mine = -tx.amount_cents; // quanto resta oggi all'originale
+  const sum = clean.reduce((s, x) => s + x.amount_cents, 0);
+  const whole = clean.length === 1 && sum === mine;
+  if (sum > mine || (sum === mine && !whole)) throw new ShareError(`Le quote (${euro(sum / 100)}) superano la spesa: deve restare almeno un centesimo per te, oppure una sola persona per tutto.`);
+  if (whole && db.get('SELECT 1 FROM transactions WHERE split_of = ?', [txId])) throw new ShareError('Il movimento è già diviso: la quota deve lasciare qualcosa a te.');
+  const what = (note ?? tx.description).trim() || null;
+  const ids: number[] = [];
+  db.transaction(() => {
+    for (const s of clean) {
+      const loanId = db.run('INSERT INTO person_loans (person, direction, amount_cents, date, due_date, note) VALUES (?, ?, ?, ?, NULL, ?)', [s.person, 'dato', s.amount_cents, tx.date, what], false);
+      ids.push(loanId);
+      if (whole) {
+        linkTx(db, txId, `p:${loanId}:o`);
+      } else {
+        db.run(
+          `INSERT INTO transactions (account_id, date, amount_cents, description, category_id, notes, split_of, is_transfer, plan_ref, job_id)
+           VALUES (?, ?, ?, ?, NULL, ?, ?, 1, ?, ?)`,
+          [tx.account_id, tx.date, -s.amount_cents, tx.description, `Quota di ${s.person}`, txId, `p:${loanId}:o`, tx.job_id],
+          false,
+        );
+        db.run('UPDATE transactions SET amount_cents = amount_cents + ? WHERE id = ?', [s.amount_cents, txId], false);
+      }
+    }
+  });
+  return ids;
+}
+
+/** Quote uguali: totale diviso tra me e le altre persone (i centesimi in più restano a me). */
+export function equalShares(total_cents: number, others: number): number {
+  if (others <= 0) return 0;
+  return Math.floor(Math.abs(total_cents) / (others + 1));
+}
+
+/** Movimenti già sul conto che possono essere il pagamento dell'amico: entrate non collegate, dopo la spesa, importo fino al residuo. */
+export function settleCandidates(db: Db, loanId: number): { id: number; date: string; description: string; amount_cents: number; account: string }[] {
+  const l = getPersonLoan(db, loanId);
+  if (!l || l.residual_cents <= 0) return [];
+  return db.all(
+    `SELECT t.id, t.date, t.description, t.amount_cents, a.name AS account FROM transactions t JOIN accounts a ON a.id = t.account_id
+      WHERE t.amount_cents > 0 AND t.amount_cents <= ? AND t.date >= ? AND t.plan_ref IS NULL AND t.transfer_peer_id IS NULL AND t.is_transfer = 0
+      ORDER BY (t.amount_cents = ?) DESC, t.date DESC LIMIT 4`,
+    [l.residual_cents, l.date, l.residual_cents],
+  );
+}
+
+/**
+ * L'amico ha pagato: scrivo l'entrata sul conto scelto (fuori da entrate e spese) e la registro come
+ * restituzione. Senza importo salda tutto il residuo. Restituisce l'id del movimento creato.
+ */
+export function settleOnAccount(db: Db, loanId: number, accountId: number, date = todayIso(), amount_cents?: number): number {
+  const l = getPersonLoan(db, loanId);
+  if (!l) throw new ShareError('Credito non trovato.');
+  if (l.residual_cents <= 0) throw new ShareError('Questo credito è già saldato.');
+  const c = Math.min(Math.abs(amount_cents ?? l.residual_cents), l.residual_cents);
+  if (c <= 0) throw new ShareError('Importo non valido.');
+  const sign = l.direction === 'dato' ? 1 : -1;
+  return db.transaction(() => {
+    const txId = db.run(
+      'INSERT INTO transactions (account_id, date, amount_cents, description, notes) VALUES (?, ?, ?, ?, ?)',
+      [accountId, date, sign * c, `${l.direction === 'dato' ? 'Restituzione da' : 'Restituzione a'} ${l.person}${l.note ? ` · ${l.note}` : ''}`, SETTLE_NOTE],
+      false,
+    );
+    insertRepayment(db, loanId, c, date, null, txId);
+    return txId;
+  });
+}
+
+/** Messaggio per WhatsApp: ricorda all'amico quanto mi deve, con gentilezza. */
+export function creditMessage(l: Pick<PersonLoan, 'person' | 'note' | 'date' | 'residual_cents' | 'amount_cents' | 'repaid_cents'>, fmtDate: (d: string) => string): string {
+  const first = l.person.trim().split(/\s+/)[0] || l.person.trim();
+  const what = l.note ? ` per ${l.note}` : '';
+  const amount = euro(l.residual_cents / 100);
+  const part = l.repaid_cents > 0 ? ` (restano ${amount} su ${euro(l.amount_cents / 100)})` : '';
+  return `Ciao ${first}! Ti ricordo la tua parte${what} del ${fmtDate(l.date)}: ${amount}${part}. Quando puoi me la mandi? Grazie 🙂`;
 }

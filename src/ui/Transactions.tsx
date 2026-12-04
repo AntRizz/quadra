@@ -18,6 +18,7 @@ import * as splits from '../domain/splits';
 import { formatCents } from './privacy';
 import { TagsSheet, TagPicker, WarrantiesSheet, WarrantyField, SavedFilters, BulkBar } from './TxExtras';
 import { AiOrganizeButton } from './AiOrganize';
+import { SettleSheet, ShareDoneSheet, ShareFields, SharedCredits, emptyShare, parseShares, shareProblem, type ShareRow } from './Shared';
 
 const VKEY = 'quadra-tx-view';
 type TxView = 'lista' | 'tabella' | 'calendario';
@@ -88,7 +89,7 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
       {view === 'calendario' ? (
         <>
           <AccountStrip />
-          <CalendarView accountId={accountIds} onOpen={setEditing} />
+          <CalendarView accountId={accountIds} onOpen={setEditing} onNew={() => setEditing('new')} />
         </>
       ) : (<>
       <AccountStrip />
@@ -142,7 +143,9 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
                     <div className="row-title">{t.att_count ? <span aria-label="con scontrino">📎 </span> : null}{t.description || '(senza descrizione)'}</div>
                     <div className="row-sub">
                       {t.account_name} ·{' '}
-                      {t.is_transfer ? (
+                      {t.is_transfer && t.plan_ref?.startsWith('p:') ? (
+                        <span className="chip shared">{t.split_of != null ? `🤝 ${t.notes || 'quota condivisa'}` : t.amount_cents < 0 ? '🤝 prestito o credito' : '🤝 restituzione'}</span>
+                      ) : t.is_transfer ? (
                         <span className="chip transfer">Giroconto{t.peer_account_name ? (t.amount_cents < 0 ? ` → ${t.peer_account_name}` : ` ← ${t.peer_account_name}`) : ''}</span>
                       ) : t.category_label ? (
                         <span className={`chip ${t.category_source === 'storico' || t.category_source === 'dizionario' ? 'guess' : ''}`} title={t.category_source === 'storico' ? 'Proposta da movimenti simili' : t.category_source === 'dizionario' ? 'Proposta automatica: tocca per confermare' : undefined}>
@@ -156,7 +159,8 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
                       {t.review ? <span className="chip todo">{repo.REVIEW_LABEL[t.review as repo.ReviewReason]}</span> : null}
                       {t.tag_names ? t.tag_names.split(', ').map((n) => <span key={n} className="chip tag">🏷 {n}</span>) : null}
                       {t.warranty_until && t.warranty_until >= todayIso() ? <span className="chip" title={`In garanzia fino al ${formatDate(t.warranty_until)}`}>🛡</span> : null}
-                      {t.split_of != null ? <span className="chip" title="Parte di uno scontrino diviso">✂ parte</span> : t.split_count ? <span className="chip" title="Scontrino diviso su più categorie">✂ diviso in {t.split_count + 1}</span> : null}
+                      {t.shared_count ? <span className="chip shared" title="Spesa condivisa">🤝 condivisa con {t.shared_count}</span> : null}
+                      {t.split_of != null ? (t.plan_ref ? null : <span className="chip" title="Parte di uno scontrino diviso">✂ parte</span>) : t.split_count ? <span className="chip" title="Scontrino diviso su più categorie">✂ diviso in {t.split_count + 1}</span> : null}
                     </div>
                   </div>
                   <Money cents={t.amount_cents} signed />
@@ -221,8 +225,12 @@ function CategoryFilter({ value, onChange }: { value: number | 'nessuna' | null;
 
 export function TxEditor({ tx, defaultAccount, defaultDate, onClose }: { tx: repo.TxRow | null; defaultAccount: number | null; defaultDate?: string | null; onClose: () => void }) {
   const { db, toast } = useApp();
-  const firstAccount = useQuery((d) => repo.listAccounts(d)[0]?.id ?? null);
-  const [accountId, setAccountId] = useState<number | null>(tx?.account_id ?? defaultAccount ?? firstAccount);
+  // conto proposto: quello scelto in alto (un solo bottone acceso), altrimenti si sceglie (o l'unico conto che c'è)
+  const chosen = useSelectedAccounts();
+  const setChosen = useSetSelectedAccounts();
+  const single = chosen?.length === 1 ? chosen[0] : null;
+  const onlyAccount = useQuery((d) => { const a = repo.listAccounts(d); return a.length === 1 ? a[0].id : null; });
+  const [accountId, setAccountId] = useState<number | null>(tx?.account_id ?? defaultAccount ?? single ?? onlyAccount);
   const [date, setDate] = useState(tx?.date ?? defaultDate ?? todayIso());
   const [amount, setAmount] = useState(tx ? centsToInput(Math.abs(tx.amount_cents)) : '');
   const [isExpense, setIsExpense] = useState(tx ? tx.amount_cents < 0 : true);
@@ -236,7 +244,15 @@ export function TxEditor({ tx, defaultAccount, defaultDate, onClose }: { tx: rep
   const [askShare, setAskShare] = useState<{ id: number; name: string } | null>(null);
   const [splitting, setSplitting] = useState<number | null>(null);
   const parts = useQuery((d) => (tx ? splits.splitParts(d, tx.id) : []), [tx?.id]);
-  const isPart = tx?.split_of != null;
+  // spesa condivisa: le quote degli altri sono parti con plan_ref "p:…:o" (vedi peopleRepo)
+  const isSharedPart = tx?.split_of != null && !!tx.plan_ref?.startsWith('p:');
+  const isPart = tx?.split_of != null && !isSharedPart;
+  const sharedOf = isSharedPart ? tx!.split_of! : tx?.id ?? null;
+  const sharedCount = useQuery((d) => (sharedOf ? people.sharedCredits(d, sharedOf).length : 0), [sharedOf]);
+  const [sharing, setSharing] = useState(false);
+  const [shareRows, setShareRows] = useState<ShareRow[]>([emptyShare()]);
+  const [settling, setSettling] = useState<number | null>(null);
+  const [shareDone, setShareDone] = useState<number[] | null>(null);
   const jobs = useQuery((d) => (businessProfile(d) ? work.listJobs(d) : []));
   const [jobId, setJobId] = useState<number | null>(tx?.job_id ?? null);
   const [tagIds, setTagIds] = useState<number[]>(() => (tx ? extras.tagIdsOf(db, tx.id) : (() => { const a = extras.activeTag(db); return a ? [a] : []; })()));
@@ -246,8 +262,16 @@ export function TxEditor({ tx, defaultAccount, defaultDate, onClose }: { tx: rep
   function save() {
     let cents = inputToCents(amount.replace(/^-/, ''));
     if (cents == null || cents === 0) return setError('Importo non valido (es. 12,50).');
-    if (!accountId) return setError('Scegli un conto.');
+    if (!accountId) return setError('Scegli su che conto: tocca "Scegli il conto".');
     cents = isExpense ? -Math.abs(cents) : Math.abs(cents);
+    let shares: people.ShareInput[] = [];
+    if (sharing && isExpense) {
+      const parsed = parseShares(shareRows);
+      if (typeof parsed === 'string') return setError(parsed);
+      const problem = shareProblem(Math.abs(cents), parsed, !!tx && (parts.length > 0 || sharedCount > 0));
+      if (problem) return setError(problem);
+      shares = parsed;
+    }
     const id = tx
       ? (repo.updateTransaction(db, tx.id, { date, amount_cents: cents, description, category_id: category, notes }), tx.id)
       : repo.addTransaction(db, { account_id: accountId, date, amount_cents: cents, description, category_id: category, notes });
@@ -265,6 +289,20 @@ export function TxEditor({ tx, defaultAccount, defaultDate, onClose }: { tx: rep
         toast(`Regola creata per "${pattern}". ${n ? `Applicata a ${n} movimenti già presenti.` : ''}`);
       }
     }
+    let loanIds: number[] = [];
+    if (shares.length) {
+      try {
+        loanIds = people.shareExpense(db, id, shares, description);
+      } catch (e) {
+        return setError((e as Error).message);
+      }
+    }
+    // nuovo movimento su un altro conto rispetto a quello acceso in alto: si accende quello scelto
+    if (!tx && single != null && accountId !== single) {
+      setChosen([accountId]);
+      toast(`Movimento su ${repo.listAccounts(db).find((a) => a.id === accountId)?.name ?? 'un altro conto'}: ora guardi quel conto.`);
+    }
+    if (loanIds.length) return setShareDone(loanIds);
     const ask = shouldAskShare(db, category);
     if (ask && isExpense) return setAskShare(ask);
     onClose();
@@ -276,6 +314,8 @@ export function TxEditor({ tx, defaultAccount, defaultDate, onClose }: { tx: rep
     onClose();
   }
 
+  if (shareDone) return <ShareDoneSheet loanIds={shareDone} onClose={onClose} />;
+  if (settling != null) return <SettleSheet loanId={settling} onClose={() => setSettling(null)} />;
   if (askShare) return <SharePrompt category={askShare} onClose={onClose} />;
   if (splitting != null) return <SplitEditor parentId={splitting} onClose={onClose} />;
   // il foglio del prestito sostituisce quello del movimento (niente fogli sovrapposti)
@@ -284,7 +324,12 @@ export function TxEditor({ tx, defaultAccount, defaultDate, onClose }: { tx: rep
 
   return (
     <Sheet title={tx ? 'Movimento' : 'Nuovo movimento'} onClose={onClose}>
-      {link ? (
+      {sharedOf && sharedCount > 0 ? (
+        <>
+          {isSharedPart && <p className="small muted">È la quota di un&rsquo;altra persona nella spesa condivisa: non è una tua spesa.</p>}
+          <SharedCredits txId={sharedOf} onSettle={setSettling} />
+        </>
+      ) : link ? (
         <div className="card soft">
           <p>
             {link.role === 'origine'
@@ -327,7 +372,7 @@ export function TxEditor({ tx, defaultAccount, defaultDate, onClose }: { tx: rep
       </div>
       <div className="grid2">
         <Field label="Importo (€)">
-          <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" disabled={isPart || parts.length > 0} />
+          <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" disabled={isPart || isSharedPart || parts.length > 0 || sharedCount > 0} />
         </Field>
         <Field label="Data">
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
@@ -351,6 +396,15 @@ export function TxEditor({ tx, defaultAccount, defaultDate, onClose }: { tx: rep
         <Field label="Lavoro (appezzamento o commessa)">
           <Picker value={jobId} onChange={setJobId} title="Lavoro" options={[{ value: null, label: 'Nessuno' }, ...jobs.map((j) => ({ value: j.id as number | null, label: j.name, sub: j.kind === 'appezzamento' ? j.crop ?? undefined : j.client ?? undefined }))]} />
         </Field>
+      )}
+      {isExpense && !tx?.is_transfer && !tx?.plan_ref && !isPart && !isSharedPart && (
+        <>
+          <label className="check share-check">
+            <input type="checkbox" checked={sharing} onChange={(e) => setSharing(e.target.checked)} />
+            {sharedCount > 0 ? 'Aggiungi un’altra persona alla spesa condivisa' : 'Spesa condivisa: ho pagato anche per altri'}
+          </label>
+          {sharing && <ShareFields rows={shareRows} onChange={setShareRows} total_cents={inputToCents(amount.replace(/^-/, '')) ?? 0} />}
+        </>
       )}
       <TagPicker value={tagIds} onChange={setTagIds} />
       {isExpense && !tx?.is_transfer && <WarrantyField date={date} value={warranty} onChange={setWarranty} />}

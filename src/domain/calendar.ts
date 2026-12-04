@@ -51,7 +51,8 @@ export function calendarMonth(db: Db, month: string, today = todayIso(), account
   let planned = 0;
   if (to >= today) {
     for (const it of agenda(db, from < today ? today : from, to)) {
-      if (ids.length && it.reminder && it.reminder.account_id && !ids.includes(it.reminder.account_id)) continue;
+      // con dei conti scelti in alto: solo scadenze e rate che partono da quei conti
+      if (ids.length && (it.account_id == null || !ids.includes(it.account_id))) continue;
       // le scadenze già passate restano in agenda come "prossima": nel calendario le mostro oggi
       const date = it.date < today ? today : it.date;
       if (date < from || date > to) continue;

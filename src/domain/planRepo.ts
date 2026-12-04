@@ -332,6 +332,8 @@ export interface AgendaItem {
   invoice_id?: number;
   estimated?: boolean;
   scope: Scope;
+  /** conto da cui parte (scadenza o rata collegata a un conto), se si sa */
+  account_id?: number | null;
 }
 
 export function agenda(db: Db, from: string, to: string): AgendaItem[] {
@@ -340,7 +342,7 @@ export function agenda(db: Db, from: string, to: string): AgendaItem[] {
     const rs = reminderScope(db, r);
     for (const d of occurrences(r, '0000-01-01', to)) {
       if (d < from && d !== r.due_date) continue; // le scadute restano solo come prossima scadenza
-      items.push({ key: `r${r.id}-${d}`, date: d, title: r.title, amount_cents: r.amount_cents, source: 'scadenza', reminder: r, scope: rs });
+      items.push({ key: `r${r.id}-${d}`, date: d, title: r.title, amount_cents: r.amount_cents, source: 'scadenza', reminder: r, scope: rs, account_id: r.account_id ?? null });
     }
   }
   for (const l of listLoans(db)) {
@@ -350,7 +352,7 @@ export function agenda(db: Db, from: string, to: string): AgendaItem[] {
     for (const rata of schedule) {
       if (rata.date < from || rata.date > to || paid.has(rata.n)) continue;
       // il numero di rate non è il numero di mesi se le rate sono trimestrali, semestrali o annuali
-      items.push({ key: `l${l.id}-${rata.n}`, date: rata.date, title: `${l.name}: rata ${rata.n}/${schedule.length}`, amount_cents: -rata.payment_cents, source: 'rata', loan_id: l.id, scope: ls });
+      items.push({ key: `l${l.id}-${rata.n}`, date: rata.date, title: `${l.name}: rata ${rata.n}/${schedule.length}`, amount_cents: -rata.payment_cents, source: 'rata', loan_id: l.id, scope: ls, account_id: l.account_id ?? null });
     }
   }
   if (businessProfile(db)) {
