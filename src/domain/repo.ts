@@ -55,6 +55,11 @@ export function createAccount(db: Db, a: AccountInput): number {
 }
 
 export function updateAccount(db: Db, id: number, a: AccountInput & { archived?: boolean }) {
+  const prev = db.get<{ ob: number; od: string | null }>('SELECT opening_balance_cents AS ob, opening_date AS od FROM accounts WHERE id = ?', [id]);
+  // saldo iniziale riscritto a mano: il vecchio punto fermo preso dal saldo scritto non vale più
+  if (prev && (Number(prev.ob) !== (a.opening_balance_cents ?? 0) || prev.od !== (a.opening_date ?? null))) {
+    db.run('DELETE FROM import_batches WHERE account_id = ? AND file_name = ? AND rows_total = 0', [id, OPENING_ANCHOR_FILE]);
+  }
   db.run(
     `UPDATE accounts SET name = ?, kind = ?, institution = ?, currency = ?, opening_balance_cents = ?, opening_date = ?, archived = ?, scope = ?, color = ?, note = ?
       WHERE id = ?`,
@@ -424,6 +429,8 @@ export interface ImportSummary {
    * resta allineato a quello (aligned_to) e after_cents dice quanto risulta alla data di questo file.
    */
   balance?: { date: string; file_cents: number; app_cents: number; adjusted_cents: number; after_cents: number; aligned_to: string } | null;
+  /** Movimenti importati con data non successiva al saldo fissato del conto: vanno nello storico, il saldo di oggi non cambia. */
+  older?: { count: number; date: string } | null;
 }
 
 /**
@@ -461,6 +468,65 @@ export function realignBalance(db: Db, accountId: number): { date: string; adjus
   return { date: a.d, adjusted_cents: diff };
 }
 
+/** Nome del punto fermo creato dal saldo scritto nel conto (configurazione guidata o scheda del conto). */
+export const OPENING_ANCHOR_FILE = 'Saldo inserito nel conto';
+
+/**
+ * Il saldo scritto nel conto con la sua data è un punto fermo: i movimenti più vecchi ci sono già
+ * dentro, quindi importarli dopo non deve cambiare il saldo di oggi.
+ * Se il saldo è stato scritto quel giorno stesso (configurazione guidata), vale a fine giornata e
+ * comprende i movimenti di quel giorno; se è di una data passata, vale a inizio giornata
+ * ("saldo prima del primo movimento"). Serve solo finché il conto non ha altri saldi fissati
+ * (file con saldo, "Allinea al saldo della banca").
+ */
+export function openingAnchor(db: Db, accountId: number): { date: string; balance_cents: number; older: number } | null {
+  const a = db.get<{ ob: number; od: string | null; created: string }>(
+    'SELECT opening_balance_cents AS ob, opening_date AS od, created_at AS created FROM accounts WHERE id = ?',
+    [accountId],
+  );
+  if (!a?.od) return null;
+  if (db.get('SELECT 1 AS x FROM import_batches WHERE account_id = ? AND balance_date IS NOT NULL LIMIT 1', [accountId])) return null;
+  const date = a.od >= String(a.created).slice(0, 10) ? a.od : addDays(a.od, -1);
+  // senza altri punti fermi il saldo iniziale è ancora quello scritto: valeva il giorno indicato,
+  // più i movimenti di quel giorno già presenti se vale a fine giornata
+  const r = db.get<{ same: number; older: number }>(
+    `SELECT COALESCE(SUM(CASE WHEN date >= ? AND date <= ? THEN amount_cents END), 0) AS same,
+            COUNT(CASE WHEN date < ? THEN 1 END) AS older
+       FROM transactions WHERE account_id = ?`,
+    [a.od, date, a.od, accountId],
+  );
+  return { date, balance_cents: Number(a.ob) + Number(r?.same ?? 0), older: Number(r?.older ?? 0) };
+}
+
+/**
+ * Fissa il saldo scritto nel conto come punto fermo (se serve) e riallinea il conto: i movimenti
+ * precedenti restano nello storico ma non cambiano il saldo. Si annulla come un import.
+ * Restituisce la correzione applicata al saldo iniziale, o null se non c'era niente da fissare.
+ */
+export function fixOpeningAnchor(db: Db, accountId: number): { date: string; adjusted_cents: number } | null {
+  return db.transaction(() => pinOpening(db, accountId));
+}
+
+function pinOpening(db: Db, accountId: number): { date: string; adjusted_cents: number } | null {
+  const o = openingAnchor(db, accountId);
+  if (!o) return null;
+  const batchId = db.run(
+    `INSERT INTO import_batches (account_id, file_name, rows_total, rows_new, rows_duplicate, balance_date, balance_file_cents)
+     VALUES (?, ?, 0, 0, 0, ?, ?)`,
+    [accountId, OPENING_ANCHOR_FILE, o.date, o.balance_cents],
+    false,
+  );
+  const r = realignBalance(db, accountId)!;
+  if (r.adjusted_cents) db.run('UPDATE import_batches SET balance_adjust_cents = ? WHERE id = ?', [r.adjusted_cents, batchId], false);
+  return { date: o.date, adjusted_cents: r.adjusted_cents };
+}
+
+/** Data del saldo fissato più recente del conto (file, saldo della banca o saldo scritto nel conto). */
+export function anchorDate(db: Db, accountId: number): string | null {
+  const r = db.get<{ d: string | null }>('SELECT MAX(balance_date) AS d FROM import_batches WHERE account_id = ?', [accountId]);
+  return r?.d ?? openingAnchor(db, accountId)?.date ?? null;
+}
+
 /** Saldo del conto calcolato dall'app a una certa data (compresa). */
 export function balanceAt(db: Db, accountId: number, date: string): number {
   const r = db.get<{ b: number }>(
@@ -483,6 +549,10 @@ export function importRows(
   const dict = dictionaryResolver(db);
   const self = selfTransferCheck(db);
   return db.transaction(() => {
+    // movimenti più vecchi del saldo scritto nel conto: quel saldo diventa il punto fermo prima di inserirli
+    const opening = openingAnchor(db, accountId);
+    const firstNew = rows.reduce<string | null>((m, r) => (m == null || r.date < m ? r.date : m), null);
+    if (opening && firstNew != null && firstNew <= opening.date) pinOpening(db, accountId);
     const batchId = db.run(
       'INSERT INTO import_batches (account_id, file_name, rows_total, rows_new, rows_duplicate) VALUES (?, ?, ?, 0, 0)',
       [accountId, fileName, rows.length],
@@ -530,7 +600,14 @@ export function importRows(
       const r = realignBalance(db, accountId);
       if (r && r.adjusted_cents !== 0) db.run('UPDATE import_batches SET balance_adjust_cents = ? WHERE id = ?', [r.adjusted_cents, batchId], false);
     }
-    return { total: rows.length, inserted: newIds.length, duplicates: rows.length - newIds.length, categorized, transfers, batchId, balance };
+    // movimenti nuovi non più recenti del saldo fissato (che non è il saldo di questo file): solo storico
+    let older: ImportSummary['older'] = null;
+    const fixed = db.get<{ d: string | null }>('SELECT MAX(balance_date) AS d FROM import_batches WHERE account_id = ? AND id <> ?', [accountId, batchId])?.d ?? null;
+    if (fixed && newIds.length && !(endBalance && endBalance.date >= fixed)) {
+      const n = db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM transactions WHERE id IN (${newIds.map(() => '?').join(',')}) AND date <= ?`, [...newIds, fixed]);
+      if (n?.n) older = { count: Number(n.n), date: fixed };
+    }
+    return { total: rows.length, inserted: newIds.length, duplicates: rows.length - newIds.length, categorized, transfers, batchId, balance, older };
   });
 }
 

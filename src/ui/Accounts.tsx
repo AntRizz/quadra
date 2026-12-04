@@ -160,6 +160,7 @@ function AccountEditor({ account, onClose }: { account: repo.AccountWithBalance 
           <input type="date" value={openingDate} onChange={(e) => setOpeningDate(e.target.value)} />
         </Field>
       </div>
+      {account && !isValued(account.kind) && <OlderMovements account={account} onDone={onClose} />}
       {account && !isValued(account.kind) && <RealBalance account={account} onDone={onClose} />}
       {(hasBiz || scope === 'impresa') && (
         <Field label="Di chi è" group>
@@ -180,6 +181,30 @@ function AccountEditor({ account, onClose }: { account: repo.AccountWithBalance 
         <button className="btn primary" onClick={save}>Salva</button>
       </div>
     </Sheet>
+  );
+}
+
+/**
+ * Conto con movimenti più vecchi del saldo scritto (importati prima della correzione 1.4.2):
+ * il saldo li conta due volte. Un tasto li lascia nello storico e rimette il saldo scritto.
+ */
+function OlderMovements({ account, onDone }: { account: repo.AccountWithBalance; onDone: () => void }) {
+  const { db, toast } = useApp();
+  const o = useQuery((d) => repo.openingAnchor(d, account.id), [account.id]);
+  if (!o || !o.older) return null;
+  function apply() {
+    const r = repo.fixOpeningAnchor(db, account.id);
+    toast(r?.adjusted_cents ? `Saldo corretto di ${centsToInput(r.adjusted_cents)} €: i movimenti vecchi restano nello storico.` : 'Il saldo era già giusto.');
+    onDone();
+  }
+  return (
+    <div className="card soft">
+      <p className="small">
+        Questo conto ha {o.older === 1 ? '1 movimento' : `${o.older} movimenti`} più vecchi del saldo che hai scritto ({formatDate(account.opening_date!)}). Se quel saldo era già quello vero, ora vengono contati due volte.
+        Al {formatDate(o.date)} il saldo dovrebbe essere <Money cents={o.balance_cents} />.
+      </p>
+      <button className="btn" onClick={apply}>Tienili solo nello storico</button>
+    </div>
   );
 }
 

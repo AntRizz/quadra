@@ -26,6 +26,8 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
   const [summary, setSummary] = useState<(repo.ImportSummary & { matched?: MatchResult; people?: number }) | null>(null);
 
   const account = accounts.find((a) => a.id === accountId);
+  // saldo già fissato nel conto (scritto nella configurazione, da un file o dalla banca)
+  const fixedDate = useQuery((d) => (accountId ? repo.anchorDate(d, accountId) : null), [accountId, summary?.batchId]);
   // movimenti dell'ultimo import ancora da sistemare (senza categoria o con categoria solo proposta)
   const aiIds = useQuery(
     (d) => (summary ? d.all<{ id: number }>("SELECT id FROM transactions WHERE import_batch_id = ? AND review IN ('senza_categoria', 'proposta')", [summary.batchId]).map((r) => r.id) : []),
@@ -178,6 +180,7 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
           {parsed.rows.some((r) => r.currency && r.currency !== (account?.currency ?? 'EUR')) && (
             <p className="warn">Alcune righe sono in una valuta diversa da quella del conto: verranno importate con l&rsquo;importo originale.</p>
           )}
+          <OlderNote rows={parsed.rows} fixedDate={fixedDate} fileDate={fileBal?.date ?? null} />
           <button className="btn primary wide" disabled={!parsed.rows.length} onClick={doImport}>
             Importa {parsed.rows.length} movimenti in {account?.name}
           </button>
@@ -208,6 +211,7 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
               </li>
             ))}
           </ul>
+          <OlderNote rows={structured.rows} fixedDate={fixedDate} fileDate={structured.endBalance?.date ?? null} />
           <button className="btn primary wide" onClick={doImportStructured}>
             Importa {structured.rows.length} movimenti in {account?.name}
           </button>
@@ -230,6 +234,11 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
               </li>
             )}
             {!!summary.people && <li>{summary.people} restituzioni di prestiti tra persone riconosciute</li>}
+            {summary.older && (
+              <li>
+                {summary.older.count === 1 ? '1 movimento è' : `${summary.older.count} movimenti sono`} del {formatDate(summary.older.date)} o precedenti, già compresi nel saldo fissato a quella data: {summary.older.count === 1 ? 'è entrato' : 'sono entrati'} nello storico e nei grafici, il saldo di oggi non è cambiato.
+              </li>
+            )}
             {summary.balance && (
               <li>
                 Saldo al {formatDate(summary.balance.date)} secondo il file: <Money cents={summary.balance.file_cents} />
@@ -331,5 +340,19 @@ function MappingEditor({ grid, mapping, onChange }: { grid: Grid; mapping: Colum
         Inverti i segni (alcune carte di credito scrivono le spese come numeri positivi)
       </label>
     </div>
+  );
+}
+
+/** Avviso prima dell'import: i movimenti non più recenti del saldo fissato non cambiano il saldo di oggi. */
+function OlderNote({ rows, fixedDate, fileDate }: { rows: { date: string }[]; fixedDate: string | null; fileDate: string | null }) {
+  // se il file porta un saldo più recente, è quello a fissare il conto
+  if (!fixedDate || (fileDate && fileDate >= fixedDate)) return null;
+  const n = rows.filter((r) => r.date <= fixedDate).length;
+  if (!n) return null;
+  return (
+    <p className="ok-note small">
+      {n === rows.length ? 'Tutti i movimenti' : `${n} movimenti su ${rows.length}`} sono del {formatDate(fixedDate)} o precedenti, quando il saldo del conto era già fissato:
+      entrano nello storico e nei grafici ma <b>non cambiano il saldo di oggi</b>.
+    </p>
   );
 }
