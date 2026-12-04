@@ -22,6 +22,7 @@ Legenda: ✅ fatto · 🔄 in corso · ⏭️ prossimo · 🗓️ in programma �
 | 1.4 | 03/12/2026 | Guida introduttiva, tasto "Nascondi i saldi", esporta in PDF/Excel/CSV/JSON, unione dei doppioni tra spese a mano e import, correzioni: export CSV su Android (ora conferma dove salva) e notifiche delle scadenze (non chiedono più la sveglia esatta) |
 | 1.4.1 | 03/12/2026 | Sblocco con impronta affidabile su Android: la finestra si apre solo con l'app davvero in primo piano, si riapre da sola se il sistema la chiude, una richiesta alla volta, il PIN resta sempre usabile, messaggi chiari (annullata, troppi tentativi) |
 | 1.4.2 | 04/12/2026 | Saldo scritto nel conto come punto fermo: i movimenti importati con data precedente entrano nello storico e nei grafici senza cambiare il saldo di oggi, avviso prima dell'import, tasto per sistemare i conti già toccati |
+| 1.5.0 | 04/12/2026 | Calendario per conto (con un conto acceso in alto: solo i suoi movimenti, scadenze e rate; nuovo movimento già su quel conto, cambiandolo si accende l'altro; con "Tutti" il conto si sceglie). Spesa condivisa: interruttore nel movimento, nome e quota di ogni persona (anche parti uguali), credito automatico, promemoria WhatsApp già scritto, "Ha pagato" con scelta del conto che scrive l'entrata e chiude il credito |
 
 ## 2. Cosa stiamo facendo e cosa faremo
 
@@ -114,6 +115,7 @@ Rivedere fatture, IVA, tasse stimate, finanza, campo e lavoro; completare ciò c
 ### C · Pubblicità discreta e spese condivise
 - **Pubblicità:** solo nell'app Android gratuita, un banner in fondo ad alcune schermate (mai su PIN, configurazione, import, inserimento, backup), niente pubblicità a schermo intero. L'abbonamento la toglie. Nessuna pubblicità sul sito. Resta spenta (ID di prova) finché non c'è l'account AdMob.
 - **Spese condivise:** gruppi con divisione uguale, per importi, percentuali o quote; collette; richieste di denaro (IBAN, QR EPC, PayPal.me); chi deve cosa a chi. Senza server: i gruppi si condividono con un file.
+- **Spesa condivisa dal movimento (1.5.0):** interruttore "Spesa condivisa" in ogni nuovo movimento o spesa già salvata; ogni persona diventa un credito in Prestiti tra persone, con promemoria WhatsApp e "Ha pagato" che chiede il conto e chiude il credito. Riusa i prestiti tra persone (nessuna tabella nuova).
 
 ### D · Spesa e risparmio
 Lista della spesa e controllo dei costi per aiutare a risparmiare, collegati ai movimenti importati. La base (Piano › Spesa: lista, prezzi segnati, abbinamento del pagamento) è già scritta e testata in una PR in bozza; prima dell'unione va allineata a main.

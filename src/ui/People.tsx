@@ -5,6 +5,7 @@ import { daysUntil } from '../domain/plans';
 import { formatDate, todayIso } from '../domain/dates';
 import { formatCents } from './privacy';
 import type { TxRow } from '../domain/repo';
+import { SettleSheet, sendReminder } from './Shared';
 
 const DIR_OPTIONS = [
   { value: 'dato' as const, label: 'Ho prestato' },
@@ -79,8 +80,10 @@ function PersonDetail({ id, onClose, onEdit }: { id: number; onClose: () => void
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(todayIso());
   const [error, setError] = useState<string | null>(null);
+  const [settle, setSettle] = useState(false);
   if (!loan) return null;
   const l = loan;
+  if (settle) return <SettleSheet loanId={l.id} onClose={() => setSettle(false)} />;
   function repay() {
     const c = inputToCents(amount.replace(/^-/, '')) ?? (amount.trim() ? null : l.residual_cents);
     if (c == null || c <= 0) return setError('Importo non valido.');
@@ -115,9 +118,15 @@ function PersonDetail({ id, onClose, onEdit }: { id: number; onClose: () => void
           </ul>
         </>
       )}
+      {!l.closed && l.direction === 'dato' && (
+        <div className="actions">
+          <button className="btn" onClick={() => sendReminder(db, l)}>Ricordaglielo su WhatsApp</button>
+          <button className="btn primary" onClick={() => setSettle(true)}>Ha pagato: scegli il conto</button>
+        </div>
+      )}
       {!l.closed && (
         <>
-          <h3>{l.direction === 'dato' ? 'Mi ha restituito' : 'Ho restituito'}</h3>
+          <h3>{l.direction === 'dato' ? 'Mi ha restituito (senza conto)' : 'Ho restituito'}</h3>
           <div className="grid2">
             <Field label="Importo (€)"><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={centsToInput(l.residual_cents)} /></Field>
             <Field label="Data"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
