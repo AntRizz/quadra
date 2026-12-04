@@ -335,11 +335,34 @@ export function settleOnAccount(db: Db, loanId: number, accountId: number, date 
   });
 }
 
-/** Messaggio per WhatsApp: ricorda all'amico quanto mi deve, con gentilezza. */
-export function creditMessage(l: Pick<PersonLoan, 'person' | 'note' | 'date' | 'residual_cents' | 'amount_cents' | 'repaid_cents'>, fmtDate: (d: string) => string): string {
-  const first = l.person.trim().split(/\s+/)[0] || l.person.trim();
-  const what = l.note ? ` per ${l.note}` : '';
-  const amount = euro(l.residual_cents / 100);
-  const part = l.repaid_cents > 0 ? ` (restano ${amount} su ${euro(l.amount_cents / 100)})` : '';
-  return `Ciao ${first}! Ti ricordo la tua parte${what} del ${fmtDate(l.date)}: ${amount}${part}. Quando puoi me la mandi? Grazie 🙂`;
+/** Quando: "oggi", "ieri" o "il 3 dicembre" (con l'anno se diverso da quello di oggi). */
+export function whenWords(date: string, today = todayIso()): string {
+  const d = new Date(`${date}T12:00:00Z`).getTime();
+  const t = new Date(`${today}T12:00:00Z`).getTime();
+  const days = Math.round((t - d) / 86_400_000);
+  if (days === 0) return 'oggi';
+  if (days === 1) return 'ieri';
+  const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+  const day = Number(date.slice(8, 10));
+  return `${day === 1 || day === 8 || day === 11 ? "l'" : 'il '}${day} ${MESI[Number(date.slice(5, 7)) - 1]}${date.slice(0, 4) !== today.slice(0, 4) ? ` ${date.slice(0, 4)}` : ''}`;
+}
+
+/** Nome del profilo (configurazione guidata), altrimenti quello per i giroconti; vuoto se non c'è. */
+export function myName(db: Db): string {
+  try {
+    const p = JSON.parse(db.getMeta('profile') ?? 'null') as { name?: string } | null;
+    if (p?.name?.trim()) return p.name.trim();
+  } catch { /* profilo illeggibile: si usa l'altro nome */ }
+  return (db.getMeta('owner_name') ?? '').trim();
+}
+
+/**
+ * Messaggio per WhatsApp (testo voluto da Anto, 04/12):
+ * "Ciao Marco, ieri ci siamo divertiti! Ricordati poi di mandarmi 15,00 € per Pizza. Grazie,
+ *  Dall'app Quadra di Anto"
+ */
+export function creditMessage(l: Pick<PersonLoan, 'person' | 'note' | 'date' | 'residual_cents'>, from = '', today = todayIso()): string {
+  const quando = whenWords(l.date, today);
+  const what = l.note?.trim() ? ` per ${l.note.trim()}` : '';
+  return `Ciao ${l.person.trim()}, ${quando} ci siamo divertiti! Ricordati poi di mandarmi ${euro(l.residual_cents / 100)}${what}. Grazie,\nDall'app Quadra${from.trim() ? ` di ${from.trim()}` : ''}`;
 }

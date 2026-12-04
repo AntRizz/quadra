@@ -33,7 +33,12 @@ describe('spesa condivisa', () => {
     expect(people.peopleTotals(db).credits_cents).toBe(1500);
     expect(people.sharedCredits(db, tx).map((c) => c.loan.person)).toEqual(['Marco']);
     expect(splits.splitParts(db, tx)).toHaveLength(0); // la quota non è una "parte di categoria"
-    expect(people.creditMessage(people.getPersonLoan(db, loan)!, (d) => d)).toContain('15,00');
+    expect(people.creditMessage(people.getPersonLoan(db, loan)!, 'Profilo Prova', '2026-12-04')).toBe(
+      "Ciao Marco, ieri ci siamo divertiti! Ricordati poi di mandarmi 15,00\u00a0€ per Pizzeria. Grazie,\nDall'app Quadra di Profilo Prova",
+    );
+    expect(people.whenWords('2026-12-04', '2026-12-04')).toBe('oggi');
+    expect(people.whenWords('2026-11-08', '2026-12-04')).toBe("l'8 novembre");
+    expect(people.whenWords('2025-12-30', '2026-01-04')).toBe('il 30 dicembre 2025');
 
     // Marco paga: scelgo il conto, entrata scritta, credito chiuso, nessun guadagno finto
     people.settleOnAccount(db, loan, altro, '2026-12-05');

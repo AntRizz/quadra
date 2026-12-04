@@ -120,7 +120,7 @@ function PersonDetail({ id, onClose, onEdit }: { id: number; onClose: () => void
       )}
       {!l.closed && l.direction === 'dato' && (
         <div className="actions">
-          <button className="btn" onClick={() => sendReminder(l)}>Ricordaglielo su WhatsApp</button>
+          <button className="btn" onClick={() => sendReminder(db, l)}>Ricordaglielo su WhatsApp</button>
           <button className="btn primary" onClick={() => setSettle(true)}>Ha pagato: scegli il conto</button>
         </div>
       )}

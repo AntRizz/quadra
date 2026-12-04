@@ -8,6 +8,7 @@ import { listAccounts } from '../domain/repo';
 import { formatDate, todayIso } from '../domain/dates';
 import { formatCents } from './privacy';
 import { openWhatsApp } from '../platform/support';
+import type { Db } from '../db/database';
 
 export interface ShareRow {
   person: string;
@@ -71,8 +72,8 @@ export function ShareFields({ rows, onChange, total_cents }: { rows: ShareRow[];
   );
 }
 
-export function sendReminder(l: people.PersonLoan) {
-  openWhatsApp(people.creditMessage(l, formatDate));
+export function sendReminder(db: Db, l: people.PersonLoan) {
+  openWhatsApp(people.creditMessage(l, people.myName(db)));
 }
 
 /** Crediti nati da un movimento: chi deve quanto, con WhatsApp, "Ha pagato" e "Togli". */
@@ -91,7 +92,7 @@ export function SharedCredits({ txId, onSettle }: { txId: number; onSettle: (loa
               <div className="row-sub">{l.closed ? `saldato · ${formatCents(l.amount_cents)}` : `ti deve ${formatCents(l.residual_cents)}${l.repaid_cents ? ` di ${formatCents(l.amount_cents)}` : ''}`}</div>
             </div>
             <span className="shared-actions">
-              {!l.closed && <button type="button" className="btn small" onClick={() => sendReminder(l)} aria-label={`Ricorda a ${l.person} su WhatsApp`}>WhatsApp</button>}
+              {!l.closed && <button type="button" className="btn small" onClick={() => sendReminder(db, l)} aria-label={`Ricorda a ${l.person} su WhatsApp`}>WhatsApp</button>}
               {!l.closed && <button type="button" className="btn small primary" onClick={() => onSettle(l.id)}>Ha pagato</button>}
               <button
                 type="button"
@@ -113,6 +114,7 @@ export function SharedCredits({ txId, onSettle }: { txId: number; onSettle: (loa
 
 /** Subito dopo aver salvato una spesa condivisa: un tasto WhatsApp per ogni persona. */
 export function ShareDoneSheet({ loanIds, onClose }: { loanIds: number[]; onClose: () => void }) {
+  const { db } = useApp();
   const loans = useQuery((d) => loanIds.map((id) => people.getPersonLoan(d, id)).filter((l): l is people.PersonLoan => !!l), [loanIds.join()]);
   return (
     <Sheet title="Spesa condivisa salvata" onClose={onClose}>
@@ -124,7 +126,7 @@ export function ShareDoneSheet({ loanIds, onClose }: { loanIds: number[]; onClos
               <div className="row-title">{l.person}</div>
               <div className="row-sub">ti deve {formatCents(l.residual_cents)}</div>
             </div>
-            <button type="button" className="btn small primary" onClick={() => sendReminder(l)}>Manda su WhatsApp</button>
+            <button type="button" className="btn small primary" onClick={() => sendReminder(db, l)}>Manda su WhatsApp</button>
           </li>
         ))}
       </ul>
