@@ -24,7 +24,7 @@ export function calendarDay(): string | null {
   return pickedDay;
 }
 
-export function CalendarView({ accountId, onOpen }: { accountId: number[] | null; onOpen: (t: repo.TxRow) => void }) {
+export function CalendarView({ accountId, onOpen, onNew }: { accountId: number[] | null; onOpen: (t: repo.TxRow) => void; onNew?: () => void }) {
   const today = todayIso();
   const [month, setMonth] = useState(today.slice(0, 7));
   const [day, setDay] = useState<string>(today);
@@ -35,6 +35,7 @@ export function CalendarView({ accountId, onOpen }: { accountId: number[] | null
   const cal = useQuery((db) => calendarMonth(db, month, today, accountId), [month, today, accountId]);
   const txs = useQuery((db) => repo.listTransactions(db, { month, accountIds: accountId ?? undefined, limit: 2000 }).filter((t) => t.date === day), [month, day, accountId]);
   const sel = cal.days.find((d) => d.date === day);
+  const account = useQuery((db) => (accountId?.length === 1 ? repo.listAccounts(db).find((a) => a.id === accountId[0])?.name ?? null : null), [accountId?.join()]);
   const max = Math.max(1, ...cal.days.map((d) => d.expense_cents));
   function shift(k: number) {
     const m = addMonths(`${month}-01`, k).slice(0, 7);
@@ -68,7 +69,8 @@ export function CalendarView({ accountId, onOpen }: { accountId: number[] | null
                 aria-selected={d.date === day}
                 aria-label={label}
                 className={`cal-day ${d.date === day ? 'on' : ''} ${d.date === today ? 'today' : ''} ${d.date > today ? 'future' : ''}`}
-                onClick={() => setDay(d.date)}
+                // secondo tocco sullo stesso giorno: nuovo movimento in quel giorno (sul conto acceso in alto)
+                onClick={() => { if (d.date === day && onNew) { pickedDay = d.date; onNew(); } else setDay(d.date); }}
               >
                 <span className="cal-heat" style={{ opacity: heat }} aria-hidden="true" />
                 <span className="cal-n">{n}</span>
@@ -110,7 +112,7 @@ export function CalendarView({ accountId, onOpen }: { accountId: number[] | null
                 <button className="row tx" onClick={() => onOpen(t)}>
                   <div className="tx-main">
                     <div className="row-title">{t.att_count ? '📎 ' : ''}{t.description || '(senza descrizione)'}</div>
-                    <div className="row-sub">{t.account_name}{t.is_transfer ? ' · giroconto' : t.category_label ? ` · ${t.category_label}` : ''}</div>
+                    <div className="row-sub">{t.account_name}{t.is_transfer && t.plan_ref?.startsWith('p:') ? ` · 🤝 ${t.split_of != null ? t.notes || 'quota condivisa' : 'prestito o credito'}` : t.is_transfer ? ' · giroconto' : t.category_label ? ` · ${t.category_label}` : ''}{t.shared_count ? ` · 🤝 condivisa con ${t.shared_count}` : ''}</div>
                   </div>
                   <Money cents={t.amount_cents} signed />
                 </button>
@@ -119,6 +121,11 @@ export function CalendarView({ accountId, onOpen }: { accountId: number[] | null
           </ul>
         ) : (
           !sel?.planned.length && <p className="muted small">Nessun movimento in questo giorno.</p>
+        )}
+        {onNew && (
+          <button className="btn wide cal-add" onClick={() => { pickedDay = day; onNew(); }}>
+            + Movimento il {formatDate(day)}{account ? ` su ${account}` : ''}
+          </button>
         )}
       </div>
     </>

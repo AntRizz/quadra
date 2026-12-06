@@ -250,6 +250,58 @@ for (const name of process.env.DEMO_ONLY ? [] : PHONES) {
     await page.keyboard.press('Escape').catch(() => undefined);
   }
   check(visited >= 5, `aperte ${visited} voci di Altro`);
+  // Calendario con un solo conto acceso: conto proposto nel nuovo movimento; cambiandolo si accende l'altro conto
+  {
+    await page.click('.tabbar button:has-text("Movimenti")');
+    await page.click('.view-switch button:has-text("Calendario")');
+    await page.click('.acc-strip .acc-chip.all');
+    const names = (await page.locator('.acc-strip .acc-chip:not(.all) .acc-chip-name').allTextContents()).map((t) => t.trim());
+    const [first, second] = names;
+    await page.click(`.acc-strip .acc-chip:has-text("${first}")`);
+    await page.waitForTimeout(300);
+    await shot(`${String(n++).padStart(2, '0')}-calendario-un-conto`);
+    await page.click('.cal-add');
+    await page.waitForSelector('.sheet');
+    const accField = page.locator('.sheet .field').filter({ hasText: 'Conto' }).first();
+    const shown = ((await accField.locator('.chip-opt.on, .picker-value').first().textContent()) ?? '').trim();
+    check(shown === first, `nuovo movimento dal calendario: conto proposto "${shown}" (atteso "${first}")`);
+    // cambio conto
+    if (await accField.locator('.picker-btn').count()) {
+      await accField.locator('.picker-btn').click();
+      await page.click(`.sheet [role="option"][aria-label="${second}"]`);
+    } else await accField.locator(`.chip-opt[aria-label="${second}"]`).click();
+    await page.fill('.sheet input[inputmode="decimal"]', '30');
+    await page.fill('.sheet .field:has-text("Descrizione") input', 'Pizza di prova');
+    // spesa condivisa con un amico inventato
+    await page.click('.sheet .share-check input');
+    await page.fill('.sheet .share-row input[list="share-names"]', 'Amico Prova');
+    await page.fill('.sheet .share-row input[inputmode="decimal"]', '15');
+    await shot(`${String(n++).padStart(2, '0')}-spesa-condivisa`);
+    await page.click('.sheet button.btn.primary:has-text("Salva")');
+    check(await page.waitForSelector('.sheet:has-text("Spesa condivisa salvata")', { timeout: 5_000 }).then(() => true).catch(() => false), 'spesa condivisa salvata con proposta WhatsApp');
+    await shot(`${String(n++).padStart(2, '0')}-condivisa-whatsapp`);
+    await page.click('.sheet button:has-text("Fatto")');
+    await page.waitForTimeout(300);
+    const on = (await page.locator('.acc-strip .acc-chip.on .acc-chip-name').allTextContents()).map((t) => t.trim());
+    check(on.length === 1 && on[0] === second, `cambiato conto: in alto ora è acceso "${on.join(', ')}" (atteso "${second}")`);
+    // la quota dell'amico: apro la spesa, "Ha pagato", scelgo il conto
+    await page.click('.card button.row.tx:has-text("Pizza di prova") >> nth=0');
+    await page.waitForSelector('.sheet .shared-card');
+    await page.click('.sheet .shared-card button:has-text("Ha pagato")');
+    await page.click(`.sheet .chip-opt[aria-label="${first}"]`);
+    await shot(`${String(n++).padStart(2, '0')}-ha-pagato`);
+    await page.click('.sheet button.btn.primary:has-text("Salda")');
+    check(await page.waitForSelector('text=credito chiuso', { timeout: 5_000 }).then(() => true).catch(() => false), 'credito saldato su un conto con un tocco');
+    await page.keyboard.press('Escape').catch(() => undefined);
+    // con "Tutti" il conto non è proposto e "Tutti" resta acceso
+    await page.click('.acc-strip .acc-chip.all');
+    await page.click('.cal-add');
+    await page.waitForSelector('.sheet');
+    const acc2 = page.locator('.sheet .field').filter({ hasText: 'Conto' }).first();
+    check(!(await acc2.locator('.chip-opt.on').count()) && ((await acc2.locator('.picker-btn.empty').count()) > 0 || !(await acc2.locator('.picker-btn').count())), 'con "Tutti" il conto si sceglie');
+    await page.keyboard.press('Escape').catch(() => undefined);
+    await page.waitForTimeout(200);
+  }
   check(demoErrors.length === 0, `dati di esempio senza errori JavaScript${demoErrors.length ? ': ' + demoErrors.join(' | ') : ''}`);
 
   await page.click('.tabbar button:has-text("Movimenti")');
