@@ -259,10 +259,17 @@ export function TxEditor({ tx, defaultAccount, defaultDate, onClose }: { tx: rep
   const [warranty, setWarranty] = useState<string | null>(tx?.warranty_until ?? null);
   const link = useQuery((d) => (tx ? people.loanOfTransaction(d, d.get<{ plan_ref: string | null }>('SELECT plan_ref FROM transactions WHERE id = ?', [tx.id])?.plan_ref) : null), [tx?.id]);
 
+  // giroconto: il conto dell'altra metà non si offre; spostamento solo tra conti della stessa valuta
+  const peerAccount = useQuery((d) => (tx?.transfer_peer_id ? d.get<{ a: number }>('SELECT account_id AS a FROM transactions WHERE id = ?', [tx.transfer_peer_id])?.a ?? null : null), [tx?.transfer_peer_id]);
+  const txCurrency = useQuery((d) => (tx ? repo.getAccount(d, tx.account_id)?.currency : undefined), [tx?.account_id]);
+  const moveHint = isPart || isSharedPart || parts.length > 0
+    ? 'Si sposta tutto lo scontrino, con le sue parti e le quote.'
+    : 'Salva per spostarlo: il saldo dei due conti si aggiorna.';
+
   function save() {
     let cents = inputToCents(amount.replace(/^-/, ''));
     if (cents == null || cents === 0) return setError('Importo non valido (es. 12,50).');
-    if (!accountId) return setError('Scegli su che conto: tocca "Scegli il conto".');
+    if (!accountId) return setError('Scegli su che conto: tocca uno dei conti.');
     cents = isExpense ? -Math.abs(cents) : Math.abs(cents);
     let shares: people.ShareInput[] = [];
     if (sharing && isExpense) {
@@ -271,6 +278,17 @@ export function TxEditor({ tx, defaultAccount, defaultDate, onClose }: { tx: rep
       const problem = shareProblem(Math.abs(cents), parsed, !!tx && (parts.length > 0 || sharedCount > 0));
       if (problem) return setError(problem);
       shares = parsed;
+    }
+    // conto sbagliato: si sposta il movimento (con le sue parti) prima di salvare il resto
+    let movedTo: string | null = null;
+    if (tx && accountId !== tx.account_id) {
+      try {
+        const r = repo.moveTransaction(db, tx.id, accountId);
+        const name = repo.getAccount(db, accountId)?.name ?? 'l’altro conto';
+        if (r.moved) movedTo = r.history ? `Spostato su ${name}. È più vecchio del saldo fissato: resta nello storico e quel saldo non cambia.` : `Spostato su ${name}: saldi dei due conti aggiornati.`;
+      } catch (e) {
+        return setError((e as Error).message);
+      }
     }
     const id = tx
       ? (repo.updateTransaction(db, tx.id, { date, amount_cents: cents, description, category_id: category, notes }), tx.id)
@@ -302,6 +320,7 @@ export function TxEditor({ tx, defaultAccount, defaultDate, onClose }: { tx: rep
       setChosen([accountId]);
       toast(`Movimento su ${repo.listAccounts(db).find((a) => a.id === accountId)?.name ?? 'un altro conto'}: ora guardi quel conto.`);
     }
+    if (movedTo) toast(movedTo);
     if (loanIds.length) return setShareDone(loanIds);
     const ask = shouldAskShare(db, category);
     if (ask && isExpense) return setAskShare(ask);
@@ -361,11 +380,10 @@ export function TxEditor({ tx, defaultAccount, defaultDate, onClose }: { tx: rep
           <button className="btn small" onClick={() => setSplitting(tx!.id)}>Modifica la divisione</button>
         </div>
       ) : null}
-      {!tx && (
-        <Field label="Conto">
-          <AccountSelect value={accountId} onChange={setAccountId} />
-        </Field>
-      )}
+      <Field label="Conto" group>
+        <AccountSelect value={accountId} onChange={setAccountId} buttons exclude={peerAccount} currency={tx ? txCurrency : undefined} />
+      </Field>
+      {tx && accountId !== tx.account_id && <p className="small muted move-hint">{moveHint}</p>}
       <div className="seg" role="group" aria-label="Tipo">
         <button className={isExpense ? 'on' : ''} onClick={() => setIsExpense(true)}>Uscita</button>
         <button className={!isExpense ? 'on' : ''} onClick={() => setIsExpense(false)}>Entrata</button>

@@ -293,6 +293,16 @@ for (const name of process.env.DEMO_ONLY ? [] : PHONES) {
     await page.click('.sheet button.btn.primary:has-text("Salda")');
     check(await page.waitForSelector('text=credito chiuso', { timeout: 5_000 }).then(() => true).catch(() => false), 'credito saldato su un conto con un tocco');
     await page.keyboard.press('Escape').catch(() => undefined);
+    // conto sbagliato: si sposta la spesa (con la quota dell'amico) su un altro conto con un tocco
+    await page.click('.card button.row.tx:has-text("Pizza di prova") >> nth=0');
+    await page.waitForSelector('.sheet');
+    const moveField = page.locator('.sheet .field').filter({ hasText: 'Conto' }).first();
+    check(!(await moveField.locator('.picker-btn').count()), 'conti come pulsanti anche nel movimento già salvato');
+    await moveField.locator(`.chip-opt[aria-label="${first}"]`).click();
+    await shot(`${String(n++).padStart(2, '0')}-sposta-conto`);
+    await page.click('.sheet button.btn.primary:has-text("Salva")');
+    check(await page.waitForSelector(`text=Spostato su ${first}`, { timeout: 5_000 }).then(() => true).catch(() => false), 'movimento spostato su un altro conto');
+    await page.keyboard.press('Escape').catch(() => undefined);
     // con "Tutti" il conto non è proposto e "Tutti" resta acceso
     await page.click('.acc-strip .acc-chip.all');
     await page.click('.cal-add');

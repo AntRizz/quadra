@@ -81,8 +81,8 @@ export function CategorySelect({ value, onChange, allowEmpty = true, kind, extra
 }
 
 /** buttons: i conti sempre come pulsanti visibili, anche se sono tanti (scelta del conto nell'import). */
-export function AccountSelect({ value, onChange, allowAll, placeholder, buttons }: { value: number | null; onChange: (id: number | null) => void; allowAll?: boolean; placeholder?: string; buttons?: boolean }) {
-  const accounts = useQuery((db) => listAccounts(db));
+export function AccountSelect({ value, onChange, allowAll, placeholder, buttons, exclude, currency }: { value: number | null; onChange: (id: number | null) => void; allowAll?: boolean; placeholder?: string; buttons?: boolean; exclude?: number | null; currency?: string }) {
+  const accounts = useQuery((db) => listAccounts(db)).filter((a) => a.id !== exclude && (!currency || a.currency === currency || a.id === value));
   const options: PickOption<number | null>[] = [
     ...(allowAll || placeholder ? [{ value: null, label: placeholder ?? 'Tutti i conti' }] : []),
     ...accounts.map((a) => ({ value: a.id, label: a.name, sub: [a.institution, formatCents(a.balance_cents, a.currency)].filter(Boolean).join(' · ') })),
