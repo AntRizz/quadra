@@ -65,7 +65,7 @@ await closeSheet();
 
 // Importa
 await tab('Importa'); await shot('20-importa');
-await page.locator('.page .card').first().locator('.chip-opt').first().click().catch(() => {});
+await page.locator('.page .card').first().locator('.acc-pick').first().click().catch(() => {});
 await page.setInputFiles('input[type="file"]', join(ROOT, 'tests', 'fixtures', 'prova-movimenti.csv'));
 await page.locator('button.btn.primary.wide:has-text("Importa")').first().waitFor({ timeout: 15000 }).catch(() => {});
 await shot('21-importa-anteprima');

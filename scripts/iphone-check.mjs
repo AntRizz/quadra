@@ -198,8 +198,8 @@ for (const name of process.env.DEMO_ONLY ? [] : PHONES) {
     await page.click('.tabbar button:has-text("Importa")');
     await page.waitForTimeout(300);
     // la scelta del conto è sempre a pulsanti, anche con tanti conti
-    const chip = page.locator('.page .card').first().locator('.chip-opt[aria-label="Conto prova A"]');
-    check(await chip.isVisible(), 'conti come pulsanti nell’importazione (anche con 6 conti)');
+    const chip = page.locator('.page .card').first().locator('.acc-pick[aria-label="Conto prova A"]');
+    check(await chip.isVisible(), 'conti come pulsanti che scorrono nell’importazione (anche con 6 conti)');
     await chip.click();
     await page.waitForTimeout(200);
     check((await chip.getAttribute('aria-checked')) === 'true' && !(await page.isVisible('.sheet-backdrop')), 'conto scelto con un tocco, senza pannello');
@@ -263,13 +263,13 @@ for (const name of process.env.DEMO_ONLY ? [] : PHONES) {
     await page.click('.cal-add');
     await page.waitForSelector('.sheet');
     const accField = page.locator('.sheet .field').filter({ hasText: 'Conto' }).first();
-    const shown = ((await accField.locator('.chip-opt.on, .picker-value').first().textContent()) ?? '').trim();
+    const shown = ((await accField.locator('.acc-pick.on').first().getAttribute('aria-label')) ?? '').trim();
     check(shown === first, `nuovo movimento dal calendario: conto proposto "${shown}" (atteso "${first}")`);
     // cambio conto
     if (await accField.locator('.picker-btn').count()) {
       await accField.locator('.picker-btn').click();
       await page.click(`.sheet [role="option"][aria-label="${second}"]`);
-    } else await accField.locator(`.chip-opt[aria-label="${second}"]`).click();
+    } else await accField.locator(`.acc-pick[aria-label="${second}"]`).click();
     await page.fill('.sheet input[inputmode="decimal"]', '30');
     await page.fill('.sheet .field:has-text("Descrizione") input', 'Pizza di prova');
     // spesa condivisa con un amico inventato
@@ -288,17 +288,27 @@ for (const name of process.env.DEMO_ONLY ? [] : PHONES) {
     await page.click('.card button.row.tx:has-text("Pizza di prova") >> nth=0');
     await page.waitForSelector('.sheet .shared-card');
     await page.click('.sheet .shared-card button:has-text("Ha pagato")');
-    await page.click(`.sheet .chip-opt[aria-label="${first}"]`);
+    await page.click(`.sheet .acc-pick[aria-label="${first}"]`);
     await shot(`${String(n++).padStart(2, '0')}-ha-pagato`);
     await page.click('.sheet button.btn.primary:has-text("Salda")');
     check(await page.waitForSelector('text=credito chiuso', { timeout: 5_000 }).then(() => true).catch(() => false), 'credito saldato su un conto con un tocco');
+    await page.keyboard.press('Escape').catch(() => undefined);
+    // conto sbagliato: si sposta la spesa (con la quota dell'amico) su un altro conto con un tocco
+    await page.click('.card button.row.tx:has-text("Pizza di prova") >> nth=0');
+    await page.waitForSelector('.sheet');
+    const moveField = page.locator('.sheet .field').filter({ hasText: 'Conto' }).first();
+    check(!(await moveField.locator('.picker-btn').count()), 'conti come pulsanti anche nel movimento già salvato');
+    await moveField.locator(`.acc-pick[aria-label="${first}"]`).click();
+    await shot(`${String(n++).padStart(2, '0')}-sposta-conto`);
+    await page.click('.sheet button.btn.primary:has-text("Salva")');
+    check(await page.waitForSelector(`text=Spostato su ${first}`, { timeout: 5_000 }).then(() => true).catch(() => false), 'movimento spostato su un altro conto');
     await page.keyboard.press('Escape').catch(() => undefined);
     // con "Tutti" il conto non è proposto e "Tutti" resta acceso
     await page.click('.acc-strip .acc-chip.all');
     await page.click('.cal-add');
     await page.waitForSelector('.sheet');
     const acc2 = page.locator('.sheet .field').filter({ hasText: 'Conto' }).first();
-    check(!(await acc2.locator('.chip-opt.on').count()) && ((await acc2.locator('.picker-btn.empty').count()) > 0 || !(await acc2.locator('.picker-btn').count())), 'con "Tutti" il conto si sceglie');
+    check(!(await acc2.locator('.acc-pick.on').count()) && ((await acc2.locator('.picker-btn.empty').count()) > 0 || !(await acc2.locator('.picker-btn').count())), 'con "Tutti" il conto si sceglie');
     await page.keyboard.press('Escape').catch(() => undefined);
     await page.waitForTimeout(200);
   }

@@ -828,6 +828,9 @@ ol.steps { padding-left: 1.2rem; margin: 0.4rem 0; }
 .acc-chip.all.on { border-left-color: var(--accent); }
 .acc-chip-name { display: inline-flex; align-items: center; font-size: 0.84rem; font-weight: 600; white-space: nowrap; }
 .acc-chip-val { font-size: 0.78rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.acc-pick-wrap { margin: 0; }
+.sheet .acc-pick-wrap { margin: 0 -16px; }
+.acc-pick.on .acc-chip-val { color: var(--text); }
 .acc-strip-sum { display: flex; justify-content: space-between; padding: 0 16px; font-size: 0.82rem; color: var(--muted); }
 
 /* prima configurazione */

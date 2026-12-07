@@ -15,7 +15,7 @@ Tutto resta **sul telefono di chi la usa**, cifrato con il suo PIN.
 | **Sito (PWA)** | https://antrizz.github.io/quadra/ |
 | **Android** | stessa app impacchettata con Capacitor, in preparazione per Google Play |
 | **iPhone e iPad** | il sito aggiunto alla schermata Home da Safari |
-| **Versione descritta** | 1.5.0 (vedi `src/version.ts`) |
+| **Versione descritta** | 1.5.1 (vedi `src/version.ts`) |
 | **Roadmap** | [docs/ROADMAP.md](docs/ROADMAP.md) |
 
 > **Come leggere questo documento.** Le sezioni sono numerate (es. **4.2 Budget**) così si può commentare punto per punto: "in 4.2 non mi piace…".
@@ -134,7 +134,9 @@ Tutte le entrate e uscite di tutti i conti.
 
 **3.2 Cercare e filtrare.** Ricerca nella descrizione, filtro per mese, per categoria e per **etichette**. "Seleziona" permette di cambiare categoria o cancellare molti movimenti insieme.
 
-**3.3 Il dettaglio di un movimento.** Uscita/entrata, importo, data, descrizione, categoria. Si può:
+**3.3 Il dettaglio di un movimento.** Uscita/entrata, importo, data, descrizione, categoria e **conto**. Si può:
+
+- **spostarlo su un altro conto** toccando un bottone della striscia dei conti (che scorre di lato come nel cruscotto): i saldi dei due conti si aggiornano, e uno scontrino diviso si sposta con tutte le sue parti;
 
 - spuntare "**Usa sempre questa categoria** per…": Quadra crea una regola e la applica anche in futuro;
 - aggiungere **etichette** (es. "vacanze 2026");
@@ -154,7 +156,7 @@ Si caricano i file scaricati dall'home banking: niente open banking, niente pass
 <td width="33%"><img src="docs/screenshot/22-importa-anteprima-giu.jpg" alt="Anteprima"></td>
 </tr></table>
 
-**4.1 Tre passi.** (1) Si tocca il **conto** di destinazione, (2) si sceglie il **file della banca**, (3) si **controllano le colonne**: data, descrizione, importo (una colonna o Dare/Avere), commissioni, stato dell'operazione. Quadra le riconosce da solo e si ricorda la scelta per quel conto.
+**4.1 Tre passi.** (1) Si tocca il **conto** di destinazione nella striscia di bottoni che scorre di lato, (2) si sceglie il **file della banca**, (3) si **controllano le colonne**: data, descrizione, importo (una colonna o Dare/Avere), commissioni, stato dell'operazione. Quadra le riconosce da solo e si ricorda la scelta per quel conto.
 
 **4.2 Formati.** CSV (anche con separatori e codifiche diversi), Excel `.xlsx` e i formati standard **CAMT.053, OFX/QFX, QIF, MT940**. Provati: Revolut, Satispay, BancoPosta/Postepay, BBVA, PayPal, Scalable Capital e banche tradizionali.
 
