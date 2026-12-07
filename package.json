@@ -12,7 +12,8 @@
     "android:sync": "npm run build && cap sync android",
     "android:icons": "node scripts/android-icons.cjs",
     "ios:icons": "node scripts/ios-icons.cjs",
-    "iphone:check": "node scripts/iphone-check.mjs"
+    "iphone:check": "node scripts/iphone-check.mjs",
+    "readme:shots": "node scripts/readme-shots.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.8.0",
