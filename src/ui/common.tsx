@@ -1,9 +1,9 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Db } from '../db/database';
 import type { Session } from './session';
 import { formatCents } from './privacy';
 import { categoryOptions, listAccounts, listCategories } from '../domain/repo';
-import { CatIcon } from './icons';
+import { AccountKindIcon, CatIcon } from './icons';
 
 interface AppCtx {
   session: Session;
@@ -87,7 +87,34 @@ export function AccountSelect({ value, onChange, allowAll, placeholder, buttons,
     ...(allowAll || placeholder ? [{ value: null, label: placeholder ?? 'Tutti i conti' }] : []),
     ...accounts.map((a) => ({ value: a.id, label: a.name, sub: [a.institution, formatCents(a.balance_cents, a.currency)].filter(Boolean).join(' · ') })),
   ];
-  return <Picker value={value} options={buttons ? options.filter((o) => o.value != null) : options} onChange={onChange} title="Conto" placeholder={placeholder ?? 'Scegli il conto'} inline={buttons} />;
+  if (buttons) return <AccountButtons accounts={accounts} value={value} onChange={onChange} />;
+  return <Picker value={value} options={options} onChange={onChange} title="Conto" placeholder={placeholder ?? 'Scegli il conto'} />;
+}
+
+/** Conti come bottoni in una striscia che scorre di lato (come quella del cruscotto), uno solo acceso. */
+function AccountButtons({ accounts, value, onChange }: { accounts: ReturnType<typeof listAccounts>; value: number | null; onChange: (id: number | null) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  // il conto acceso resta visibile anche se è in fondo alla striscia
+  useEffect(() => {
+    const on = ref.current?.querySelector<HTMLElement>('.acc-chip.on');
+    const strip = ref.current;
+    if (on && strip) strip.scrollLeft = Math.max(0, on.offsetLeft - strip.offsetLeft - 16);
+  }, [value]);
+  return (
+    <div className="acc-strip-wrap acc-pick-wrap">
+      <div className="acc-strip" role="radiogroup" aria-label="Conto" ref={ref}>
+        {accounts.map((a) => {
+          const on = a.id === value;
+          return (
+            <button key={a.id} type="button" role="radio" aria-checked={on} aria-label={a.name} className={`acc-chip acc-pick ${on ? 'on' : ''}`} onClick={() => onChange(a.id)} style={a.color ? { ['--acc' as string]: a.color } : undefined}>
+              <span className="acc-chip-name"><AccountKindIcon kind={a.kind} size={14} />{a.name}</span>
+              <span className="acc-chip-val">{formatCents(a.balance_cents, a.currency)}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
 
 // ---------- Scelte con pulsanti (al posto delle tendine) ----------
