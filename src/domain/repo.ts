@@ -223,6 +223,54 @@ export function updateTransaction(db: Db, id: number, t: Omit<ManualTxInput, 'ac
   );
 }
 
+export class MoveError extends Error {}
+
+/**
+ * Sposta un movimento su un altro conto (conto sbagliato): insieme alle sue parti (scontrino diviso,
+ * quote della spesa condivisa), così il totale resta unito. Il saldo dei due conti cambia come se
+ * il movimento fosse stato scritto subito sul conto giusto. Eccezione, come per l'import (1.4.2):
+ * un movimento importato da un file, più vecchio del saldo fissato di un conto, è già dentro quel
+ * saldo e lì resta solo nello storico; il saldo fissato non cambia.
+ * Restituisce quanti movimenti ha spostato e se il saldo di qualche conto è rimasto fermo.
+ */
+export function moveTransaction(db: Db, id: number, toAccount: number): { moved: number; history: boolean } {
+  const tx = db.get<{ id: number; account_id: number; split_of: number | null }>('SELECT id, account_id, split_of FROM transactions WHERE id = ?', [id]);
+  if (!tx) throw new MoveError('Movimento non trovato.');
+  const rootId = tx.split_of ?? tx.id;
+  const group = db.all<{ id: number; account_id: number; date: string; amount_cents: number; imported: number; peer_account: number | null }>(
+    `SELECT t.id, t.account_id, t.date, t.amount_cents, (t.import_batch_id IS NOT NULL) AS imported,
+            (SELECT p.account_id FROM transactions p WHERE p.id = t.transfer_peer_id) AS peer_account
+       FROM transactions t WHERE t.id = ? OR t.split_of = ?`,
+    [rootId, rootId],
+  );
+  const from = group.find((g) => g.id === rootId)?.account_id ?? tx.account_id;
+  if (from === toAccount) return { moved: 0, history: false };
+  const src = getAccount(db, from);
+  const dst = getAccount(db, toAccount);
+  if (!dst) throw new MoveError('Conto non trovato.');
+  if (src && src.currency !== dst.currency) throw new MoveError(`${dst.name} è in ${dst.currency}: si può spostare solo su un conto in ${src.currency}.`);
+  if (group.some((g) => g.peer_account === toAccount)) throw new MoveError(`È un giroconto con ${dst.name}: non può stare sullo stesso conto.`);
+  return db.transaction(() => {
+    let history = false;
+    // saldo fissato: i movimenti importati più vecchi restano fuori dal saldo di entrambi i conti
+    for (const [acc, sign] of [[from, 1], [toAccount, -1]] as const) {
+      const at = anchorDate(db, acc);
+      const old = at ? group.filter((g) => Number(g.imported) && g.date <= at) : [];
+      if (!old.length) continue;
+      if (openingAnchor(db, acc)) pinOpening(db, acc);
+      const cents = old.reduce((s, g) => s + Number(g.amount_cents), 0);
+      if (cents) db.run('UPDATE accounts SET opening_balance_cents = opening_balance_cents + ? WHERE id = ?', [sign * cents, acc], false);
+      history = true;
+    }
+    try {
+      db.run(`UPDATE transactions SET account_id = ? WHERE id IN (${group.map(() => '?').join(',')})`, [toAccount, ...group.map((g) => g.id)], false);
+    } catch {
+      throw new MoveError(`Su ${dst.name} c'è già lo stesso movimento importato dalla banca.`);
+    }
+    return { moved: group.length, history };
+  });
+}
+
 export function setCategory(db: Db, id: number, categoryId: number | null) {
   db.run("UPDATE transactions SET category_id = ?, category_source = CASE WHEN ? IS NULL THEN NULL ELSE 'manuale' END, review = NULL WHERE id = ?", [
     categoryId,
