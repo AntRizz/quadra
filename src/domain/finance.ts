@@ -199,11 +199,15 @@ export interface CashForecast {
   min: CashMonth | null;
 }
 
+// stessa regola di isLiquid(): la scelta scritta nel conto, altrimenti il tipo (conti deposito esclusi)
+const LIQUID_SQL = (t: string) =>
+  `${t}.kind IN ('conto','carta','prepagata','contanti','pagamenti','risparmio') AND COALESCE(${t}.liquid, ${t}.kind <> 'risparmio') = 1`;
+
 function businessLiquidity(db: Db, today: string): number {
   return db.get<{ s: number }>(
     `SELECT COALESCE(SUM(a.opening_balance_cents),0) + COALESCE((SELECT SUM(t.amount_cents) FROM transactions t JOIN accounts b ON b.id = t.account_id
-       WHERE b.scope = 'impresa' AND b.archived = 0 AND b.kind <> 'investimenti' AND t.date <= ?),0) AS s
-     FROM accounts a WHERE a.scope = 'impresa' AND a.archived = 0 AND a.kind <> 'investimenti'`,
+       WHERE b.scope = 'impresa' AND b.archived = 0 AND ${LIQUID_SQL('b')} AND t.date <= ?),0) AS s
+     FROM accounts a WHERE a.scope = 'impresa' AND a.archived = 0 AND ${LIQUID_SQL('a')}`,
     [today],
   )!.s;
 }
