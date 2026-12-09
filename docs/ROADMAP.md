@@ -1,6 +1,6 @@
 # Quadra · roadmap
 
-Aggiornata al **3 dicembre 2026**. Stato: versione **1.3.1** (1.3 + correzioni della PR #10) online sul sito, tag `v1.3.1`.
+Aggiornata al **9 dicembre 2026**. Stato: versione **1.6.0** online sul sito.
 
 Legenda: ✅ fatto · 🔄 in corso · ⏭️ prossimo · 🗓️ in programma · 🧭 in parallelo
 
@@ -26,6 +26,7 @@ Legenda: ✅ fatto · 🔄 in corso · ⏭️ prossimo · 🗓️ in programma �
 | 1.5.1 | 06/12/2026 | Cambia conto a un movimento già salvato: i conti sono bottoni che scorrono di lato come nel cruscotto (con saldo), nella scheda del movimento e nell'import, salvando si sposta (con parti dello scontrino e quote della spesa condivisa) e i due saldi si aggiornano; i movimenti importati più vecchi del saldo fissato restano solo nello storico; giroconti mai sullo stesso conto dell'altra metà |
 | 1.5.2 | 08/12/2026 | Mese scritto a mano + estratto conto: unire un doppione (o eliminarlo) non sposta più il saldo fissato dal file della banca e "Annulla import" resta esatto; un movimento a mano già unito non fa più da doppione a un'altra riga (niente più spese vere cancellate per errore); un movimento a mano fa da doppione a una riga sola del file. Casella "Conta nella liquidità" per ogni conto: conti deposito e libretti fuori di default (restano nel patrimonio come "Conti deposito"), modificabile in ogni momento. Tabella dei movimenti senza la colonna Etichette |
 | 1.5.3 | 09/12/2026 | Test "da estraneo" (robot che tocca ogni pulsante + prove a mano con dati inventati): rete di sicurezza contro la schermata bianca (una schermata in errore mostra Riprova / Torna al cruscotto, i dati restano), data vuota non più salvabile (appariva "NaN undefined"), salvataggio del movimento tutto-o-niente (niente doppioni se una parte fallisce), "Ti restano da spendere" senza entrate invita a impostare l'entrata del mese (modificabile anche dopo la configurazione), importi scritti male nella configurazione segnalati in rosso invece di diventare zero, file vuoti o Excel rotti con messaggio chiaro in italiano, saldo fissato più vecchio di uno già fissato spiegato, saldo vuoto nel nuovo conto = zero, backup dai dati di esempio senza errore |
+| 1.6.0 | 09/12/2026 | Import più comodo e backup più sicuri: riepilogo prima di confermare l'import (righe nuove, già presenti, possibili doppioni, solo storico, saldo prima → dopo, calcolati provando l'import e annullandolo), "Unisci tutti i doppioni sicuri" con un tocco (solo quelli senza dubbi, gli altri restano da guardare), un movimento spostato di conto non ricompare reimportando il file del conto d'origine, password dei backup facoltativa (più forte del PIN di 6 cifre; ripristino con la password e scelta del PIN del telefono), errori dei pulsanti mai muti (anche sulla schermata del PIN). Collaudo da estraneo ripetuto con `scripts/robot.mjs` |
 
 ## 2. Cosa stiamo facendo e cosa faremo
 

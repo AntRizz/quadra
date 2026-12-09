@@ -371,8 +371,8 @@ function ImportPreviewBox({ accountId, rows, endBalance, fixedDate, currency }: 
       <h3>Prima di confermare</h3>
       <ul className="plain">
         <li><b>{p.inserted}</b> {p.inserted === 1 ? 'movimento nuovo' : 'movimenti nuovi'} su {p.total} righe</li>
-        {p.already > 0 && <li>{p.already} già importati prima: saltati</li>}
-        {p.moved > 0 && <li>{p.moved} già presenti su un altro conto (li avevi spostati): saltati</li>}
+        {p.already > 0 && <li>{p.already === 1 ? '1 già importato prima: saltato' : `${p.already} già importati prima: saltati`}</li>}
+        {p.moved > 0 && <li>{p.moved === 1 ? '1 già presente su un altro conto (l’avevi spostato): saltato' : `${p.moved} già presenti su un altro conto (li avevi spostati): saltati`}</li>}
         {p.duplicates > 0 && (
           <li>
             {p.duplicates} {p.duplicates === 1 ? 'sembra uguale' : 'sembrano uguali'} a movimenti che hai già (scritti a mano o da un altro file): finiscono in «Da rivedere»

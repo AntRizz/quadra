@@ -955,10 +955,11 @@ function duplicateCandidates(db: Db, txId: number, batchId?: number | null, excl
         -- scritto a mano e già unito al suo movimento della banca: ha già trovato la sua riga
         AND NOT (import_hash IS NOT NULL AND import_batch_id IS NULL)
         ${exclude.length ? `AND id NOT IN (${exclude.map(() => '?').join(',')})` : ''}
+        AND date BETWEEN date(?, '-${Math.max(DUP_DAYS_MANUAL, DUP_DAYS_IMPORTED)} days') AND date(?, '+${Math.max(DUP_DAYS_MANUAL, DUP_DAYS_IMPORTED)} days')
         AND abs(julianday(date) - julianday(?)) <= CASE WHEN import_hash IS NULL THEN ${DUP_DAYS_MANUAL} ELSE ${DUP_DAYS_IMPORTED} END
       ORDER BY manual DESC, abs(julianday(date) - julianday(?)), id
       LIMIT ${Math.max(1, Math.floor(limit))}`,
-    [t.account_id, t.amount_cents, txId, batch, ...exclude, t.date, t.date],
+    [t.account_id, t.amount_cents, txId, batch, ...exclude, t.date, t.date, t.date, t.date],
   ).map((r) => ({ id: r.id, date: r.date, description: r.description, manual: !!r.manual }));
 }
 
@@ -980,6 +981,8 @@ export function safeDuplicates(db: Db, batchId?: number | null): { id: number; k
     const me = db.get<{ date: string }>('SELECT date FROM transactions WHERE id = ?', [r.id]);
     if (!me) continue;
     if (!c[0].manual && c[0].date !== me.date) continue;
+    // il gemello è a sua volta un possibile doppione di un altro: catena, meglio guardarla a mano
+    if (db.get<{ r: string | null }>('SELECT review AS r FROM transactions WHERE id = ?', [c[0].id])?.r === 'doppione') continue;
     target.set(c[0].id, (target.get(c[0].id) ?? 0) + 1);
     pairs.push({ id: r.id, keep: c[0].id, date: me.date, other: c[0].date });
   }
@@ -991,7 +994,10 @@ export function mergeSafeDuplicates(db: Db, batchId?: number | null): number {
   const pairs = safeDuplicates(db, batchId);
   if (!pairs.length) return 0;
   db.transaction(() => {
-    for (const p of pairs) mergeDuplicate(db, p.id, p.keep);
+    for (const p of pairs) {
+      const both = db.get<{ n: number }>('SELECT COUNT(*) AS n FROM transactions WHERE id IN (?, ?)', [p.id, p.keep])?.n;
+      if (Number(both) === 2) mergeDuplicate(db, p.id, p.keep);
+    }
   });
   return pairs.length;
 }

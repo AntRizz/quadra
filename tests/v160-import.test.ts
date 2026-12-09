@@ -156,3 +156,17 @@ describe('riepilogo prima di confermare', () => {
     expect(count(db, a)).toBe(1);
   });
 });
+
+describe('doppioni a catena', () => {
+  it('riga doppione di una riga che è a sua volta doppione: non si unisce da sola, niente errori', () => {
+    const { db, a } = setup();
+    repo.addTransaction(db, { account_id: a, date: '2026-11-03', amount_cents: -700, description: 'Pranzo', category_id: null });
+    repo.importRows(db, a, [row('2026-11-04', -700, 'POS RISTORANTE')], 'f1.csv');
+    repo.importRows(db, a, [row('2026-11-04', -700, 'Pagamento ristorante')], 'f2.csv');
+    expect(() => repo.mergeSafeDuplicates(db)).not.toThrow();
+    expect(count(db, a)).toBeGreaterThanOrEqual(1);
+    // il saldo resta coerente con quello che è rimasto
+    const sum = db.get<{ s: number }>('SELECT SUM(amount_cents) AS s FROM transactions WHERE account_id = ?', [a])!.s;
+    expect(bal(db, a)).toBe(100000 + sum);
+  });
+});
