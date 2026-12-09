@@ -88,7 +88,7 @@ function InvestmentDetail({ account, status: s, onClose }: { account: repo.Accou
       <h3>Aggiorna il valore</h3>
       <div className="grid2">
         <Field label={pension ? 'Valore della posizione (€)' : 'Valore totale (€)'}><input inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} placeholder={centsToInput(s.value_cents)} /></Field>
-        <Field label="Alla data"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+        <Field label="Alla data"><input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} /></Field>
       </div>
       {pension && <Field label="Totale versato (€)" hint="Facoltativo: tuo + azienda + TFR, come nel rendiconto."><input inputMode="decimal" value={paid} onChange={(e) => setPaid(e.target.value)} placeholder={centsToInput(s.contributed_cents)} /></Field>}
       {error && <p className="error">{error}</p>}

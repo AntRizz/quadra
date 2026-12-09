@@ -129,7 +129,7 @@ function PersonDetail({ id, onClose, onEdit }: { id: number; onClose: () => void
           <h3>{l.direction === 'dato' ? 'Mi ha restituito (senza conto)' : 'Ho restituito'}</h3>
           <div className="grid2">
             <Field label="Importo (€)"><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={centsToInput(l.residual_cents)} /></Field>
-            <Field label="Data"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+            <Field label="Data"><input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} /></Field>
           </div>
           {error && <p className="error">{error}</p>}
           <button className="btn primary wide" onClick={repay}>Registra {amount.trim() ? '' : 'tutto il residuo'}</button>
@@ -177,7 +177,7 @@ export function PersonEditor({ loan, fromTx, onClose }: { loan: people.PersonLoa
       {!fromTx && (
         <div className="grid2">
           <Field label="Importo (€)"><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" /></Field>
-          <Field label="Data"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+          <Field label="Data"><input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} /></Field>
         </div>
       )}
       <Field label="Da restituire entro (facoltativo)"><input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>

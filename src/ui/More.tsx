@@ -377,7 +377,12 @@ function Backup({ back }: { back: () => void }) {
   const [bioKey, setBioKey] = useState(0);
 
   async function backup() {
-    const bytes = await session.backupBlob();
+    let bytes: Uint8Array;
+    try {
+      bytes = await session.backupBlob();
+    } catch (e) {
+      return toast(e instanceof Error ? e.message : 'Backup non riuscito. Riprova.');
+    }
     downloadBytes(bytes, `quadra-backup-${todayIso()}.finbak`, 'application/octet-stream', { quiet: true });
     if (!isIOS()) toast(isNative() ? 'Backup salvato nel telefono, in Download/Quadra. Copiane ogni tanto uno sul PC o su Google Drive.' : 'Backup scaricato. Copialo sul PC o su Google Drive.');
   }

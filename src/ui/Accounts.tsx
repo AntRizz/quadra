@@ -115,7 +115,7 @@ function AccountEditor({ account, onClose }: { account: repo.AccountWithBalance 
 
   function save() {
     if (!name.trim()) return setError('Dai un nome al conto.');
-    const cents = inputToCents(opening);
+    const cents = opening.trim() ? inputToCents(opening) : 0; // vuoto = zero
     if (cents == null) return setError('Saldo iniziale non valido (es. 1250,00 oppure -30,00).');
     const data = { name, kind, institution: institution || null, currency, opening_balance_cents: cents, opening_date: openingDate || null, scope, color: color || null, note, liquid: LIQUID_KINDS.has(kind) ? liquid : null };
     if (account) repo.updateAccount(db, account.id, { ...data, archived });
@@ -231,6 +231,8 @@ function RealBalance({ account, onDone }: { account: repo.AccountWithBalance; on
   function apply() {
     const cents = inputToCents(value);
     if (cents == null || !date) return setError('Scrivi il saldo come nella banca (es. 1250,00).');
+    const newer = repo.newerFixedBalance(db, account.id, date);
+    if (newer) return setError(`C’è già un saldo fissato al ${formatDate(newer)}: vale quello. Per correggerlo scrivi il saldo di quel giorno o di un giorno più recente.`);
     const adj = repo.setBalanceOn(db, account.id, date, cents);
     toast(adj ? `Saldo allineato: saldo iniziale corretto di ${centsToInput(adj)} €.` : 'Il saldo coincideva già.');
     onDone();
@@ -244,7 +246,7 @@ function RealBalance({ account, onDone }: { account: repo.AccountWithBalance; on
           <input inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} placeholder="es. 1250,00" />
         </Field>
         <Field label="Alla data">
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
         </Field>
       </div>
       {error && <p className="error">{error}</p>}

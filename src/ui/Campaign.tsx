@@ -125,7 +125,7 @@ function UmaCard({ year }: { year: number }) {
             <F label="Litri"><input inputMode="numeric" value={liters} onChange={(e) => setLiters(e.target.value)} autoFocus /></F>
             <F label="Pagato (€)"><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="facoltativo" /></F>
           </div>
-          <F label="Data"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></F>
+          <F label="Data"><input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} /></F>
           <div className="actions"><button className="btn primary" disabled={!n(liters) || !date} onClick={() => { uma.addPurchase(db, { date, liters: n(liters), amount_cents: inputToCents(amount) || null }); setSheet(null); }}>Salva</button></div>
         </Sheet>
       )}
@@ -251,7 +251,7 @@ function OpEditor({ op, fieldId, onClose }: { op: cp.FieldOp | null; fieldId?: n
         </div>
       </F>
       <div className="grid2">
-        <F label="Data"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></F>
+        <F label="Data"><input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} /></F>
         <F label="Ora" hint={isT ? 'Richiesta nel registro.' : undefined}><input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></F>
       </div>
       <F label={isT ? 'Prodotto commerciale' : isC ? 'Concime' : isH ? 'Prodotto raccolto' : 'Descrizione'}><input value={product} onChange={(e) => setProduct(e.target.value)} placeholder={isT ? 'es. nome in etichetta' : isC ? 'es. NPK 20-10-10' : isH ? 'es. uva' : 'es. potatura, erpicatura'} /></F>

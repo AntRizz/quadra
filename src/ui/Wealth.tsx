@@ -183,7 +183,7 @@ export function LoanEditor({ loan, onClose, defaultScope }: { loan: plan.LoanWit
         <Field label={`Durata (${unit})`}><input inputMode="decimal" value={years} onChange={(e) => setYears(e.target.value)} placeholder={unit === 'anni' ? '25' : '60'} /></Field>
         <Field label="Unità" group><Segmented label="Unità" value={unit} onChange={setUnit} options={[{ value: 'anni', label: 'anni' }, { value: 'mesi', label: 'mesi' }]} /></Field>
       </div>
-      <Field label="Data della prima rata"><input type="date" value={first} onChange={(e) => setFirst(e.target.value)} /></Field>
+      <Field label="Data della prima rata"><input type="date" value={first} onChange={(e) => e.target.value && setFirst(e.target.value)} /></Field>
       <Field label="Rate" group hint="Molti prestiti agrari hanno rate semestrali o annuali.">
         <Segmented label="Frequenza delle rate" value={freq} onChange={setFreq} options={LOAN_FREQS.map((f) => ({ value: f.value, label: f.label }))} />
       </Field>

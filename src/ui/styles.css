@@ -1028,3 +1028,10 @@ html.ios .tabbar { padding-left: env(safe-area-inset-left); padding-right: env(s
 .shared-actions { display: flex; gap: 0.35rem; flex-wrap: wrap; justify-content: flex-end; }
 .cal-add { margin-top: 0.75rem; }
 @media (max-width: 380px) { .share-row { grid-template-columns: 1fr 6rem auto; } }
+
+/* rete di sicurezza: schermata andata in errore */
+.crash .card { border-color: var(--warn, #d9822b); }
+.crash-detail code { word-break: break-word; font-size: 0.8em; }
+.page.crash.lock { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
+input.bad, input[aria-invalid="true"] { border-color: var(--neg); box-shadow: 0 0 0 1px var(--neg); }
+.empty-income .btn { margin-top: 6px; }

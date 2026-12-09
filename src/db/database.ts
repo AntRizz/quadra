@@ -61,15 +61,36 @@ export class Db {
     return this.raw.getRowsModified();
   }
 
-  /** Più scritture tutte insieme: o vanno tutte a buon fine o nessuna. */
+  private txDepth = 0;
+
+  /** Più scritture tutte insieme: o vanno tutte a buon fine o nessuna. Si può annidare (savepoint). */
   transaction<T>(fn: () => T): T {
+    if (this.txDepth > 0) {
+      const sp = `sp${this.txDepth}`;
+      this.raw.run(`SAVEPOINT ${sp}`);
+      this.txDepth++;
+      try {
+        const r = fn();
+        this.raw.run(`RELEASE ${sp}`);
+        return r;
+      } catch (e) {
+        this.raw.run(`ROLLBACK TO ${sp}`);
+        this.raw.run(`RELEASE ${sp}`);
+        throw e;
+      } finally {
+        this.txDepth--;
+      }
+    }
     this.raw.run('BEGIN');
+    this.txDepth = 1;
     try {
       const r = fn();
       this.raw.run('COMMIT');
+      this.txDepth = 0;
       this.changed();
       return r;
     } catch (e) {
+      this.txDepth = 0;
       this.raw.run('ROLLBACK');
       throw e;
     }

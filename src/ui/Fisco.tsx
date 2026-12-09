@@ -86,7 +86,7 @@ function ReceiptEditor({ r, onClose }: { r: fisco.Receipt | null; onClose: () =>
   }
   return (
     <Sheet title={r ? 'Modifica incasso' : 'Incasso del giorno'} onClose={onClose}>
-      <Field label="Data"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+      <Field label="Data"><input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} /></Field>
       <Field label="Incassato, IVA compresa (€)" hint="Il totale della chiusura giornaliera per questa aliquota."><input inputMode="decimal" value={gross} onChange={(e) => setGross(e.target.value)} autoFocus /></Field>
       <Field label="Aliquota IVA" group>
         <Segmented label="Aliquota IVA" value={rate} onChange={setRate} options={fisco.RECEIPT_RATES.map((x) => ({ value: x, label: `${x}%` }))} />
