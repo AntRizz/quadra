@@ -7,7 +7,7 @@ Tutto resta **sul telefono di chi la usa**, cifrato con il suo PIN.
 - **Sito (PWA, versione web):** https://antrizz.github.io/quadra/
 - **App Android:** stessa app impacchettata con Capacitor, in preparazione per Google Play
 - **iPhone e iPad:** il sito aggiunto alla schermata Home da Safari (PWA), con le stesse schermate dell'app Android
-- **Versione attuale:** 1.6.0 (vedi `src/version.ts`)
+- **Versione attuale:** 1.7.0 (vedi `src/version.ts`)
 - **Roadmap e diagramma PERT:** [docs/ROADMAP.md](docs/ROADMAP.md)
 
 ---
@@ -95,7 +95,7 @@ Garanzie tecniche:
 
 Testi legali: [`public/privacy.html`](public/privacy.html) e [`public/termini.html`](public/termini.html), visibili anche in **Altro › Privacy e note legali**.
 
-> **Nota sulla pubblicità (in programma).** Se nella versione gratuita verrà aggiunto un banner pubblicitario, la rete pubblicitaria (es. Google AdMob) tratta dati propri, come l'ID pubblicitario del dispositivo. I dati finanziari restano comunque solo sul telefono, ma privacy policy, consenso (UMP/GDPR) e scheda "Sicurezza dei dati" di Google Play andranno aggiornati prima di attivarla. Lo stesso vale per la sezione feedback (in programma): l'indirizzo del relay andrà aggiunto alla CSP e citato nell'informativa. Vedi la [roadmap](docs/ROADMAP.md).
+> **Pubblicità (dalla 1.7.0).** L'app Android è gratuita con un banner Google AdMob in Panoramica e Conti (consenso GDPR con UMP); l'abbonamento a 0,50 €/mese lo toglie. Sul sito e su iPhone niente pubblicità. I dati finanziari restano solo sul telefono; la libreria di Google raccoglie dati tecnici propri (IP, ID pubblicità), descritti nella privacy policy (punto 6). Finché non ci sono gli ID veri l'app usa gli annunci di prova di Google. Guida completa: [docs/pubblicita-admob.md](docs/pubblicita-admob.md).
 
 ## Architettura
 

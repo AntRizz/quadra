@@ -16,6 +16,7 @@ import { BusinessProfileForm } from './Business';
 import { isNative } from '../platform/native';
 import { bioName, bioThe, bioWith, isIOS, isStandalone } from '../platform/ios';
 import { adsActive, privacyOptions } from '../platform/ads';
+import { AdFreeCard } from './NativeShell';
 import { feedbackText, openWhatsApp, reportProblem, shareFeedback } from '../platform/support';
 import { askNotificationPermission, notificationPermission, notificationsSupported, notificationsWanted, setNotificationsWanted, syncNotifications, testNotification } from '../platform/notify';
 import { APP_VERSION } from '../version';
@@ -52,6 +53,12 @@ export function More({ initialView = 'menu' }: { initialView?: MoreView }) {
         <li><button className="row" onClick={() => setView('legale')}><span className="menu-ico"><FileText size={18} strokeWidth={1.6} /></span><div className="row-title">Privacy e note legali</div><span className="chev">›</span></button></li>
         {adsActive() && <li><button className="row" onClick={() => void privacyOptions()}><span className="menu-ico"><ShieldCheck size={18} strokeWidth={1.6} /></span><div className="row-title">Consenso per la pubblicità</div><span className="chev">›</span></button></li>}
       </ul>
+      {adsActive() && (
+        <>
+          <h3 className="menu-group">Quadra senza pubblicità</h3>
+          <AdFreeCard />
+        </>
+      )}
       <h3 className="menu-group">Organizzazione</h3>
       <ul className="list card menu">
         <li><button className="row" onClick={() => setView('categorie')}><span className="menu-ico"><Tags size={18} strokeWidth={1.6} /></span><div className="row-title">Categorie</div><span className="chev">›</span></button></li>

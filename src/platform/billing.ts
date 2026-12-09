@@ -1,5 +1,5 @@
 // Abbonamento dell'app Android con Google Play Billing (plugin cordova-plugin-purchase, nessun server).
-// Regole scelte il 27/11/2026: 30 giorni di prova senza carta, poi 0,50 € al mese.
+// Abbonamento mensile che toglie la pubblicità (modello del 09/12/2026: app gratis con banner, nessun blocco).
 // Se l'abbonamento scade i dati non restano in ostaggio: l'utente può sempre esportare il backup.
 /// <reference types="cordova-plugin-purchase" />
 import { isNative } from './native';

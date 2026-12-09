@@ -91,9 +91,10 @@ export function App() {
   const sessionRef = useRef<Session | null>(null);
   sessionRef.current = session;
 
-  // banner solo in alcune schermate, solo senza abbonamento e mai nei dati di esempio (spento finché ADS.enabled è false)
+  // banner solo in alcune schermate, solo senza abbonamento e mai nei dati di esempio (ID di prova di Google finché non ci sono quelli veri)
   const [subActive, setSubActive] = useState(false);
-  useEffect(() => subscribeBilling((st) => setSubActive(st.state === 'active')), []);
+  // finché Google Play non risponde ('checking') niente banner: un abbonato non deve vederlo nemmeno per un attimo
+  useEffect(() => subscribeBilling((st) => setSubActive(st.state === 'active' || st.state === 'checking')), []);
   useEffect(() => {
     setBanner(!!session && !session.ephemeral && !subActive && AD_TABS.has(tab));
   }, [session, subActive, tab]);

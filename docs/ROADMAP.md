@@ -1,6 +1,6 @@
 # Quadra · roadmap
 
-Aggiornata al **9 dicembre 2026**. Stato: versione **1.6.0** online sul sito.
+Aggiornata al **9 dicembre 2026**. Stato: versione **1.6.0** online sul sito; **1.7.0** (banner pubblicitario) in revisione.
 
 Legenda: ✅ fatto · 🔄 in corso · ⏭️ prossimo · 🗓️ in programma · 🧭 in parallelo
 
@@ -27,6 +27,7 @@ Legenda: ✅ fatto · 🔄 in corso · ⏭️ prossimo · 🗓️ in programma �
 | 1.5.2 | 08/12/2026 | Mese scritto a mano + estratto conto: unire un doppione (o eliminarlo) non sposta più il saldo fissato dal file della banca e "Annulla import" resta esatto; un movimento a mano già unito non fa più da doppione a un'altra riga (niente più spese vere cancellate per errore); un movimento a mano fa da doppione a una riga sola del file. Casella "Conta nella liquidità" per ogni conto: conti deposito e libretti fuori di default (restano nel patrimonio come "Conti deposito"), modificabile in ogni momento. Tabella dei movimenti senza la colonna Etichette |
 | 1.5.3 | 09/12/2026 | Test "da estraneo" (robot che tocca ogni pulsante + prove a mano con dati inventati): rete di sicurezza contro la schermata bianca (una schermata in errore mostra Riprova / Torna al cruscotto, i dati restano), data vuota non più salvabile (appariva "NaN undefined"), salvataggio del movimento tutto-o-niente (niente doppioni se una parte fallisce), "Ti restano da spendere" senza entrate invita a impostare l'entrata del mese (modificabile anche dopo la configurazione), importi scritti male nella configurazione segnalati in rosso invece di diventare zero, file vuoti o Excel rotti con messaggio chiaro in italiano, saldo fissato più vecchio di uno già fissato spiegato, saldo vuoto nel nuovo conto = zero, backup dai dati di esempio senza errore |
 | 1.6.0 | 09/12/2026 | Import più comodo e backup più sicuri: riepilogo prima di confermare l'import (righe nuove, già presenti, possibili doppioni, solo storico, saldo prima → dopo, calcolati provando l'import e annullandolo), "Unisci tutti i doppioni sicuri" con un tocco (solo quelli senza dubbi, gli altri restano da guardare), un movimento spostato di conto non ricompare reimportando il file del conto d'origine, password dei backup facoltativa (più forte del PIN di 6 cifre; ripristino con la password e scelta del PIN del telefono), errori dei pulsanti mai muti (anche sulla schermata del PIN). Collaudo da estraneo ripetuto con `scripts/robot.mjs` |
+| 1.7.0 | 09/12/2026 | Banner pubblicitario pronto per Google Play: app Android gratuita con un banner AdMob in Panoramica e Conti, consenso GDPR (UMP) al primo banner e da Altro › Consenso per la pubblicità; niente più blocco a fine prova, l'abbonamento a 0,50 €/mese toglie la pubblicità (Altro › Quadra senza pubblicità). ID veri dalle variabili del repository solo nel bundle per Play; l'APK di prova resta con gli annunci di prova di Google. Privacy (punto 6) e termini aggiornati, guida `docs/pubblicita-admob.md` |
 
 ## 2. Cosa stiamo facendo e cosa faremo
 
@@ -117,7 +118,7 @@ All'apertura si crea un profilo: nome, avatar, PIN o impronta. Il profilo resta 
 Rivedere fatture, IVA, tasse stimate, finanza, campo e lavoro; completare ciò che manca per un'impresa agricola (coltivatore diretto, IAP) e per una partita IVA semplice. Le tasse restano **stime**, con un avviso chiaro.
 
 ### C · Pubblicità discreta e spese condivise
-- **Pubblicità:** solo nell'app Android gratuita, un banner in fondo ad alcune schermate (mai su PIN, configurazione, import, inserimento, backup), niente pubblicità a schermo intero. L'abbonamento la toglie. Nessuna pubblicità sul sito. Resta spenta (ID di prova) finché non c'è l'account AdMob.
+- **Pubblicità:** solo nell'app Android gratuita, un banner in fondo ad alcune schermate (mai su PIN, configurazione, import, inserimento, backup), niente pubblicità a schermo intero. L'abbonamento la toglie. Nessuna pubblicità sul sito. Accesa dalla 1.7.0: annunci di prova di Google finché non ci sono gli ID veri dell'account AdMob (guida `docs/pubblicita-admob.md`).
 - **Spese condivise:** gruppi con divisione uguale, per importi, percentuali o quote; collette; richieste di denaro (IBAN, QR EPC, PayPal.me); chi deve cosa a chi. Senza server: i gruppi si condividono con un file.
 - **Spesa condivisa dal movimento (1.5.0):** interruttore "Spesa condivisa" in ogni nuovo movimento o spesa già salvata; ogni persona diventa un credito in Prestiti tra persone, con promemoria WhatsApp e "Ha pagato" che chiede il conto e chiude il credito. Riusa i prestiti tra persone (nessuna tabella nuova).
 
@@ -137,12 +138,12 @@ GitHub Pages gratuito funziona solo con repo pubblici. La PR #12 prepara il sito
 Privacy policy aggiornata (pubblicità, feedback), scheda "Sicurezza dei dati" di Play coerente con l'SDK pubblicitario, consenso GDPR con UMP, dati del venditore (DSA) e pagina pubblica della privacy raggiungibile da Play.
 
 ### H · Vendita
-Opzioni di prezzo in valutazione: **1 € una tantum**, **0,50 €/mese**, oppure **gratis con pubblicità** (con abbonamento per toglierla). Restano da fare: account sviluppatore Google Play, verifica identità, inquadramento fiscale con il commercialista.
+Deciso con Anto il 09/12: **gratis con pubblicità**, abbonamento **0,50 €/mese** per toglierla. Restano da fare: account sviluppatore Google Play, verifica identità, inquadramento fiscale con il commercialista.
 
 ## 6. Punti aperti
 
-1. **Prezzo definitivo** tra le tre opzioni (oggi nel codice c'è l'abbonamento `quadra_mensile` con 30 giorni di prova).
-2. **Pubblicità e "nessun dato raccolto":** i dati finanziari restano sul telefono, ma l'SDK pubblicitario raccoglie l'ID pubblicitario del dispositivo. La frase "non raccogliamo dati" va precisata nella privacy policy e nella scheda di Play quando la pubblicità sarà attiva.
+1. **Prezzo:** deciso il 09/12, gratis con banner e `quadra_mensile` a 0,50 €/mese senza pubblicità. Resta da creare l'account AdMob e l'abbonamento nel Play Console.
+2. **Pubblicità e "nessun dato raccolto":** i dati finanziari restano sul telefono, ma l'SDK pubblicitario raccoglie l'ID pubblicitario del dispositivo. Privacy policy precisata nella 1.7.0 (punto 6); la scheda "Sicurezza dei dati" di Play va compilata come in `docs/pubblicita-admob.md`.
 3. **Feedback:** oggi via WhatsApp; va citato nella privacy policy (il testo lo manda l'utente, con le regole di WhatsApp).
 4. **Email di assistenza** e dati legali del venditore per privacy policy, termini e Play Console.
 5. **Repo privato o pubblico** e hosting del sito: PR #12 pronta ma in pausa (vedi F).
