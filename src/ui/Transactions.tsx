@@ -5,7 +5,7 @@ import { setCategoryShare, shouldAskShare } from '../domain/ambiti';
 import * as people from '../domain/peopleRepo';
 import { LinkRepayment, PersonEditor } from './People';
 import { merchantKey } from '../domain/rules';
-import { formatDate, todayIso } from '../domain/dates';
+import { formatDate, isIsoDate, todayIso } from '../domain/dates';
 import { lastMonths } from '../domain/reports';
 import { formatMonth } from '../domain/dates';
 import { CalendarView, calendarDay } from './Calendar';
@@ -279,42 +279,44 @@ export function TxEditor({ tx, defaultAccount, defaultDate, onClose }: { tx: rep
       if (problem) return setError(problem);
       shares = parsed;
     }
-    // conto sbagliato: si sposta il movimento (con le sue parti) prima di salvare il resto
+    if (!isIsoDate(date)) return setError('Scegli la data del movimento.');
+    // tutto insieme: se una parte non va (spostamento, quote) non resta salvato niente, e un secondo
+    // tocco su Salva non crea un doppione
     let movedTo: string | null = null;
-    if (tx && accountId !== tx.account_id) {
-      try {
-        const r = repo.moveTransaction(db, tx.id, accountId);
-        const name = repo.getAccount(db, accountId)?.name ?? 'l’altro conto';
-        if (r.moved) movedTo = r.history ? `Spostato su ${name}. È più vecchio del saldo fissato: resta nello storico e quel saldo non cambia.` : `Spostato su ${name}: saldi dei due conti aggiornati.`;
-      } catch (e) {
-        return setError((e as Error).message);
-      }
-    }
-    const id = tx
-      ? (repo.updateTransaction(db, tx.id, { date, amount_cents: cents, description, category_id: category, notes }), tx.id)
-      : repo.addTransaction(db, { account_id: accountId, date, amount_cents: cents, description, category_id: category, notes });
-    for (const b of pending) saveReceipt(db, id, b);
-    if (tx || tagIds.length) extras.setTxTags(db, id, tagIds);
-    if (warranty !== (tx?.warranty_until ?? null)) extras.setWarranty(db, id, isExpense ? warranty : null);
-    if (jobs.length && jobId !== (tx?.job_id ?? null)) work.setTransactionJob(db, id, jobId);
-    const similar = category && !makeRule ? repo.applyToSimilar(db, id) : 0;
-    if (similar) toast(`Stessa categoria proposta per altri ${similar} movimenti simili.`);
-    if (makeRule && category) {
-      const pattern = merchantKey(description);
-      if (pattern) {
-        const rid = repo.createRule(db, { match_type: 'contiene', pattern, category_id: category, direction: isExpense ? 'uscite' : 'entrate' });
-        const n = repo.applyRuleToExisting(db, rid);
-        toast(`Regola creata per "${pattern}". ${n ? `Applicata a ${n} movimenti già presenti.` : ''}`);
-      }
-    }
     let loanIds: number[] = [];
-    if (shares.length) {
-      try {
-        loanIds = people.shareExpense(db, id, shares, description);
-      } catch (e) {
-        return setError((e as Error).message);
-      }
+    const notes2: string[] = [];
+    try {
+      db.transaction(() => {
+        // conto sbagliato: si sposta il movimento (con le sue parti) prima di salvare il resto
+        if (tx && accountId !== tx.account_id) {
+          const r = repo.moveTransaction(db, tx.id, accountId);
+          const name = repo.getAccount(db, accountId)?.name ?? 'l’altro conto';
+          if (r.moved) movedTo = r.history ? `Spostato su ${name}. È più vecchio del saldo fissato: resta nello storico e quel saldo non cambia.` : `Spostato su ${name}: saldi dei due conti aggiornati.`;
+        }
+        const newId = tx
+          ? (repo.updateTransaction(db, tx.id, { date, amount_cents: cents, description, category_id: category, notes }), tx.id)
+          : repo.addTransaction(db, { account_id: accountId, date, amount_cents: cents, description, category_id: category, notes });
+        for (const b of pending) saveReceipt(db, newId, b);
+        if (tx || tagIds.length) extras.setTxTags(db, newId, tagIds);
+        if (warranty !== (tx?.warranty_until ?? null)) extras.setWarranty(db, newId, isExpense ? warranty : null);
+        if (jobs.length && jobId !== (tx?.job_id ?? null)) work.setTransactionJob(db, newId, jobId);
+        const similar = category && !makeRule ? repo.applyToSimilar(db, newId) : 0;
+        if (similar) notes2.push(`Stessa categoria proposta per altri ${similar} movimenti simili.`);
+        if (makeRule && category) {
+          const pattern = merchantKey(description);
+          if (pattern) {
+            const rid = repo.createRule(db, { match_type: 'contiene', pattern, category_id: category, direction: isExpense ? 'uscite' : 'entrate' });
+            const n = repo.applyRuleToExisting(db, rid);
+            notes2.push(`Regola creata per "${pattern}". ${n ? `Applicata a ${n} movimenti già presenti.` : ''}`);
+          }
+        }
+        if (shares.length) loanIds = people.shareExpense(db, newId, shares, description);
+        return newId;
+      });
+    } catch (e) {
+      return setError(e instanceof Error ? e.message : String(e));
     }
+    for (const m of notes2) toast(m);
     // nuovo movimento su un altro conto rispetto a quello acceso in alto: si accende quello scelto
     if (!tx && single != null && accountId !== single) {
       setChosen([accountId]);
@@ -393,7 +395,7 @@ export function TxEditor({ tx, defaultAccount, defaultDate, onClose }: { tx: rep
           <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" disabled={isPart || isSharedPart || parts.length > 0 || sharedCount > 0} />
         </Field>
         <Field label="Data">
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
         </Field>
       </div>
       <Field label="Descrizione">

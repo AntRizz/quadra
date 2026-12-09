@@ -95,6 +95,8 @@ for (const name of process.env.DEMO_ONLY ? [] : PHONES) {
     check(!(await page.isVisible('.tour')), 'guida saltata');
   }
   check(await page.isVisible('.tabbar'), 'app aperta con la barra in basso');
+  // 1.5.3: senza entrate "Ti restano da spendere" invita a impostarle invece di mostrare un negativo
+  check(await page.isVisible('.empty-income'), 'senza entrate: invito a impostare l’entrata del mese');
   const topOver = await page.evaluate(() => Math.max(...[...document.querySelectorAll('.topbar > *')].map((e) => e.getBoundingClientRect().right)) - window.innerWidth);
   check(topOver <= 0.5, `tasti in alto dentro lo schermo (${Math.round(topOver)}px)`);
   // nascondi i saldi: nessuna cifra in euro sullo schermo, poi di nuovo visibili
@@ -318,6 +320,9 @@ for (const name of process.env.DEMO_ONLY ? [] : PHONES) {
   await page.click('.fab');
   await page.waitForTimeout(400);
   await shot(`${String(n++).padStart(2, '0')}-nuovo-movimento`);
+  // 1.5.3: la data non si può svuotare (prima il movimento finiva sotto "NaN undefined")
+  await page.fill('.sheet input[type="date"]', '').catch(() => undefined);
+  check(/^\d{4}-\d{2}-\d{2}$/.test(await page.inputValue('.sheet input[type="date"]')), 'la data del movimento non resta vuota');
   await ctx.close();
 }
 

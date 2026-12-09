@@ -6,6 +6,7 @@ import { LockScreen } from './LockScreen';
 import { ArrowLeftRight, CalendarClock, Ellipsis, Eye, EyeOff, LayoutDashboard, Tractor, Upload, Wallet, type LucideIcon } from 'lucide-react';
 import { setAmountsHidden, useAmountsHidden } from './privacy';
 import { Tour } from './Tour';
+import { ErrorBoundary } from './ErrorBoundary';
 import { activeProfile } from '../storage/profiles';
 import { setCurrentProfile } from '../storage/idb';
 import { ThemeButton } from './theme';
@@ -130,6 +131,17 @@ export function App() {
     window.setTimeout(() => setToastMsg((cur) => (cur === m ? null : cur)), 3000);
   }, []);
 
+  // un'operazione andata male in sottofondo (promessa rifiutata) non resta muta: lo si dice con un avviso
+  useEffect(() => {
+    const onRej = (ev: PromiseRejectionEvent) => {
+      const e = ev.reason;
+      if (!(e instanceof Error) || e.name === 'AbortError' || e.name === 'NotAllowedError') return;
+      toast(`Non è andata: ${e.message}`);
+    };
+    window.addEventListener('unhandledrejection', onRej);
+    return () => window.removeEventListener('unhandledrejection', onRej);
+  }, [toast]);
+
   // salva subito quando l'app va in background; blocca dopo 5 minuti di inattività
   useEffect(() => {
     if (!session) return;
@@ -203,7 +215,12 @@ export function App() {
   const doBackup = useCallback(async () => {
     const s = sessionRef.current;
     if (!s) return;
-    const bytes = await s.backupBlob();
+    let bytes: Uint8Array;
+    try {
+      bytes = await s.backupBlob();
+    } catch (e) {
+      return toast(e instanceof Error ? e.message : 'Backup non riuscito. Riprova.');
+    }
     downloadBytes(bytes, `quadra-backup-${todayIso()}.finbak`, 'application/octet-stream', { quiet: true });
     if (!isIOS()) toast(isNative() ? 'Backup salvato nel telefono, in Download/Quadra. Copiane ogni tanto uno sul PC o su Google Drive.' : 'Salvato. Backup scaricato: copialo sul PC o su Google Drive.');
   }, [toast]);
@@ -271,18 +288,20 @@ export function App() {
       <GlobalScopeSwitch />
       {/* key: cambiando "Nascondi i saldi" le schermate si ridisegnano con gli importi coperti o visibili */}
       <main className="content" key={hiddenAmounts ? 'nascosti' : 'visibili'}>
-        {tab === 'cruscotto' && <Dashboard go={go} />}
-        {tab === 'movimenti' && <Transactions key={txKey} initialUncategorized={uncat} />}
-        {tab === 'importa' && <ImportPage key={incoming?.k ?? 0} go={go} incoming={incoming?.file ?? null} />}
-        {tab === 'conti' && <Accounts />}
-        {tab === 'piano' && <PlanPage />}
-        {tab === 'impresa' && <Suspense fallback={<p className="muted center">Caricamento…</p>}><BusinessPage /></Suspense>}
-        {tab === 'altro' && <More key={moreView?.k ?? 0} initialView={moreView?.v} />}
+        <ErrorBoundary key={`${tab}-${txKey}-${moreView?.k ?? 0}`} where={tab} onHome={goHome}>
+          {tab === 'cruscotto' && <Dashboard go={go} />}
+          {tab === 'movimenti' && <Transactions key={txKey} initialUncategorized={uncat} />}
+          {tab === 'importa' && <ImportPage key={incoming?.k ?? 0} go={go} incoming={incoming?.file ?? null} />}
+          {tab === 'conti' && <Accounts />}
+          {tab === 'piano' && <PlanPage />}
+          {tab === 'impresa' && <Suspense fallback={<p className="muted center">Caricamento…</p>}><BusinessPage /></Suspense>}
+          {tab === 'altro' && <More key={moreView?.k ?? 0} initialView={moreView?.v} />}
+        </ErrorBoundary>
       </main>
       {(tab === 'cruscotto' || tab === 'movimenti') && (
         <QuickAddButton onAdd={() => setQuickAdd({ date: calendarDay() })} onNoAccounts={() => { toast('Prima crea un conto, anche solo "Contanti".'); go('conti'); }} />
       )}
-      {quickAdd && <TxEditor tx={null} defaultAccount={null} defaultDate={quickAdd.date} onClose={() => setQuickAdd(false)} />}
+      {quickAdd && <ErrorBoundary where="nuovo movimento" onHome={() => { setQuickAdd(false); goHome(); }}><TxEditor tx={null} defaultAccount={null} defaultDate={quickAdd.date} onClose={() => setQuickAdd(false)} /></ErrorBoundary>}
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
       {exiting && (
         <div className="modal-backdrop" role="presentation">

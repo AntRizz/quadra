@@ -280,7 +280,7 @@ function ExpenseEditor({ g, e, onClose }: { g: gr.Group; e: gr.GroupExpense | nu
       <Field label="Cosa"><input value={description} onChange={(ev) => setDescription(ev.target.value)} placeholder="es. Cena" autoFocus={!e} /></Field>
       <div className="grid2">
         <Field label="Importo (€)"><input inputMode="decimal" value={amount} onChange={(ev) => setAmount(ev.target.value)} /></Field>
-        <Field label="Data"><input type="date" value={date} onChange={(ev) => setDate(ev.target.value)} /></Field>
+        <Field label="Data"><input type="date" value={date} onChange={(ev) => ev.target.value && setDate(ev.target.value)} /></Field>
       </div>
       <Field label="Ha pagato" group>
         <div className="chip-row">{all.map((m) => <button key={m} type="button" className={`chip-opt ${payer === m ? 'on' : ''}`} onClick={() => setPayer(m)}>{who(m)}</button>)}</div>

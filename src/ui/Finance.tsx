@@ -265,7 +265,7 @@ function AssetEditor({ asset, onClose }: { asset: fin.Asset | null; onClose: () 
         <Field label="Costo (€)" hint="Senza IVA se la detrai."><input inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} /></Field>
         <Field label="Aliquota (%)" hint="Indicativa: verificala col consulente."><input inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} /></Field>
       </div>
-      <Field label="Data di acquisto"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+      <Field label="Data di acquisto"><input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} /></Field>
       {loans.length > 0 && (
         <Field label="Pagato con un finanziamento">
           <Picker value={loan} onChange={setLoan} title="Finanziamento" placeholder="Nessuno" options={[{ value: null as number | null, label: 'Nessuno' }, ...loans.map((l) => ({ value: l.loan.id as number | null, label: l.loan.name }))]} />

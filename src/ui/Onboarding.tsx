@@ -45,6 +45,9 @@ export function Onboarding({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
   }, [income, payday, freq]);
   const monthIncome = incomePlan ? expectedMonthlyIncome(incomePlan) : 0;
   const budgetTotal = Object.values(budgets).reduce((s, v) => s + (inputToCents(v) ?? 0), 0);
+  // importo scritto male (es. "12.5.2"): non diventa zero in silenzio, si chiede di correggerlo
+  const bad = (v: string) => v.trim() !== '' && inputToCents(v) == null;
+  const badMsg = <p className="error">Controlla gli importi in rosso (es. 1.250,50).</p>;
   const goalsTotal = Object.values(goals).reduce((s, v) => s + (inputToCents(v.monthly) ?? 0), 0);
 
   function finish() {
@@ -105,12 +108,13 @@ export function Onboarding({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
             {picked.map((p, i) => (
               <li key={p.key} style={{ ['--acc' as string]: p.color ?? 'var(--line)' }}>
                 <span className="ob-bal-name"><i className="ob-dot" /><AccountKindIcon kind={p.kind} size={15} />{p.name}</span>
-                <input inputMode="decimal" placeholder="0,00" value={p.balance} onChange={(e) => setPicked((cur) => cur.map((x, k) => (k === i ? { ...x, balance: e.target.value } : x)))} aria-label={`Saldo ${p.name}`} />
+                <input inputMode="decimal" placeholder="0,00" aria-invalid={bad(p.balance)} className={bad(p.balance) ? 'bad' : undefined} value={p.balance} onChange={(e) => setPicked((cur) => cur.map((x, k) => (k === i ? { ...x, balance: e.target.value } : x)))} aria-label={`Saldo ${p.name}`} />
               </li>
             ))}
           </ul>
           <p className="ob-total">Totale <Money cents={picked.reduce((s, p) => s + (inputToCents(p.balance) ?? 0), 0)} /></p>
-          <div className="ob-actions"><button className="btn primary wide" onClick={next}>Continua</button></div>
+          {picked.some((p) => bad(p.balance)) && badMsg}
+          <div className="ob-actions"><button className="btn primary wide" disabled={picked.some((p) => bad(p.balance))} onClick={next}>Continua</button></div>
         </>
       )}
 
@@ -124,13 +128,14 @@ export function Onboarding({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
               </button>
             ))}
           </div>
-          <label className="field"><span className="field-label">{freq === 'irregolare' ? 'Quanto arriva in media al mese (€)' : 'Quanto arriva ogni volta (€)'}</span><input inputMode="decimal" value={income} onChange={(e) => setIncome(e.target.value)} placeholder="es. 1.800" /></label>
+          <label className="field"><span className="field-label">{freq === 'irregolare' ? 'Quanto arriva in media al mese (€)' : 'Quanto arriva ogni volta (€)'}</span><input inputMode="decimal" aria-invalid={bad(income)} className={bad(income) ? 'bad' : undefined} value={income} onChange={(e) => setIncome(e.target.value)} placeholder="es. 1.800" /></label>
           {freq === 'mensile' && (
             <div className="field"><span className="field-label">Il giorno</span>
               <div className="chip-row">{[1, 5, 10, 15, 20, 23, 25, 27, 28].map((d) => <button key={d} type="button" className={`chip-opt ${payday === d ? 'on' : ''}`} onClick={() => setPayday(d)}>{d}</button>)}</div>
             </div>
           )}
-          <div className="ob-actions"><button className="btn primary wide" onClick={next}>{income ? 'Continua' : 'Salta'}</button></div>
+          {bad(income) && badMsg}
+          <div className="ob-actions"><button className="btn primary wide" disabled={bad(income)} onClick={next}>{income ? 'Continua' : 'Salta'}</button></div>
         </>
       )}
 
@@ -153,13 +158,14 @@ export function Onboarding({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
               {Object.keys(budgets).map((n) => (
                 <li key={n}>
                   <span className="ob-bal-name"><CatIcon name={n} size={15} />{n}</span>
-                  <input inputMode="decimal" placeholder="€ al mese" value={budgets[n]} onChange={(e) => setBudgets((b) => ({ ...b, [n]: e.target.value }))} aria-label={`Tetto ${n}`} />
+                  <input inputMode="decimal" placeholder="€ al mese" aria-invalid={bad(budgets[n])} className={bad(budgets[n]) ? 'bad' : undefined} value={budgets[n]} onChange={(e) => setBudgets((b) => ({ ...b, [n]: e.target.value }))} aria-label={`Tetto ${n}`} />
                 </li>
               ))}
             </ul>
           )}
           {monthIncome > 0 && budgetTotal > 0 && <p className="ob-total">{formatCents(budgetTotal)} di {formatCents(monthIncome)} al mese</p>}
-          <div className="ob-actions"><button className="btn primary wide" onClick={next}>{Object.keys(budgets).length ? 'Continua' : 'Salta'}</button></div>
+          {Object.values(budgets).some(bad) && badMsg}
+          <div className="ob-actions"><button className="btn primary wide" disabled={Object.values(budgets).some(bad)} onClick={next}>{Object.keys(budgets).length ? 'Continua' : 'Salta'}</button></div>
         </>
       )}
 
@@ -180,12 +186,13 @@ export function Onboarding({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
             <div key={n} className="card ob-goal">
               <div className="ob-bal-name"><CatIcon name={n} size={15} />{n}</div>
               <div className="grid2">
-                <label className="field"><span className="field-label">Quanto ti serve (€)</span><input inputMode="decimal" value={goals[n].target} onChange={(e) => setGoals((g) => ({ ...g, [n]: { ...g[n], target: e.target.value } }))} /></label>
-                <label className="field"><span className="field-label">Ogni mese (€)</span><input inputMode="decimal" value={goals[n].monthly} onChange={(e) => setGoals((g) => ({ ...g, [n]: { ...g[n], monthly: e.target.value } }))} /></label>
+                <label className="field"><span className="field-label">Quanto ti serve (€)</span><input inputMode="decimal" className={bad(goals[n].target) ? 'bad' : undefined} value={goals[n].target} onChange={(e) => setGoals((g) => ({ ...g, [n]: { ...g[n], target: e.target.value } }))} /></label>
+                <label className="field"><span className="field-label">Ogni mese (€)</span><input inputMode="decimal" className={bad(goals[n].monthly) ? 'bad' : undefined} value={goals[n].monthly} onChange={(e) => setGoals((g) => ({ ...g, [n]: { ...g[n], monthly: e.target.value } }))} /></label>
               </div>
             </div>
           ))}
-          <div className="ob-actions"><button className="btn primary wide" onClick={next}>{Object.keys(goals).length ? 'Continua' : 'Salta'}</button></div>
+          {Object.values(goals).some((v) => bad(v.target) || bad(v.monthly)) && badMsg}
+          <div className="ob-actions"><button className="btn primary wide" disabled={Object.values(goals).some((v) => bad(v.target) || bad(v.monthly))} onClick={next}>{Object.keys(goals).length ? 'Continua' : 'Salta'}</button></div>
         </>
       )}
 

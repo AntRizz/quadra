@@ -4,7 +4,7 @@ import { categorize, merchantKey, ruleMatches, type DictionaryResolver, type His
 import { dictionaryMatches } from './dictionary';
 import { EXTRA_CATEGORIES } from './categories';
 import { findTransferPairs, type TransferCandidate } from './transfers';
-import { addDays } from './dates';
+import { addDays, isIsoDate } from './dates';
 import { businessCategories, isAgricultural, type BusinessProfile } from './business';
 import type { Account, AccountKind, Category, CategorySource, Direction, MatchType, Rule, Scope, Transaction } from './types';
 
@@ -212,6 +212,7 @@ export interface ManualTxInput {
 }
 
 export function addTransaction(db: Db, t: ManualTxInput): number {
+  if (!isIsoDate(t.date)) throw new Error('Data del movimento non valida.');
   return db.run(
     `INSERT INTO transactions (account_id, date, amount_cents, description, category_id, category_source, notes)
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -220,6 +221,7 @@ export function addTransaction(db: Db, t: ManualTxInput): number {
 }
 
 export function updateTransaction(db: Db, id: number, t: Omit<ManualTxInput, 'account_id'>) {
+  if (!isIsoDate(t.date)) throw new Error('Data del movimento non valida.');
   db.run(
     `UPDATE transactions SET date = ?, amount_cents = ?, description = ?, category_id = ?,
             category_source = CASE WHEN ? IS NULL THEN NULL ELSE 'manuale' END, notes = ?, review = NULL
@@ -493,6 +495,15 @@ export interface ImportSummary {
  * il conto si allinea a questo saldo, anche dopo import di file più vecchi.
  * Restituisce la correzione applicata al saldo iniziale.
  */
+/**
+ * Data di un saldo fissato (estratto o scritto a mano) più recente di `date`, se c'è.
+ * Vale sempre il più recente: un saldo scritto per un giorno più vecchio non cambierebbe niente.
+ */
+export function newerFixedBalance(db: Db, accountId: number, date: string): string | null {
+  const d = db.get<{ d: string | null }>('SELECT MAX(balance_date) AS d FROM import_batches WHERE account_id = ?', [accountId])?.d ?? null;
+  return d && d > date ? d : null;
+}
+
 export function setBalanceOn(db: Db, accountId: number, date: string, balanceCents: number): number {
   return db.transaction(() => {
     const batchId = db.run(

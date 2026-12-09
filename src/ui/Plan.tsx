@@ -194,7 +194,7 @@ function ReminderEditor({ reminder, preset, onClose }: { reminder: Reminder | nu
           </Field>
         )}
         <Field label="Prossima scadenza">
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
         </Field>
       </div>
       <Field label="Si ripete">

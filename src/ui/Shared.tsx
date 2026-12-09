@@ -169,7 +169,7 @@ export function SettleSheet({ loanId, onClose }: { loanId: number; onClose: () =
       </Field>
       <div className="grid2">
         <Field label="Importo (€)"><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={centsToInput(l.residual_cents)} /></Field>
-        <Field label="Data"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+        <Field label="Data"><input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} /></Field>
       </div>
       {error && <p className="error">{error}</p>}
       <div className="actions"><button className="btn primary" onClick={save}>Salda {amount.trim() ? '' : 'tutto'}</button></div>

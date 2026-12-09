@@ -204,7 +204,7 @@ function CloseTripSheet({ data, sum, onClose }: { data: g.GroceryData; sum: g.Gr
         )}
         <input value={store} onChange={(e) => setStore(e.target.value)} placeholder="Nome del negozio" aria-label="Negozio" />
       </Field>
-      <Field label="Data"><input type="date" value={date} max={todayIso()} onChange={(e) => setDate(e.target.value)} /></Field>
+      <Field label="Data"><input type="date" value={date} max={todayIso()} onChange={(e) => e.target.value && setDate(e.target.value)} /></Field>
       <Field label="Prezzi (facoltativi)" hint="Il prezzo di un pezzo, o al kg/litro. Servono per dirti dove conviene e per avvisarti dei rincari." group>
         <ul className="list grocery-prices">
           {done.map((i) => (
