@@ -432,6 +432,19 @@ export const MIGRATIONS: string[] = [
   `
   ALTER TABLE accounts ADD COLUMN liquid INTEGER;
   `,
+  // v20: movimento importato spostato su un altro conto: reimportando il file del conto d'origine
+  // non deve ricomparire lì (l'impronta della banca è unica solo dentro lo stesso conto)
+  `
+  CREATE TABLE moved_imports (
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    import_hash TEXT NOT NULL,
+    tx_id INTEGER NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
+    PRIMARY KEY (account_id, import_hash)
+  );
+  CREATE INDEX idx_moved_tx ON moved_imports(tx_id);
+  -- ricerca dei possibili doppioni (stesso conto e importo, data vicina): import e anteprima veloci anche con file lunghi
+  CREATE INDEX idx_tx_dup ON transactions(account_id, amount_cents, date);
+  `,
 ];
 
 /** SQL per caricare le categorie di partenza (solo al primo avvio). */

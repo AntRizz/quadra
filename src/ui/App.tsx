@@ -114,8 +114,12 @@ export function App() {
 
   const useHere = useCallback(async () => {
     setOwner('attesa');
-    release.current = await takeOver();
-    await start();
+    try {
+      release.current = await takeOver();
+      await start();
+    } catch {
+      setOwner('altrove'); // si può riprovare con «Usa qui»
+    }
   }, [start]);
 
   const lock = useCallback(() => {
@@ -134,9 +138,13 @@ export function App() {
   // un'operazione andata male in sottofondo (promessa rifiutata) non resta muta: lo si dice con un avviso
   useEffect(() => {
     const onRej = (ev: PromiseRejectionEvent) => {
-      const e = ev.reason;
-      if (!(e instanceof Error) || e.name === 'AbortError' || e.name === 'NotAllowedError') return;
-      toast(`Non è andata: ${e.message}`);
+      const e = ev.reason as { name?: unknown; message?: unknown } | string | null | undefined;
+      const name = e && typeof e === 'object' ? String(e.name ?? '') : '';
+      if (name === 'AbortError' || name === 'NotAllowedError') return;
+      const msg = typeof e === 'string' ? e : e && typeof e === 'object' && typeof e.message === 'string' ? e.message : '';
+      // annullato dall'utente (fogli di condivisione e selettori dei plugin nativi): niente avviso
+      if (/cancel|annull|abort/i.test(msg)) return;
+      toast(msg ? `Non è andata: ${msg}` : 'Non è andata: riprova.');
     };
     window.addEventListener('unhandledrejection', onRej);
     return () => window.removeEventListener('unhandledrejection', onRej);
@@ -249,7 +257,12 @@ export function App() {
     );
   }
   if (hasData === null || owner === 'attesa') return <div className="splash">Caricamento…</div>;
-  if (!session) return <LockScreen hasData={hasData} onOpen={setSession} onSave={setSaveState} />;
+  if (!session) return (
+    <>
+      <LockScreen hasData={hasData} onOpen={setSession} onSave={setSaveState} />
+      {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
+    </>
+  );
 
   return (
     <AppProvider session={session} lock={lock} toast={toast}>

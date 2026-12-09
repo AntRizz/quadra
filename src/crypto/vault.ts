@@ -1,8 +1,10 @@
 // Cifratura dei dati con chiave derivata dal PIN.
 // Formato del file cifrato (usato sia per il salvataggio locale sia per il backup):
 //   "FINV1" (5 byte) | iterazioni PBKDF2 (4 byte, big endian) | salt (16 byte) | iv (12 byte) | dati AES-GCM
+// Un backup protetto dalla password dei backup (più lunga del PIN) comincia con "FINP1", il resto è uguale.
 
 const MAGIC = new TextEncoder().encode('FINV1');
+const MAGIC_PW = new TextEncoder().encode('FINP1');
 const SALT_LEN = 16;
 const IV_LEN = 12;
 export const DEFAULT_ITERATIONS = 600_000;
@@ -54,13 +56,13 @@ export async function deriveKey(
   return { key, salt, iterations };
 }
 
-export async function encrypt(vk: VaultKey, plain: Uint8Array): Promise<Uint8Array> {
+export async function encrypt(vk: VaultKey, plain: Uint8Array, password = false): Promise<Uint8Array> {
   const iv = randomBytes(IV_LEN);
   const cipher = new Uint8Array(
     await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv as BufferSource }, vk.key, plain as BufferSource),
   );
   const out = new Uint8Array(HEADER_LEN + cipher.length);
-  out.set(MAGIC, 0);
+  out.set(password ? MAGIC_PW : MAGIC, 0);
   new DataView(out.buffer).setUint32(MAGIC.length, vk.iterations);
   out.set(vk.salt, MAGIC.length + 4);
   out.set(iv, MAGIC.length + 4 + SALT_LEN);
@@ -68,8 +70,13 @@ export async function encrypt(vk: VaultKey, plain: Uint8Array): Promise<Uint8Arr
   return out;
 }
 
+/** Il file è un backup protetto dalla password dei backup (non dal PIN)? */
+export function isPasswordBackup(blob: Uint8Array): boolean {
+  return blob.length >= HEADER_LEN && MAGIC_PW.every((b, i) => blob[i] === b);
+}
+
 export function readHeader(blob: Uint8Array): { salt: Uint8Array; iterations: number; iv: Uint8Array } {
-  if (blob.length < HEADER_LEN || !MAGIC.every((b, i) => blob[i] === b)) throw new NotAVaultError();
+  if (blob.length < HEADER_LEN || !(MAGIC.every((b, i) => blob[i] === b) || isPasswordBackup(blob))) throw new NotAVaultError();
   const iterations = new DataView(blob.buffer, blob.byteOffset).getUint32(MAGIC.length);
   const salt = blob.slice(MAGIC.length + 4, MAGIC.length + 4 + SALT_LEN);
   const iv = blob.slice(MAGIC.length + 4 + SALT_LEN, HEADER_LEN);
@@ -95,4 +102,13 @@ export async function decrypt(vk: VaultKey, blob: Uint8Array): Promise<Uint8Arra
   } catch {
     throw new WrongPinError();
   }
+}
+
+/** Perché una password dei backup non va bene (null se va bene). */
+export function backupPasswordProblem(pw: string): string | null {
+  if (pw.trim() !== pw) return 'Niente spazi all’inizio o alla fine.';
+  if (pw.length < 10) return 'Usa almeno 10 caratteri: per esempio tre parole a caso.';
+  if (/^\d+$/.test(pw)) return 'Solo numeri si indovina facilmente: aggiungi lettere.';
+  if (new Set(pw).size < 5) return 'Troppi caratteri ripetuti: scegline una più varia.';
+  return null;
 }

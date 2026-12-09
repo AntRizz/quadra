@@ -4,10 +4,10 @@ import { appLike, bioWith, isIOS, isStandalone, pickerAccept } from '../platform
 import { ThemeButton } from './theme';
 import { isNative } from '../platform/native';
 import { bioErrorMessage } from './bioMessages';
-import { createVault, hasVault, openDemo, restoreBackup, unlockVault, wipeDevice, type SaveCb, type Session } from './session';
+import { createVault, finishPasswordRestore, hasVault, openDemo, restoreBackup, unlockVault, wipeDevice, type SaveCb, type Session } from './session';
 import { PROFILE_COLORS, initials, listProfiles, newProfileId, selectProfile, type Profile } from '../storage/profiles';
 import { currentProfile, setCurrentProfile } from '../storage/idb';
-import { NotAVaultError, WrongPinError } from '../crypto/vault';
+import { NotAVaultError, WrongPinError, isPasswordBackup } from '../crypto/vault';
 import { readDeviceBackup } from '../platform/deviceBackup';
 import { NoRecoveryError, WrongRecoveryCodeError, hasRecovery, pinFromRecovery } from '../crypto/recovery';
 
@@ -66,7 +66,9 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
   // app reinstallata o telefono nuovo: Android ha rimesso la copia automatica dell'archivio
   const [found, setFound] = useState<{ bytes: Uint8Array; savedAt: string | null } | null>(null);
   // PIN dimenticato: archivio aperto col codice di recupero o con l'impronta, in attesa del PIN nuovo
-  const [pending, setPending] = useState<Session | null>(null);
+  const [pending, setPending] = useState<(Session & { needsPin?: boolean }) | null>(null);
+  // il file di backup scelto è protetto dalla password dei backup (non dal PIN)
+  const [pwFile, setPwFile] = useState(false);
   const [code, setCode] = useState('');
   const [hasCode, setHasCode] = useState(false);
   useEffect(() => { if (hasData) void hasRecovery().then(setHasCode); }, [hasData, cur]);
@@ -112,7 +114,8 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
     if (!pending) return;
     setBusy(true);
     try {
-      await pending.changePin(pin);
+      if (pending.needsPin) await finishPasswordRestore(pending, pin);
+      else await pending.changePin(pin);
       if (appLike() && bioAvail && useBio) await enableBiometric(pin).catch(() => undefined);
       onOpen(pending);
     } catch (err) {
@@ -202,14 +205,23 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
       if (mode === 'unlock') s = await unlockVault(p, onSave);
       else if (mode === 'create') s = await createVault(p, onSave, { name: name.trim() || 'Il mio profilo', color });
       else if (mode === 'device') s = await restoreBackup(found!.bytes, p, onSave);
-      else s = await restoreBackup(new Uint8Array(await file!.arrayBuffer()), p, onSave);
+      else {
+        const r = await restoreBackup(new Uint8Array(await file!.arrayBuffer()), p, onSave);
+        if (r.needsPin) {
+          // backup con password: si sceglie subito il PIN di questo telefono
+          setPending(r);
+          setMode('newpin');
+          return;
+        }
+        s = r;
+      }
       if (offerBio && useBio) {
         // se l'impronta non va o viene annullata si entra lo stesso: si può riattivare da Altro › Backup e sicurezza
         await enableBiometric(p).catch(() => undefined);
       }
       onOpen(s);
     } catch (err) {
-      if (err instanceof WrongPinError) setError('PIN errato.');
+      if (err instanceof WrongPinError) setError(mode === 'restore' && pwFile ? 'Password errata.' : 'PIN errato.');
       else if (err instanceof NotAVaultError) setError('Questo file non è un backup dell’app.');
       else setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -300,7 +312,8 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
         )}
         {mode === 'newpin' && (
           <form onSubmit={saveNewPin}>
-            <h2 className="lock-sub">Scegli un PIN nuovo</h2>
+            <h2 className="lock-sub">{pending?.needsPin ? 'Scegli il PIN di questo telefono' : 'Scegli un PIN nuovo'}</h2>
+            {pending?.needsPin && <p className="ok-note small">Backup aperto con la password. Ora scegli il PIN per aprire Quadra su questo telefono: i dati si salvano qui solo dopo.</p>}
             <label className="field">
               <span className="field-label">PIN nuovo</span>
               <input type="password" inputMode="numeric" autoComplete="new-password" value={pin} onChange={(e) => setPin(e.target.value)} autoFocus />
@@ -320,7 +333,12 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
           {mode === 'restore' && (
             <label className="field">
               <span className="field-label">File di backup (.finbak)</span>
-              <input type="file" accept={pickerAccept('.finbak,application/octet-stream')} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+              <input type="file" accept={pickerAccept('.finbak,application/octet-stream')} onChange={(e) => {
+                const f = e.target.files?.[0] ?? null;
+                setFile(f);
+                setPwFile(false);
+                if (f) void f.slice(0, 64).arrayBuffer().then((b) => setPwFile(isPasswordBackup(new Uint8Array(b))), () => setPwFile(false));
+              }} />
             </label>
           )}
           {mode === 'create' && (
@@ -340,8 +358,8 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
             </>
           )}
           <label className="field">
-            <span className="field-label">{mode === 'create' ? 'Scegli un PIN' : mode === 'restore' || mode === 'device' ? 'PIN del backup' : 'PIN'}</span>
-            <input type="password" inputMode="numeric" autoComplete={mode === 'create' ? 'new-password' : 'current-password'} value={pin} onChange={(e) => setPin(e.target.value)} autoFocus={!bio} />
+            <span className="field-label">{mode === 'create' ? 'Scegli un PIN' : mode === 'restore' && pwFile ? 'Password del backup' : mode === 'restore' || mode === 'device' ? 'PIN del backup' : 'PIN'}</span>
+            <input type="password" inputMode={mode === 'restore' && pwFile ? 'text' : 'numeric'} autoComplete={mode === 'create' ? 'new-password' : 'current-password'} value={pin} onChange={(e) => setPin(e.target.value)} autoFocus={!bio} />
           </label>
           {mode === 'create' && (
             <>
@@ -367,7 +385,7 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
           {mode === 'restore' && <button className="link" onClick={() => setMode(hasData ? 'unlock' : found ? 'device' : 'create')}>Indietro</button>}
           {mode === 'device' && <button className="link" onClick={() => setMode('create')}>Inizia da zero</button>}
           {mode === 'create' && newFrom && <button className="link" onClick={() => void pick(newFrom)}>Annulla</button>}
-          {mode === 'create' && !profiles.length && <button className="link" disabled={busy} onClick={() => void openDemo(onSave).then(open)}>Prima dai un&rsquo;occhiata con dati di esempio</button>}
+          {mode === 'create' && !profiles.length && <button className="link" disabled={busy} onClick={() => { setError(null); void openDemo(onSave).then(open, (e: unknown) => setError(`Dati di esempio non aperti: ${e instanceof Error ? e.message : String(e)}`)); }}>Prima dai un&rsquo;occhiata con dati di esempio</button>}
           {mode === 'create' && found && <button className="link" onClick={() => setMode('device')}>Riapri la copia trovata</button>}
           {hasData && mode === 'unlock' && <button className="link" onClick={() => { setError(null); setMode('forgot'); }}>Ho dimenticato il PIN</button>}
           {mode === 'forgot' && <button className="link" onClick={() => { setError(null); setMode('unlock'); }}>Indietro</button>}
@@ -378,4 +396,5 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
     </main>
   );
 }
+
 

@@ -53,9 +53,14 @@ export function NativeShell({ children }: { children: ReactNode }) {
 
   const act = async (fn: () => Promise<string | null | void>) => {
     setBusy(true);
-    const m = await fn();
-    setBusy(false);
-    if (m) setErr(m);
+    try {
+      const m = await fn();
+      if (m) setErr(m);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Operazione non riuscita: riprova.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const lapsed = sub?.state === 'lapsed' && Date.now() > snoozedUntil;

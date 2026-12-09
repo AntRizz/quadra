@@ -6,7 +6,7 @@ import { AccountSelect, CategorySelect, Empty, Field, Segmented, Sheet, inputToC
 import * as repo from '../domain/repo';
 import { ExportCard } from './ExportData';
 import { startTour } from './Tour';
-import { downloadBytes, openOrDownload, renameProfile, verifyPin } from './session';
+import { backupPasswordProblem, downloadBytes, openOrDownload, renameProfile, verifyPin } from './session';
 import { calendarIcs } from '../domain/planRepo';
 import { PROFILE_COLORS, initials } from '../storage/profiles';
 import { todayIso } from '../domain/dates';
@@ -164,7 +164,7 @@ function Legal({ back }: { back: () => void }) {
       <Back onClick={back} title="Privacy e note legali" />
       <div className="card">
         <h2>I tuoi dati</h2>
-        <p className="small">Tutto quello che inserisci resta su questo dispositivo, cifrato con il tuo PIN (AES-GCM 256). L&rsquo;app non invia dati a nessun server, non usa statistiche d&rsquo;uso, pubblicità o cookie di profilazione. Unica eccezione, solo se la accendi tu: l&rsquo;aiuto AI facoltativo, che invia i movimenti da sistemare al servizio AI che scegli, e solo quando premi il pulsante. Nessuno, nemmeno chi ha creato l&rsquo;app, può leggerli o recuperarli: fai backup regolari. Il backup è protetto solo dal PIN: più è lungo, più è sicuro se il file finisce in mani sbagliate.</p>
+        <p className="small">Tutto quello che inserisci resta su questo dispositivo, cifrato con il tuo PIN (AES-GCM 256). L&rsquo;app non invia dati a nessun server, non usa statistiche d&rsquo;uso, pubblicità o cookie di profilazione. Unica eccezione, solo se la accendi tu: l&rsquo;aiuto AI facoltativo, che invia i movimenti da sistemare al servizio AI che scegli, e solo quando premi il pulsante. Nessuno, nemmeno chi ha creato l&rsquo;app, può leggerli o recuperarli: fai backup regolari. Il file di backup è protetto dal PIN oppure, se la imposti in Backup e sicurezza, da una password dei backup più lunga: è la scelta più sicura se il file finisce in mani sbagliate.</p>
       </div>
       <div className="card">
         <h2>Stime fiscali</h2>
@@ -401,11 +401,12 @@ function Backup({ back }: { back: () => void }) {
         {isIOS() ? (
           <p>Su iPhone non c&rsquo;è la copia automatica nel backup del telefono: ogni tanto salva qui il backup in <strong>File › iCloud Drive</strong> (cifrato con il tuo PIN). Se cambi o ripristini l&rsquo;iPhone, lo riapri da &laquo;Ripristina da un file di backup&raquo;.</p>
         ) : (
-          <p>{isNative() ? 'Per una copia in più, fuori da Google, scarica il file di backup.' : 'Scarica una copia completa dei tuoi dati, cifrata con il tuo PIN.'} Tienila fuori dal telefono (PC, chiavetta, Google Drive): se perdi il telefono, la ripristini da qui.</p>
+          <p>{isNative() ? 'Per una copia in più, fuori da Google, scarica il file di backup.' : `Scarica una copia completa dei tuoi dati, cifrata con ${session.hasBackupPassword() ? 'la password dei backup' : 'il tuo PIN'}.`} Tienila fuori dal telefono (PC, chiavetta, Google Drive): se perdi il telefono, la ripristini da qui.</p>
         )}
         <p className="small muted">Ultimo backup: {last ? new Date(last).toLocaleString('it-IT') : 'mai'}</p>
         <button className="btn primary" onClick={() => void backup()}>{isIOS() ? 'Salva backup' : 'Scarica backup'}</button>
       </div>
+      <BackupPasswordCard />
       <ExportCard />
       <div className="card">
         <h2>Sicurezza</h2>
@@ -547,6 +548,67 @@ function BiometricCard() {
   );
 }
 
+/**
+ * Password dei backup: un PIN di 6 cifre ha un milione di combinazioni e chi trova il file può provarle
+ * tutte con un computer. Con una password lunga il file di backup resta al sicuro anche fuori dal telefono.
+ */
+function BackupPasswordCard() {
+  const { session, toast } = useApp();
+  const [on, setOn] = useState(() => session.hasBackupPassword());
+  const [editing, setEditing] = useState(false);
+  const [pw, setPw] = useState('');
+  const [pw2, setPw2] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [show, setShow] = useState(false);
+  if (session.ephemeral) return null;
+  function save() {
+    const problem = backupPasswordProblem(pw);
+    if (problem) return setError(problem);
+    if (pw !== pw2) return setError('Le due password non coincidono.');
+    try {
+      session.setBackupPassword(pw);
+    } catch (e) {
+      return setError(e instanceof Error ? e.message : String(e));
+    }
+    setOn(true);
+    setEditing(false);
+    setPw('');
+    setPw2('');
+    toast('Password dei backup impostata: i prossimi backup si aprono solo con questa.');
+  }
+  function remove() {
+    if (!window.confirm('Togliere la password? I prossimi backup saranno protetti solo dal PIN.')) return;
+    session.setBackupPassword(null);
+    setOn(false);
+    toast('Password tolta: i prossimi backup si aprono con il PIN.');
+  }
+  return (
+    <div className="card">
+      <h2>Password dei backup<Help text="Il PIN protegge Quadra sul telefono. Un file di backup però può finire ovunque (Drive, email, chiavetta) e chi lo trova può provare tutti i PIN da 6 cifre con un computer. Con una password lunga non ci riesce." /></h2>
+      {on ? (
+        <p className="ok-note small"><strong>Attiva.</strong> I file di backup scaricati da qui o dal tasto in alto si aprono solo con la password dei backup. I backup fatti prima si aprono ancora con il PIN di allora.</p>
+      ) : (
+        <p className="small">Consigliata: i file di backup sono protetti solo dal PIN. Scegli una password di almeno 10 caratteri, per esempio tre parole a caso.</p>
+      )}
+      {isNative() && <p className="small muted">La copia automatica nel backup del telefono resta protetta dal PIN.</p>}
+      <div className="actions left">
+        <button className="btn" onClick={() => { setEditing(true); setError(null); }}>{on ? 'Cambia password' : 'Imposta una password'}</button>
+        {on && <button className="btn" onClick={remove}>Togli</button>}
+      </div>
+      {editing && (
+        <Sheet title="Password dei backup" onClose={() => setEditing(false)}>
+          <p className="warn small">Scrivila su carta o in un gestore di password: senza questa password i nuovi backup non si aprono, nemmeno con il PIN o il codice di recupero.</p>
+          <Field label="Password"><input type={show ? 'text' : 'password'} autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} autoFocus /></Field>
+          <Field label="Ripeti la password"><input type={show ? 'text' : 'password'} autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} /></Field>
+          <label className="check"><input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} /> Mostra</label>
+          {error && <p className="error" role="alert">{error}</p>}
+          <div className="actions"><button className="btn primary" onClick={save}>Salva</button></div>
+        </Sheet>
+      )}
+    </div>
+  );
+}
+
 function ChangePin({ onClose }: { onClose: () => void }) {
   const { session, toast } = useApp();
   const [oldPin, setOldPin] = useState('');
@@ -557,7 +619,11 @@ function ChangePin({ onClose }: { onClose: () => void }) {
     if (!(await verifyPin(oldPin))) return setError('Il PIN attuale non è corretto.');
     if (pin.length < 6) return setError('Il nuovo PIN deve avere almeno 6 caratteri.');
     if (pin !== pin2) return setError('I due PIN non coincidono.');
-    await session.changePin(pin);
+    try {
+      await session.changePin(pin);
+    } catch (e) {
+      return setError(`PIN non cambiato: ${e instanceof Error ? e.message : String(e)}`);
+    }
     toast('PIN cambiato. I backup vecchi si aprono ancora con il PIN vecchio. Se usavi l’impronta, riattivala.'.replace('l’impronta, riattivala', isIOS() ? 'Face ID, riattivalo' : 'l’impronta, riattivala'));
     onClose();
   }

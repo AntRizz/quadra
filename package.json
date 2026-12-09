@@ -1,7 +1,7 @@
 {
   "name": "quadra",
   "private": true,
-  "version": "1.5.3",
+  "version": "1.6.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,7 +12,8 @@
     "android:sync": "npm run build && cap sync android",
     "android:icons": "node scripts/android-icons.cjs",
     "ios:icons": "node scripts/ios-icons.cjs",
-    "iphone:check": "node scripts/iphone-check.mjs"
+    "iphone:check": "node scripts/iphone-check.mjs",
+    "robot": "node scripts/robot.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.8.0",
