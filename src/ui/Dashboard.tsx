@@ -119,7 +119,7 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
         return (
           <div className="networth card">
             <span className="kpi-label">Patrimonio netto{sc ? (sc === 'casa' ? ' · Casa' : ' · Impresa') : ''}{sel ? ' · conti scelti' : ''}
-              <Help text={`Liquidità ${formatCents(nw.liquidity_cents)} + investimenti ${formatCents(nw.investments_cents)}${nw.vouchers_cents ? ` + buoni e welfare ${formatCents(nw.vouchers_cents)}` : ''}${nw.pension_cents ? ` + fondo pensione ${formatCents(nw.pension_cents)} (vincolato)` : ''}${nw.credits_cents ? ` + crediti verso persone ${formatCents(nw.credits_cents)}` : ''} − debiti ${formatCents(nw.debts_cents)}${nw.goals_cents ? `. Nei salvadanai: ${formatCents(nw.goals_cents)}.` : '.'}${sel ? ' Con dei conti scelti contano solo quei conti e i finanziamenti collegati.' : ''}`} />
+              <Help text={`Liquidità ${formatCents(nw.liquidity_cents)}${nw.savings_cents ? ` + conti deposito ${formatCents(nw.savings_cents)}` : ''} + investimenti ${formatCents(nw.investments_cents)}${nw.vouchers_cents ? ` + buoni e welfare ${formatCents(nw.vouchers_cents)}` : ''}${nw.pension_cents ? ` + fondo pensione ${formatCents(nw.pension_cents)} (vincolato)` : ''}${nw.credits_cents ? ` + crediti verso persone ${formatCents(nw.credits_cents)}` : ''} − debiti ${formatCents(nw.debts_cents)}${nw.goals_cents ? `. Nei salvadanai: ${formatCents(nw.goals_cents)}.` : '.'}${sel ? ' Con dei conti scelti contano solo quei conti e i finanziamenti collegati.' : ''}`} />
             </span>
             <span className="nw-value"><Money cents={nw.net_cents} /></span>
             <NetWorthBar nw={nw} />
@@ -257,6 +257,7 @@ function LayoutSheet({ layout, onChange, onClose }: { layout: Card[]; onChange: 
 function NetWorthBar({ nw }: { nw: ReturnType<typeof netWorth> }) {
   const parts = [
     { k: 'Liquidità', v: nw.liquidity_cents, c: 'var(--s1)' },
+    { k: 'Conti deposito', v: nw.savings_cents, c: 'var(--s2)' },
     { k: 'Investimenti', v: nw.investments_cents, c: 'var(--s3)' },
     { k: 'Fondo pensione', v: nw.pension_cents, c: 'var(--s5)' },
     { k: 'Buoni', v: nw.vouchers_cents, c: 'var(--s4)' },

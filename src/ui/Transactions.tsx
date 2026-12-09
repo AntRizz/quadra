@@ -203,7 +203,7 @@ function DuplicateActions({ id }: { id: number }) {
       {other ? (
         <button className="btn small primary" onClick={() => { repo.mergeDuplicate(db, id, other.id); toast(other.manual ? 'Uniti: resta il tuo movimento, con la data della banca.' : 'Uniti: tolto il doppione.'); }}>Unisci</button>
       ) : (
-        <button className="btn small danger" onClick={() => repo.deleteTransaction(db, id)} aria-label="Elimina il doppione">Elimina</button>
+        <button className="btn small danger" onClick={() => repo.deleteDuplicate(db, id)} aria-label="Elimina il doppione">Elimina</button>
       )}
       <button className="btn small" onClick={() => repo.confirmReview(db, [id])}>Sono diversi</button>
     </span>
@@ -594,7 +594,7 @@ function TxTable({ rows, onOpen }: { rows: repo.TxRow[]; onOpen: (t: repo.TxRow)
     <div className="grid-wrap">
       <table className="grid">
         <thead>
-          <tr>{th('date', 'Data')}{th('description', 'Descrizione')}{th('category', 'Categoria')}{th('account', 'Conto')}<th>Etichette</th>{th('amount', 'Importo', true)}</tr>
+          <tr>{th('date', 'Data')}{th('description', 'Descrizione')}{th('category', 'Categoria')}{th('account', 'Conto')}{th('amount', 'Importo', true)}</tr>
         </thead>
         <tbody>
           {sorted.map((t) => (
@@ -603,14 +603,13 @@ function TxTable({ rows, onOpen }: { rows: repo.TxRow[]; onOpen: (t: repo.TxRow)
               <td>{t.att_count ? '📎 ' : ''}{t.description || '(senza descrizione)'}{t.split_of != null ? <span className="split-badge">✂ parte</span> : t.split_count ? <span className="split-badge">✂ diviso</span> : null}{t.review ? <span className="split-badge">da rivedere</span> : null}</td>
               <td>{t.is_transfer ? <span className="muted">Giroconto{t.peer_account_name ? ` ${t.amount_cents < 0 ? '→' : '←'} ${t.peer_account_name}` : ''}</span> : t.category_label ?? <span className="chip todo">Da categorizzare</span>}</td>
               <td>{t.account_name}</td>
-              <td>{t.tag_names ? t.tag_names.split(', ').map((n) => <span key={n} className="tagchip">{n}</span>) : null}</td>
               <td className={`num ${t.amount_cents > 0 && !t.is_transfer ? 'in' : 'out'}`}><Money cents={t.amount_cents} signed /></td>
             </tr>
           ))}
         </tbody>
         <tfoot>
           <tr>
-            <td colSpan={5} className="muted small">{rows.length} movimenti · entrate {formatCents(totIn)} · uscite {formatCents(-totOut)} (giroconti esclusi)</td>
+            <td colSpan={4} className="muted small">{rows.length} movimenti · entrate {formatCents(totIn)} · uscite {formatCents(-totOut)} (giroconti esclusi)</td>
             <td className="num"><b><Money cents={totIn + totOut} signed /></b></td>
           </tr>
         </tfoot>

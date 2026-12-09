@@ -428,6 +428,10 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE accounts ADD COLUMN color TEXT;
   ALTER TABLE accounts ADD COLUMN note TEXT;
   `,
+  // v19: il conto conta nella liquidità? NULL = secondo il tipo (conti deposito e libretti esclusi)
+  `
+  ALTER TABLE accounts ADD COLUMN liquid INTEGER;
+  `,
 ];
 
 /** SQL per caricare le categorie di partenza (solo al primo avvio). */

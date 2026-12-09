@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
 import * as repo from '../domain/repo';
-import { ACCOUNT_KINDS, isValued, type AccountKind, type Scope } from '../domain/types';
+import { ACCOUNT_KINDS, isValued, LIQUID_KINDS, liquidByDefault, type AccountKind, type Scope } from '../domain/types';
 import { businessProfile } from '../domain/business';
 import { GoalsSection, LoansSection } from './Wealth';
 import { PropertiesSection } from './Fisco';
@@ -107,6 +107,9 @@ function AccountEditor({ account, onClose }: { account: repo.AccountWithBalance 
   const [scope, setScope] = useState<Scope>(account?.scope ?? 'casa');
   const [color, setColor] = useState(account?.color ?? '');
   const [note, setNote] = useState(account?.note ?? '');
+  // null = segue il tipo (conto deposito escluso); diventa una scelta quando si tocca la casella
+  const [liquid, setLiquid] = useState<boolean | null>(account?.liquid == null ? null : account.liquid === 1);
+  const liquidShown = liquid ?? liquidByDefault(kind);
   const hasBiz = useQuery((d) => businessProfile(d) != null);
   const [error, setError] = useState<string | null>(null);
 
@@ -114,7 +117,7 @@ function AccountEditor({ account, onClose }: { account: repo.AccountWithBalance 
     if (!name.trim()) return setError('Dai un nome al conto.');
     const cents = inputToCents(opening);
     if (cents == null) return setError('Saldo iniziale non valido (es. 1250,00 oppure -30,00).');
-    const data = { name, kind, institution: institution || null, currency, opening_balance_cents: cents, opening_date: openingDate || null, scope, color: color || null, note };
+    const data = { name, kind, institution: institution || null, currency, opening_balance_cents: cents, opening_date: openingDate || null, scope, color: color || null, note, liquid: LIQUID_KINDS.has(kind) ? liquid : null };
     if (account) repo.updateAccount(db, account.id, { ...data, archived });
     else repo.createAccount(db, data);
     onClose();
@@ -170,6 +173,13 @@ function AccountEditor({ account, onClose }: { account: repo.AccountWithBalance 
       <Field label="Valuta" group>
         <Segmented label="Valuta" value={currency} onChange={setCurrency} options={['EUR', 'USD', 'GBP', 'CHF'].map((c) => ({ value: c, label: c }))} />
       </Field>
+      {LIQUID_KINDS.has(kind) && (
+        <Field label="Liquidità" hint="Tolto dalla liquidità, il saldo resta nel patrimonio come conto deposito: utile per i risparmi messi da parte (es. Scalable, conto deposito).">
+          <label className="check">
+            <input type="checkbox" checked={liquidShown} onChange={(e) => setLiquid(e.target.checked)} /> Conta nella liquidità
+          </label>
+        </Field>
+      )}
       {account && (
         <label className="check">
           <input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} /> Archiviato (conto chiuso: nascosto dal cruscotto)

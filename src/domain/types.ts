@@ -14,6 +14,19 @@ export const ACCOUNT_KINDS: { value: AccountKind; label: string }[] = [
   { value: 'previdenza', label: 'Fondo pensione' },
 ];
 
+/** Tipi di conto che possono contare nella liquidità (soldi spendibili subito). */
+export const LIQUID_KINDS = new Set<string>(['conto', 'carta', 'prepagata', 'contanti', 'pagamenti', 'risparmio']);
+
+/** Conta nel default: tutti tranne conti deposito e libretti, che sono risparmi messi da parte. */
+export const liquidByDefault = (kind: string) => LIQUID_KINDS.has(kind) && kind !== 'risparmio';
+
+/**
+ * Il conto conta nella liquidità? La scelta scritta nel conto vince, altrimenti decide il tipo.
+ * Investimenti, buoni e fondo pensione non contano mai.
+ */
+export const isLiquid = (a: { kind: string; liquid?: number | null }) =>
+  LIQUID_KINDS.has(a.kind) && (a.liquid == null ? liquidByDefault(a.kind) : a.liquid === 1);
+
 /** Conti che valgono quanto dice l'ultima valutazione (non il saldo dei movimenti). */
 export const isValued = (kind: string) => kind === 'investimenti' || kind === 'previdenza';
 
@@ -32,6 +45,8 @@ export interface Account {
   color?: string | null;
   /** A cosa serve il conto (es. "Domiciliazioni"). */
   note?: string | null;
+  /** 1 = conta nella liquidità, 0 = no (risparmio messo da parte), null = secondo il tipo. */
+  liquid?: number | null;
 }
 
 /** Di casa (famiglia) o dell'impresa. */
