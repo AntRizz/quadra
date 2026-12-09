@@ -274,6 +274,20 @@ export function moveTransaction(db: Db, id: number, toAccount: number): { moved:
     } catch {
       throw new MoveError(`Su ${dst.name} c'è già lo stesso movimento importato dalla banca.`);
     }
+    // l'impronta della banca resta legata al conto del file: reimportandolo, il movimento non ricompare lì.
+    // Solo il primo spostamento conta (il conto del file); tornando su quel conto il segno si toglie.
+    const ids = group.map((g) => g.id);
+    const marks = `(${ids.map(() => '?').join(',')})`;
+    const marked = new Set(db.all<{ tx_id: number }>(`SELECT tx_id FROM moved_imports WHERE tx_id IN ${marks}`, ids).map((r) => Number(r.tx_id)));
+    db.run(`DELETE FROM moved_imports WHERE account_id = ? AND tx_id IN ${marks}`, [toAccount, ...ids], false);
+    for (const g of group) {
+      if (marked.has(g.id)) continue;
+      db.run(
+        'INSERT OR REPLACE INTO moved_imports (account_id, import_hash, tx_id) SELECT ?, import_hash, id FROM transactions WHERE id = ? AND import_hash IS NOT NULL',
+        [from, g.id],
+        false,
+      );
+    }
     return { moved: group.length, history };
   });
 }
@@ -477,6 +491,8 @@ export interface ImportSummary {
   total: number;
   inserted: number;
   duplicates: number;
+  /** Righe già presenti perché il movimento era stato spostato su un altro conto (comprese in duplicates). */
+  moved?: number;
   categorized: number;
   transfers: number;
   batchId: number;
@@ -626,7 +642,14 @@ export function importRows(
     );
     const newIds: number[] = [];
     let categorized = 0;
+    // movimenti di questo file che erano stati spostati su un altro conto: già presenti, non si rimettono qui
+    const moved = new Set(db.all<{ h: string }>('SELECT import_hash AS h FROM moved_imports WHERE account_id = ?', [accountId]).map((m) => m.h));
+    let movedCount = 0;
     for (const r of rows) {
+      if (moved.has(r.import_hash)) {
+        movedCount++;
+        continue;
+      }
       const c = r.transfer || self(r.description)
         ? { category_id: null, source: null, mark_transfer: true }
         : categorize(rules, history, { description: r.description, amount_cents: r.amount_cents, account_id: accountId }, dict);
@@ -673,7 +696,65 @@ export function importRows(
       const n = db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM transactions WHERE id IN (${newIds.map(() => '?').join(',')}) AND date <= ?`, [...newIds, fixed]);
       if (n?.n) older = { count: Number(n.n), date: fixed };
     }
-    return { total: rows.length, inserted: newIds.length, duplicates: rows.length - newIds.length, categorized, transfers, batchId, balance, older };
+    return { total: rows.length, inserted: newIds.length, duplicates: rows.length - newIds.length, moved: movedCount, categorized, transfers, batchId, balance, older };
+  });
+}
+
+export interface ImportPreview {
+  total: number;
+  /** righe che entreranno come movimenti nuovi */
+  inserted: number;
+  /** righe già importate (stessa impronta della banca), saltate */
+  already: number;
+  /** righe saltate perché il movimento era stato spostato su un altro conto */
+  moved: number;
+  /** righe nuove che sembrano lo stesso movimento di uno già presente (a mano o da un altro file) */
+  duplicates: number;
+  /** di questi, quanti si possono unire con un tocco (vedi safeDuplicates) */
+  safeDuplicates: number;
+  /** righe nuove che vanno solo nello storico (più vecchie del saldo fissato) */
+  older: number;
+  balanceBefore: number;
+  balanceAfter: number;
+  /** saldo del file, se c'è, con la data */
+  fileBalance: { date: string; cents: number } | null;
+}
+
+/** Saldo del conto come lo mostra l'app (tutti i movimenti). */
+function accountBalance(db: Db, accountId: number): number {
+  const r = db.get<{ b: number }>(
+    'SELECT a.opening_balance_cents + COALESCE((SELECT SUM(amount_cents) FROM transactions WHERE account_id = a.id), 0) AS b FROM accounts a WHERE a.id = ?',
+    [accountId],
+  );
+  return Number(r?.b ?? 0);
+}
+
+/**
+ * Anteprima esatta di un import: lo esegue davvero e poi lo annulla, così i numeri sono quelli che
+ * si avranno confermando (doppioni, righe solo nello storico, saldo prima e dopo).
+ */
+export function previewImport(
+  db: Db,
+  accountId: number,
+  rows: ParsedRow[],
+  endBalance?: { date: string; balance_cents: number } | null,
+): ImportPreview {
+  const before = accountBalance(db, accountId);
+  return db.dryRun(() => {
+    const s = importRows(db, accountId, rows, 'anteprima', endBalance);
+    const dup = db.get<{ n: number }>("SELECT COUNT(*) AS n FROM transactions WHERE import_batch_id = ? AND review = 'doppione'", [s.batchId])?.n ?? 0;
+    return {
+      total: s.total,
+      inserted: s.inserted,
+      already: s.duplicates - (s.moved ?? 0),
+      moved: s.moved ?? 0,
+      duplicates: Number(dup),
+      safeDuplicates: dup ? safeDuplicates(db, s.batchId).length : 0,
+      older: s.older?.count ?? 0,
+      balanceBefore: before,
+      balanceAfter: accountBalance(db, accountId),
+      fileBalance: endBalance ? { date: endBalance.date, cents: endBalance.balance_cents } : null,
+    };
   });
 }
 
@@ -856,13 +937,18 @@ export interface DuplicateMatch {
  * poi il più vicino di data. Non si propongono movimenti già abbinati a un altro, né parti di uno scontrino diviso.
  */
 export function duplicateMatch(db: Db, txId: number, batchId?: number | null, exclude: number[] = []): DuplicateMatch | null {
+  return duplicateCandidates(db, txId, batchId, exclude, 1)[0] ?? null;
+}
+
+/** Tutti i movimenti già presenti che potrebbero essere lo stesso di `txId`, il più probabile per primo. */
+function duplicateCandidates(db: Db, txId: number, batchId?: number | null, exclude: number[] = [], limit = 10): DuplicateMatch[] {
   const t = db.get<{ account_id: number; date: string; amount_cents: number; import_batch_id: number | null }>(
     'SELECT account_id, date, amount_cents, import_batch_id FROM transactions WHERE id = ?',
     [txId],
   );
-  if (!t) return null;
+  if (!t) return [];
   const batch = batchId ?? t.import_batch_id ?? -1;
-  const r = db.get<{ id: number; date: string; description: string; manual: number }>(
+  return db.all<{ id: number; date: string; description: string; manual: number }>(
     `SELECT id, date, description, (import_hash IS NULL) AS manual FROM transactions
       WHERE account_id = ? AND amount_cents = ? AND id <> ? AND split_of IS NULL
         AND (import_batch_id IS NULL OR import_batch_id <> ?)
@@ -871,10 +957,43 @@ export function duplicateMatch(db: Db, txId: number, batchId?: number | null, ex
         ${exclude.length ? `AND id NOT IN (${exclude.map(() => '?').join(',')})` : ''}
         AND abs(julianday(date) - julianday(?)) <= CASE WHEN import_hash IS NULL THEN ${DUP_DAYS_MANUAL} ELSE ${DUP_DAYS_IMPORTED} END
       ORDER BY manual DESC, abs(julianday(date) - julianday(?)), id
-      LIMIT 1`,
+      LIMIT ${Math.max(1, Math.floor(limit))}`,
     [t.account_id, t.amount_cents, txId, batch, ...exclude, t.date, t.date],
+  ).map((r) => ({ id: r.id, date: r.date, description: r.description, manual: !!r.manual }));
+}
+
+/**
+ * Doppioni "sicuri", da unire tutti insieme senza guardarli uno per uno: c'è un solo movimento che può
+ * essere il gemello, nessun'altra riga della coda punta allo stesso, e o è scritto a mano (la banca
+ * lo conferma) o è dello stesso giorno (stesso movimento in due file). I casi dubbi restano in coda.
+ */
+export function safeDuplicates(db: Db, batchId?: number | null): { id: number; keep: number }[] {
+  const rows = db.all<{ id: number }>(
+    `SELECT id FROM transactions WHERE review = 'doppione'${batchId != null ? ' AND import_batch_id = ?' : ''} ORDER BY date, id`,
+    batchId != null ? [batchId] : [],
   );
-  return r ? { id: r.id, date: r.date, description: r.description, manual: !!r.manual } : null;
+  const pairs: { id: number; keep: number; date: string; other: string }[] = [];
+  const target = new Map<number, number>();
+  for (const r of rows) {
+    const c = duplicateCandidates(db, r.id, null, [], 2);
+    if (c.length !== 1) continue;
+    const me = db.get<{ date: string }>('SELECT date FROM transactions WHERE id = ?', [r.id]);
+    if (!me) continue;
+    if (!c[0].manual && c[0].date !== me.date) continue;
+    target.set(c[0].id, (target.get(c[0].id) ?? 0) + 1);
+    pairs.push({ id: r.id, keep: c[0].id, date: me.date, other: c[0].date });
+  }
+  return pairs.filter((p) => target.get(p.keep) === 1).map(({ id, keep }) => ({ id, keep }));
+}
+
+/** Unisce tutti i doppioni sicuri (vedi safeDuplicates). Restituisce quanti ne ha uniti. */
+export function mergeSafeDuplicates(db: Db, batchId?: number | null): number {
+  const pairs = safeDuplicates(db, batchId);
+  if (!pairs.length) return 0;
+  db.transaction(() => {
+    for (const p of pairs) mergeDuplicate(db, p.id, p.keep);
+  });
+  return pairs.length;
 }
 
 export function markReview(db: Db, ids: number[], batchId?: number) {

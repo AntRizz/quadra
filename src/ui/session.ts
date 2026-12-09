@@ -8,9 +8,12 @@ import { upgradeData } from '../domain/repo';
 import { todayIso } from '../domain/dates';
 import { disableBiometric } from '../crypto/biometric';
 import { clearRecovery, generateRecoveryCode, sealPin } from '../crypto/recovery';
-import { decrypt, decryptWithPin, deriveKey, encrypt, type VaultKey } from '../crypto/vault';
+import { backupPasswordProblem, decrypt, decryptWithPin, deriveKey, encrypt, isPasswordBackup, type VaultKey } from '../crypto/vault';
+export { backupPasswordProblem };
 import { clearSession, currentProfile, deleteVault, loadSession, loadVault, requestPersistence, saveSession, saveVault } from '../storage/idb';
 import { PROFILE_COLORS, listProfiles, removeProfile, saveProfile, type Profile } from '../storage/profiles';
+
+const BACKUP_PASSWORD_KEY = 'backup_password';
 
 /** Dopo quanto tempo senza usare l'app serve di nuovo il PIN. */
 export const AUTO_LOCK_MS = 5 * 60 * 1000;
@@ -99,13 +102,30 @@ export class Session {
     return this.saving;
   }
 
-  /** File di backup: è lo stesso archivio cifrato, apribile solo con il PIN attuale. */
+  /**
+   * File di backup: lo stesso archivio cifrato, apribile con il PIN attuale; se è impostata la password
+   * dei backup, cifrato invece con quella (un PIN di 6 cifre si indovina provandole tutte).
+   */
   async backupBlob(): Promise<Uint8Array> {
     if (this.ephemeral) throw new Error('Questi sono dati di esempio: crea il tuo archivio per fare backup.');
     this.setDirty(false);
     this.writeMeta('last_backup_at', new Date().toISOString());
     await this.flush();
+    const pw = this.db.getMeta(BACKUP_PASSWORD_KEY);
+    if (pw) return encrypt(await deriveKey(pw), this.db.export(), true);
     return encrypt(this.vk, this.db.export());
+  }
+
+  hasBackupPassword(): boolean {
+    return !!this.db.getMeta(BACKUP_PASSWORD_KEY);
+  }
+
+  /** Imposta (o con null toglie) la password dei backup. Resta nell'archivio, cifrato col PIN. */
+  setBackupPassword(pw: string | null) {
+    const problem = pw == null ? null : backupPasswordProblem(pw);
+    if (problem) throw new Error(problem);
+    if (pw == null) this.db.run("DELETE FROM meta WHERE key = ?", [BACKUP_PASSWORD_KEY]);
+    else this.db.setMeta(BACKUP_PASSWORD_KEY, pw);
   }
 
   async changePin(newPin: string) {
@@ -250,18 +270,33 @@ export async function unlockVault(pin: string, onSave: SaveCb): Promise<Session>
   return s;
 }
 
-/** Sostituisce i dati di questo dispositivo con un backup. Il PIN diventa quello del backup. */
-export async function restoreBackup(file: Uint8Array, pin: string, onSave: SaveCb): Promise<Session> {
+/**
+ * Sostituisce i dati di questo dispositivo con un backup. Il PIN diventa quello del backup.
+ * Backup protetto dalla password dei backup: i dati non si salvano finché non si sceglie il PIN
+ * (needsPin; poi changePin), così il telefono non resta mai bloccato dalla password.
+ */
+export async function restoreBackup(file: Uint8Array, pin: string, onSave: SaveCb): Promise<Session & { needsPin?: boolean }> {
   const { plain, vk } = await decryptWithPin(pin, file);
   const SQL = await sql();
   const db = Db.create(SQL, plain); // verifica che sia un database valido prima di sovrascrivere
-  await disableBiometric();
   upgradeData(db);
+  const s: Session & { needsPin?: boolean } = new Session(db, vk, await requestPersistence(), onSave);
+  if (isPasswordBackup(file)) {
+    s.needsPin = true;
+    return s;
+  }
+  await disableBiometric();
   await syncProfile(db);
-  const s = new Session(db, vk, await requestPersistence(), onSave);
   await s.flush();
   void s.sealRecovery(pin);
   return s;
+}
+
+/** Dopo un backup con password: il PIN scelto ora protegge i dati su questo telefono. */
+export async function finishPasswordRestore(s: Session & { needsPin?: boolean }, pin: string): Promise<void> {
+  await syncProfile(s.db);
+  await s.changePin(pin); // salva l'archivio col PIN nuovo, toglie l'impronta, aggiorna il codice di recupero
+  s.needsPin = false;
 }
 
 export async function verifyPin(pin: string): Promise<boolean> {

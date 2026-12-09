@@ -116,6 +116,7 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
           <div className="notice small review-bar">
             <span>🔎 <b>{toReview}</b> da rivedere: tocca per correggere, ✓ se va bene.</span>
             <span className="head-actions">
+              <SafeDuplicatesButton small />
               <button className="btn small" onClick={() => repo.confirmReview(db, rows.filter((r) => r.review === 'proposta').map((r) => r.id))}>✓ Conferma i proposti</button>
               <AiOrganizeButton ids={rows.filter((r) => r.review === 'senza_categoria' || r.review === 'proposta').map((r) => r.id)} label="✨ Organizza con l’AI" />
               <button className="btn small" onClick={() => setReview(false)}>Chiudi</button>
@@ -186,6 +187,31 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
       {sheet === 'garanzie' && <WarrantiesSheet onClose={() => setSheet(null)} onOpen={(id) => { const r = db.get<repo.TxRow>('SELECT t.*, a.name AS account_name FROM transactions t JOIN accounts a ON a.id = t.account_id WHERE t.id = ?', [id]); setSheet(null); if (r) setEditing(r); }} />}
       {editing && <TxEditor tx={editing === 'new' ? null : editing} defaultAccount={accountId} defaultDate={editing === 'new' && view === 'calendario' ? calendarDay() : null} onClose={() => setEditing(null)} />}
     </section>
+  );
+}
+
+/**
+ * "Unisci tutti i doppioni sicuri": quelli con un solo gemello possibile, senza dubbi (vedi repo.safeDuplicates).
+ * Quelli dubbi restano in «Da rivedere», da guardare uno per uno.
+ */
+export function SafeDuplicatesButton({ batchId, small }: { batchId?: number; small?: boolean }) {
+  const { db, toast } = useApp();
+  const n = useQuery((d) => repo.safeDuplicates(d, batchId).length, [batchId]);
+  const all = useQuery((d) => d.get<{ n: number }>(`SELECT COUNT(*) AS n FROM transactions WHERE review = 'doppione'${batchId != null ? ' AND import_batch_id = ?' : ''}`, batchId != null ? [batchId] : [])?.n ?? 0, [batchId]);
+  if (!n) return null;
+  const merge = () => {
+    try {
+      const done = repo.mergeSafeDuplicates(db, batchId);
+      const left = all - done;
+      toast(`${done === 1 ? 'Unito 1 doppione' : `Uniti ${done} doppioni`}.${left > 0 ? ` ${left} da guardare uno per uno.` : ''}`);
+    } catch (e) {
+      toast(`Non è andata: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+  return (
+    <button className={`btn ${small ? 'small' : 'primary'}`} onClick={merge}>
+      🔗 Unisci {n === all ? (n === 1 ? 'il doppione sicuro' : `tutti i ${n} doppioni`) : `${n} doppioni sicuri`}
+    </button>
   );
 }
 

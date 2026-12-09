@@ -4,12 +4,13 @@ import * as repo from '../domain/repo';
 import { matchPlans, type MatchResult } from '../domain/planRepo';
 import { matchPendingTrips } from '../domain/grocery';
 import { matchPeople } from '../domain/peopleRepo';
-import { applyMapping, detectMapping, fileBalance, fixZeroAmountColumn, refineMapping, headerLabels, headerSignature, zeroAmountCheck, type ColumnMapping, type Grid } from '../import/mapping';
+import { type ParsedRow, applyMapping, detectMapping, fileBalance, fixZeroAmountColumn, refineMapping, headerLabels, headerSignature, zeroAmountCheck, type ColumnMapping, type Grid } from '../import/mapping';
 import { readBankFile } from '../import/readers';
 import type { StructuredResult } from '../import/structured';
 import { formatDate } from '../domain/dates';
 import type { Tab } from './App';
 import { AiColumnsButton, AiOrganizeButton } from './AiOrganize';
+import { SafeDuplicatesButton } from './Transactions';
 import { pickerAccept } from '../platform/ios';
 
 export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; incoming?: File | null }) {
@@ -180,9 +181,9 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
           {parsed.rows.some((r) => r.currency && r.currency !== (account?.currency ?? 'EUR')) && (
             <p className="warn">Alcune righe sono in una valuta diversa da quella del conto: verranno importate con l&rsquo;importo originale.</p>
           )}
-          <OlderNote rows={parsed.rows} fixedDate={fixedDate} fileDate={fileBal?.date ?? null} />
+          <ImportPreviewBox accountId={accountId} rows={parsed.rows} endBalance={fileBal} fixedDate={fixedDate} currency={account?.currency} />
           <button className="btn primary wide" disabled={!parsed.rows.length} onClick={doImport}>
-            Importa {parsed.rows.length} movimenti in {account?.name}
+            Conferma: importa in {account?.name}
           </button>
         </div>
       )}
@@ -211,9 +212,9 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
               </li>
             ))}
           </ul>
-          <OlderNote rows={structured.rows} fixedDate={fixedDate} fileDate={structured.endBalance?.date ?? null} />
+          <ImportPreviewBox accountId={accountId} rows={structured.rows} endBalance={structured.endBalance ?? null} fixedDate={fixedDate} currency={account?.currency} />
           <button className="btn primary wide" onClick={doImportStructured}>
-            Importa {structured.rows.length} movimenti in {account?.name}
+            Conferma: importa in {account?.name}
           </button>
         </div>
       )}
@@ -223,7 +224,7 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
           <h2>Fatto</h2>
           <ul className="plain">
             <li>{summary.inserted} movimenti nuovi</li>
-            <li>{summary.duplicates} già presenti, saltati</li>
+            <li>{summary.duplicates} già presenti, saltati{summary.moved ? ` (${summary.moved} spostati su un altro conto)` : ''}</li>
             <li>{summary.categorized} categorizzati automaticamente</li>
             <li>{summary.transfers} giroconti riconosciuti</li>
             {summary.matched && summary.matched.reminders + summary.matched.installments > 0 && (
@@ -250,6 +251,7 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
             )}
           </ul>
           <div className="actions left">
+            <SafeDuplicatesButton batchId={summary.batchId} />
             <AiOrganizeButton ids={aiIds} />
             <button className="btn" onClick={() => go('movimenti')}>Vai ai movimenti</button>
           </div>
@@ -343,16 +345,52 @@ function MappingEditor({ grid, mapping, onChange }: { grid: Grid; mapping: Colum
   );
 }
 
-/** Avviso prima dell'import: i movimenti non più recenti del saldo fissato non cambiano il saldo di oggi. */
-function OlderNote({ rows, fixedDate, fileDate }: { rows: { date: string }[]; fixedDate: string | null; fileDate: string | null }) {
-  // se il file porta un saldo più recente, è quello a fissare il conto
-  if (!fixedDate || (fileDate && fileDate >= fixedDate)) return null;
-  const n = rows.filter((r) => r.date <= fixedDate).length;
-  if (!n) return null;
+/**
+ * Riepilogo prima di confermare: l'import viene provato e annullato, quindi i numeri sono quelli veri
+ * (righe nuove, già presenti, possibili doppioni, solo storico) con il saldo del conto prima e dopo.
+ */
+function ImportPreviewBox({ accountId, rows, endBalance, fixedDate, currency }: {
+  accountId: number | null;
+  rows: ParsedRow[];
+  endBalance: { date: string; balance_cents: number } | null;
+  fixedDate: string | null;
+  currency?: string;
+}) {
+  const p = useQuery((d) => {
+    if (!accountId || !rows.length) return null;
+    try {
+      return repo.previewImport(d, accountId, rows, endBalance);
+    } catch {
+      return null;
+    }
+  }, [accountId, rows, endBalance?.date, endBalance?.balance_cents]);
+  if (!p) return null;
+  const delta = p.balanceAfter - p.balanceBefore;
   return (
-    <p className="ok-note small">
-      {n === rows.length ? 'Tutti i movimenti' : `${n} movimenti su ${rows.length}`} sono del {formatDate(fixedDate)} o precedenti, quando il saldo del conto era già fissato:
-      entrano nello storico e nei grafici ma <b>non cambiano il saldo di oggi</b>.
-    </p>
+    <div className="notice import-preview" aria-live="polite">
+      <h3>Prima di confermare</h3>
+      <ul className="plain">
+        <li><b>{p.inserted}</b> {p.inserted === 1 ? 'movimento nuovo' : 'movimenti nuovi'} su {p.total} righe</li>
+        {p.already > 0 && <li>{p.already} già importati prima: saltati</li>}
+        {p.moved > 0 && <li>{p.moved} già presenti su un altro conto (li avevi spostati): saltati</li>}
+        {p.duplicates > 0 && (
+          <li>
+            {p.duplicates} {p.duplicates === 1 ? 'sembra uguale' : 'sembrano uguali'} a movimenti che hai già (scritti a mano o da un altro file): finiscono in «Da rivedere»
+            {p.safeDuplicates > 0 ? `, ${p.safeDuplicates === p.duplicates ? 'tutti' : p.safeDuplicates} da unire con un tocco` : ''}
+          </li>
+        )}
+        {p.older > 0 && fixedDate && (
+          <li>{p.older} del {formatDate(fixedDate)} o precedenti: vanno nello storico e nei grafici, non cambiano il saldo di oggi</li>
+        )}
+        <li>
+          Saldo del conto: <Money cents={p.balanceBefore} currency={currency} /> → <b><Money cents={p.balanceAfter} currency={currency} /></b>
+          {delta !== 0 ? <> (<Money cents={delta} currency={currency} signed />)</> : ' (invariato)'}
+        </li>
+        {p.fileBalance && (
+          <li className="muted">Il saldo segue quello scritto nel file al {formatDate(p.fileBalance.date)}: <Money cents={p.fileBalance.cents} currency={currency} />.</li>
+        )}
+      </ul>
+      {p.inserted === 0 && <p className="small">Niente di nuovo da aggiungere: questo file è già tutto in Quadra.</p>}
+    </div>
   );
 }

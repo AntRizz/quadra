@@ -96,6 +96,28 @@ export class Db {
     }
   }
 
+  /**
+   * Prova delle scritture e poi le annulla tutte (anteprima di un import): restituisce il risultato di fn
+   * senza toccare i dati e senza avvisare nessuno.
+   */
+  dryRun<T>(fn: () => T): T {
+    const sp = `dry${this.txDepth}`;
+    const outer = this.txDepth === 0;
+    this.raw.run(outer ? 'BEGIN' : `SAVEPOINT ${sp}`);
+    const depth = this.txDepth;
+    this.txDepth++;
+    try {
+      return fn();
+    } finally {
+      this.txDepth = depth;
+      if (outer) this.raw.run('ROLLBACK');
+      else {
+        this.raw.run(`ROLLBACK TO ${sp}`);
+        this.raw.run(`RELEASE ${sp}`);
+      }
+    }
+  }
+
   export(): Uint8Array {
     return this.raw.export();
   }
