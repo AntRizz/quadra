@@ -8,13 +8,11 @@ import { outlook } from '../domain/outlook';
 import { netWorthHistory } from '../domain/history';
 import { formatDate, todayIso } from '../domain/dates';
 import { formatCents } from './privacy';
-import { useScopeValue } from './Business';
 import { useSelectedAccounts } from './Selection';
 
 export function OutlookKpis({ onOpenPlan }: { onOpenPlan: () => void }) {
-  const sc = useScopeValue();
   const sel = useSelectedAccounts();
-  const o = useQuery((db) => outlook(db, todayIso(), sc, 365, sel), [sc, sel?.join()]);
+  const o = useQuery((db) => outlook(db, todayIso(), null, 365, sel), [sel?.join()]);
   if (!o.items.length && !o.interest_year_cents) return null;
   return (
       <div className="kpis k4">
@@ -55,9 +53,8 @@ export function OutlookKpis({ onOpenPlan }: { onOpenPlan: () => void }) {
 }
 
 export function LiquidityCard() {
-  const sc = useScopeValue();
   const sel = useSelectedAccounts();
-  const o = useQuery((db) => outlook(db, todayIso(), sc, 365, sel), [sc, sel?.join()]);
+  const o = useQuery((db) => outlook(db, todayIso(), null, 365, sel), [sel?.join()]);
   const [range, setRange] = useState<90 | 365>(90);
   if (!o.items.length) return null;
   const points = o.curve.slice(0, range + 1);
@@ -86,10 +83,9 @@ export function LiquidityCard() {
 }
 
 export function NetWorthHistory() {
-  const sc = useScopeValue();
   const sel = useSelectedAccounts();
   const [months, setMonths] = useState<12 | 36>(12);
-  const h = useQuery((db) => netWorthHistory(db, months, todayIso(), sc, sel), [months, sc, sel?.join()]);
+  const h = useQuery((db) => netWorthHistory(db, months, todayIso(), null, sel), [months, sel?.join()]);
   if (h.length < 2) return null;
   const points = h.map((p) => ({ x: p.date, y: p.net_cents }));
   return (

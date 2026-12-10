@@ -1,14 +1,15 @@
-# Quadra · finanza personale, familiare e d'impresa
+# Quadra · finanza personale e familiare
 
-Quadra è un'app per tenere i conti di casa e di una piccola impresa (anche agricola) **senza mandare i propri dati a nessuno**.
-Si importano gli estratti conto della banca, Quadra li ordina, li categorizza, calcola budget, scadenze, previsioni, patrimonio e tasse stimate.
+Quadra è un'app per tenere i conti di casa e della famiglia **senza mandare i propri dati a nessuno**.
+Si importano gli estratti conto della banca, Quadra li ordina, li categorizza, calcola budget, scadenze, previsioni e patrimonio.
 Tutto resta **sul telefono di chi la usa**, cifrato con il suo PIN.
 
 - **Sito (PWA, versione web):** https://antrizz.github.io/quadra/
 - **App Android:** stessa app impacchettata con Capacitor, in preparazione per Google Play
 - **iPhone e iPad:** il sito aggiunto alla schermata Home da Safari (PWA), con le stesse schermate dell'app Android
-- **Versione attuale:** 1.7.0 (vedi `src/version.ts`)
+- **Versione attuale:** 1.8.0 (vedi `src/version.ts`)
 - **Roadmap e diagramma PERT:** [docs/ROADMAP.md](docs/ROADMAP.md)
+- **Lancio su Google Play** (ordine dei passi, tester, prove, scheda dello store): [docs/lancio-play.md](docs/lancio-play.md)
 
 ---
 
@@ -33,35 +34,27 @@ Tutto resta **sul telefono di chi la usa**, cifrato con il suo PIN.
 | Principio | Cosa significa in pratica |
 | --- | --- |
 | **Locale prima di tutto** | Nessun server di Quadra, nessun account, nessuna sincronizzazione. Ogni persona usa il proprio telefono e il proprio PIN. |
-| **Nessun dato raccolto** | Quadra non riceve movimenti, saldi, file, statistiche d'uso né crash. Il browser blocca per regola (CSP) ogni connessione verso altri siti. |
+| **Nessun dato raccolto** | Quadra non riceve movimenti, saldi, file, statistiche d'uso né crash (sull'app Android gratuita solo l'SDK pubblicitario di Google raccoglie dati tecnici del telefono). Il browser blocca per regola (CSP) ogni connessione verso altri siti. |
 | **Funziona offline** | Nell'app Android i file sono dentro l'APK; sul sito un service worker li tiene in cache. |
 | **Import da file** | Niente open banking: si caricano CSV, Excel o estratti conto standard scaricati dall'home banking. |
-| **Contesto italiano** | IRPEF, IMU, regimi fiscali, INPS (anche coltivatori diretti e IAP), fattura elettronica, formati delle banche italiane. |
-| **Intelligente, ma spiegabile** | Categorie automatiche con regole visibili, previsioni di cassa, avvisi e promemoria. L'AI è facoltativa e spenta di default. |
+| **Contesto italiano** | IMU, detrazioni 730 sulle categorie, formati delle banche italiane. |
+| **Intelligente, ma spiegabile** | Categorie automatiche con regole visibili, previsioni di cassa, avvisi e promemoria. |
 
 ## Cosa fa
 
-Le schede in basso sono: **Cruscotto · Movimenti · Importa · Conti · Piano · Impresa · Altro**.
+Le schede in basso sono: **Cruscotto · Movimenti · Importa · Conti · Piano · Altro**.
 
 ### Casa e famiglia
 
 - **Cruscotto:** panoramica a riquadri personalizzabile, statistiche, "Ti restano da spendere" in base a budget e obiettivi. Si può scegliere su quali conti ragionare: tutto si ricalcola sui conti selezionati.
 - **Movimenti:** ricerca, filtri salvati, selezione multipla, etichette, scontrino diviso su più categorie, allegati e garanzie.
 - **Importa:** CSV (UTF-8 o Windows-1252, separatore riconosciuto da solo), Excel `.xlsx` e i formati standard **CAMT.053, OFX/QFX, QIF, MT940**. Riconoscimento automatico delle colonne, ricordato per ogni conto. Formati provati: Revolut, Satispay, BancoPosta/Postepay, BBVA, PayPal, Scalable Capital e banche tradizionali. Duplicati e giroconti tra i propri conti vengono riconosciuti.
-- **Conti:** conti correnti, carte, contanti, buoni pasto e welfare, conti titoli, fondo pensione (aggiornato dal rendiconto annuale), mutui, prestiti e linee di credito con piano di ammortamento.
-- **Piano:** scadenze e promemoria (con notifiche locali e calendario `.ics`), abbonamenti, budget mensili con riporto, previsione di cassa, calcolatori.
-- **Patrimonio e investimenti:** patrimonio netto nel tempo, titoli con prezzo medio di carico, obiettivi con quota mensile, salvadanai, scenari Monte Carlo e PAC fino a 30 anni, calcolo FIRE.
+- **Conti:** conti correnti, carte, contanti, buoni pasto e welfare, conti titoli, fondo pensione (aggiornato dal rendiconto annuale), mutui e prestiti con piano di ammortamento, immobili con IMU.
+- **Piano:** scadenze e promemoria (con notifiche locali e calendario `.ics`), abbonamenti, budget mensili con riporto, previsione di cassa.
+- **Patrimonio e investimenti:** patrimonio netto nel tempo, titoli con prezzo medio di carico, obiettivi con quota mensile, salvadanai, scenari Monte Carlo e PAC fino a 30 anni.
 - **Persone:** prestiti tra persone e chi deve cosa a chi.
 
-### Impresa (anche agricola)
-
-Scheda **Impresa** con sezioni Fatture, IVA, Tasse, Finanza, Campo (solo attività agricole) e Lavoro:
-
-- fatture emesse e ricevute, lettura della fattura elettronica (FatturaPA XML);
-- liquidazione IVA mensile o trimestrale;
-- stima di imposte e contributi per regime fiscale e gestione INPS, con regole fiscali per anno (sono **stime**, non sostituiscono il commercialista);
-- terreni, operazioni colturali, beni strumentali, lavori e ore dei collaboratori;
-- ambiti **Casa / Impresa / Insieme** per tenere separati o vedere insieme i conti personali e quelli dell'attività.
+> **Tolte nella 1.8.0** (primo rilascio su Google Play più snello): scheda Impresa con fatture, IVA, tasse e campo, aiuto AI, Piano › Spesa, Piano › Insieme e Calcolatori. Il codice si recupera dalla cronologia: vedi [docs/ROADMAP.md](docs/ROADMAP.md#parti-tolte-nella-180).
 
 ### Sicurezza e backup
 
@@ -69,28 +62,23 @@ Scheda **Impresa** con sezioni Fatture, IVA, Tasse, Finanza, Campo (solo attivit
 - Backup cifrato in un file `.finbak` (lo stesso formato del salvataggio interno), salvabile sul telefono o condivisibile.
 - Spia di stato del backup in alto (verde / arancio / rosso).
 
-### Aiuto AI (facoltativo)
-
-In **Altro › Aiuto AI** si può accendere un aiuto per organizzare i movimenti importati. È **spento di default**. Se l'utente lo accende, inserisce la **propria** chiave di un fornitore (Anthropic, OpenAI o Google) e preme "Organizza con l'AI": solo allora le descrizioni dei movimenti partono **dal telefono direttamente verso quel fornitore**, senza passare da server di Quadra.
-
 ## Privacy: nessun dato raccolto
 
 Quadra **non raccoglie alcun dato**. Non c'è un backend, non ci sono analytics, non c'è un account.
 
 | Dato | Dove sta | Chi lo vede |
 | --- | --- | --- |
-| Movimenti, conti, fatture, allegati | Database SQLite cifrato sul dispositivo (IndexedDB) | Solo chi conosce il PIN |
+| Movimenti, conti, allegati | Database SQLite cifrato sul dispositivo (IndexedDB) | Solo chi conosce il PIN |
 | Backup `.finbak` | Dove lo salva l'utente | Solo chi conosce il PIN |
 | Profilo utente | Nome, avatar e PIN/impronta salvati solo sul telefono, niente email né server | Nessuno |
 | Abbonamento | Gestito da Google Play | Google (come per ogni acquisto su Play) |
-| Movimenti inviati all'AI | Solo se l'utente accende l'aiuto AI con la sua chiave | Il fornitore AI scelto dall'utente |
 | Feedback (Altro › Manda un feedback) | Solo il testo che l'utente scrive, più versione dell'app, modello del telefono e misure dello schermo | Chi l'utente sceglie in WhatsApp (o in un'altra app): Quadra non ha server e non invia nulla da sola |
 
 Garanzie tecniche:
 
-- **Content Security Policy** in `index.html`: `connect-src` permette solo l'app stessa e i tre servizi AI facoltativi; `img-src`, `font-src` e `form-action` non permettono siti esterni. Anche un errore nel codice non può spedire dati altrove.
+- **Content Security Policy** in `index.html`: `connect-src` permette solo l'app stessa; `img-src`, `font-src` e `form-action` non permettono siti esterni. Anche un errore nel codice non può spedire dati altrove.
 - **Font inclusi** nell'app (`@fontsource`), nessuna richiesta a Google Fonts.
-- **Backup automatico di Android disattivato** (`allowBackup=false`): i dati non finiscono su cloud senza che l'utente lo scelga.
+- **Backup di Android solo cifrato**: nel backup del telefono gestito da Google finisce solo l'archivio già cifrato con il PIN (escludibile dalle impostazioni di Android).
 - **WebView senza debug** nelle build di rilascio.
 
 Testi legali: [`public/privacy.html`](public/privacy.html) e [`public/termini.html`](public/termini.html), visibili anche in **Altro › Privacy e note legali**.
@@ -112,7 +100,6 @@ flowchart LR
     VAULT --> FILE
   end
   BANCA["Estratti conto<br/>CSV, XLSX, CAMT, OFX, QIF, MT940"] -- "import dal file" --> UI
-  UI -. "solo se acceso,<br/>con la chiave dell'utente" .-> AI["Fornitore AI<br/>scelto dall'utente"]
   PLAY["Google Play<br/>abbonamento"] <-. "solo app Android" .-> UI
 ```
 
@@ -143,11 +130,10 @@ Differenze tra sito e app Android: `src/platform/native.ts`. Differenze per iPho
 
 ```text
 src/
-  ai/         aiuto AI facoltativo (motore e chiamate dirette ai fornitori)
   crypto/     cifratura (vault.ts), impronta, codice di recupero
   db/         schema SQLite e accesso al database (migrazioni in coda)
   domain/     logica: importi, date, regole, giroconti, report, budget, prestiti,
-              investimenti, fisco, IVA, fatture, impresa e campo, scenari
+              investimenti, immobili e IMU, scenari
   import/     lettura dei file, riconoscimento colonne, formati standard
   platform/   Android: abbonamento, backup sul telefono, notifiche, funzioni native
   storage/    IndexedDB
@@ -227,7 +213,7 @@ Prima di ogni pubblicazione: aumentare `APP_VERSION` in `src/version.ts`, far pa
 - Se si dimenticano PIN **e** codice di recupero, i dati non sono recuperabili (by design: nessuno ha una copia).
 - Niente sincronizzazione tra dispositivi: per spostare i dati si usa il backup `.finbak`.
 - Non legge PDF né il vecchio formato Excel `.xls`.
-- Le stime fiscali dipendono dalle regole dell'anno inserite nel codice e vanno verificate col commercialista.
+- Il calcolo dell'IMU usa i dati della visura e l'aliquota inserita: va verificato col proprio comune o commercialista.
 
 ## Licenza
 

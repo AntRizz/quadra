@@ -58,7 +58,7 @@ google.com, pub-XXXXXXXXXXXXXXXX, DIRECT, f08c47fec0942fa0
   | Informazioni e prestazioni dell'app | Log degli arresti anomali, Diagnostica | Sì | Sì | Analisi, Prevenzione frodi |
   | ID dispositivo o altri ID | ID dispositivo o altri ID | Sì | Sì | Pubblicità, Analisi, Prevenzione frodi |
 
-  Dati criptati in transito: **Sì**. Raccolta obbligatoria (nella versione gratuita). Dati finanziari, foto, file, contatti: **non** raccolti (restano sul telefono). Se si usa l'aiuto AI facoltativo valgono le note del punto 3-bis della privacy.
+  Dati criptati in transito: **Sì**. Raccolta obbligatoria (nella versione gratuita). Dati finanziari, foto, file, contatti: **non** raccolti (restano sul telefono).
 - **Prodotti in-app › Abbonamenti**: `quadra_mensile`, 0,50 €/mese, nome "Quadra senza pubblicità". La prova gratuita, se la vuoi, si imposta qui (in app non c'è più).
 - **Norme sulla privacy**: `https://antrizz.github.io/quadra/privacy.html` (riempire prima i segnaposto: nome, indirizzo, P.IVA, email, data).
 

@@ -9,8 +9,6 @@ import { detectSubscriptions, subscriptionTotals, cadenceLabel } from '../domain
 import { formatDate, todayIso } from '../domain/dates';
 import { formatCents } from '../domain/money'; // resoconto da stampare: sempre le cifre vere
 import { Donut, topWithOther, shortDate } from './charts';
-import { quadratura } from '../domain/ambiti';
-import { hasBusinessAccounts } from '../domain/business';
 
 const pct = (x: number | null) => (x == null ? '—' : `${x >= 0 ? '+' : '−'}${Math.abs(Math.round(x * 100))}%`);
 
@@ -31,12 +29,6 @@ export function ReportOverlay({ range, onClose }: { range: st.Range; onClose: ()
       nw: netWorth(db),
       accounts: listAccounts(db).filter((a) => (a.balance_cents !== 0 || a.tx_count > 0) && (!range.scope || range.scope === 'tutto' || (a.scope ?? 'casa') === range.scope)),
       subs: detectSubscriptions(db, today).filter((s) => s.active && s.kind === 'abbonamento'),
-      quad: (!range.scope || range.scope === 'tutto') && hasBusinessAccounts(db) ? {
-        q: quadratura(db, range.from, range.to),
-        casa: st.breakdown(db, { ...range, scope: 'casa' }, 'uscite').slice(0, 8),
-        impresa: st.breakdown(db, { ...range, scope: 'impresa' }, 'uscite').slice(0, 8),
-        impresaIn: st.breakdown(db, { ...range, scope: 'impresa' }, 'entrate').slice(0, 5),
-      } : null,
     };
   }, [range.from, range.to, range.scope, today]);
   const { tot, totPrev } = data;
@@ -83,7 +75,6 @@ export function ReportOverlay({ range, onClose }: { range: st.Range; onClose: ()
           {tot.ext_in_cents || tot.ext_out_cents ? `; ricariche dai tuoi conti fuori dall'app +${formatCents(tot.ext_in_cents)} / −${formatCents(tot.ext_out_cents)}` : ''}.
         </p>
 
-        {data.quad && <ThreeColumns d={data.quad} />}
 
         <section className="rep-block rep-split">
           <div>
@@ -186,43 +177,3 @@ function RepKpi({ label, value, before, extra }: { label: string; value: number;
   );
 }
 
-type Quad = { q: ReturnType<typeof quadratura>; casa: st.Slice[]; impresa: st.Slice[]; impresaIn: st.Slice[] };
-
-/** Casa, Impresa e Insieme affiancati: la quadratura del periodo e le voci principali di ciascun ambito. */
-function ThreeColumns({ d }: { d: Quad }) {
-  const { q } = d;
-  const row = (label: string, f: (s: typeof q.casa) => number, bold = false) => (
-    <tr className={bold ? 'rep-total' : ''}><td>{label}</td><td>{formatCents(f(q.casa))}</td><td>{formatCents(f(q.impresa))}</td><td>{formatCents(f(q.insieme))}</td></tr>
-  );
-  const ok = q.ok_sum && q.ok_balance;
-  return (
-    <section className="rep-block">
-      <h2>Casa, Impresa e Insieme</h2>
-      <table>
-        <thead><tr><th>Voce</th><th>🏠 Casa</th><th>🚜 Impresa</th><th>Insieme</th></tr></thead>
-        <tbody>
-          {row('Entrate', (s) => s.income)}
-          {row('Uscite', (s) => s.expense)}
-          {row('Risultato (risparmio / margine)', (s) => s.result, true)}
-          <tr><td>Passaggi con l&rsquo;altro ambito</td><td>{formatCents(q.casa.from_other)}</td><td>{formatCents(q.impresa.from_other)}</td><td>—</td></tr>
-          {row('Variazione dei conti', (s) => s.account_change)}
-        </tbody>
-      </table>
-      <p className="rep-note">{ok ? 'Casa + Impresa = Insieme: i conti tornano.' : 'Attenzione: la somma non torna, controlla i giroconti senza coppia.'} Conto del titolare: l&rsquo;impresa ha dato alla famiglia {formatCents(q.owner_net)} al netto degli apporti.</p>
-      <div className="rep-two">
-        <div>
-          <h2>🏠 Spese di casa</h2>
-          <table><tbody>{d.casa.map((r) => <tr key={r.id ?? 'n'}><td>{r.label}</td><td>{formatCents(r.cents)}</td></tr>)}{!d.casa.length && <tr><td>Nessuna spesa.</td><td /></tr>}</tbody></table>
-        </div>
-        <div>
-          <h2>🚜 Costi e ricavi dell&rsquo;impresa</h2>
-          <table><tbody>
-            {d.impresaIn.map((r) => <tr key={'i' + (r.id ?? 'n')}><td>+ {r.label}</td><td>{formatCents(r.cents)}</td></tr>)}
-            {d.impresa.map((r) => <tr key={r.id ?? 'n'}><td>− {r.label}</td><td>{formatCents(r.cents)}</td></tr>)}
-            {!d.impresa.length && !d.impresaIn.length && <tr><td>Nessun movimento.</td><td /></tr>}
-          </tbody></table>
-        </div>
-      </div>
-    </section>
-  );
-}

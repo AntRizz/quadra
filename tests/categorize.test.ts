@@ -116,7 +116,7 @@ describe('categorie automatiche', () => {
     repo.addTransaction(db, { account_id: a, date: '2026-11-01', amount_cents: -4000, description: 'ENEL ENERGIA SDD', category_id: null });
     repo.upgradeData(db);
     expect(repo.listTransactions(db, {})[0].category_id).not.toBeNull();
-    expect(db.getMeta('data_version')).toBe('4');
+    expect(db.getMeta('data_version')).toBe('5');
   });
 
   it('cruscotto: se il mese in corso è vuoto mostra l\'ultimo mese con dati', () => {

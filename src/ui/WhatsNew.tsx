@@ -1,0 +1,77 @@
+// "Novità": dopo un aggiornamento, una volta sola, cosa è cambiato. Si rivede da Altro › Novità della versione.
+// Chi installa ora non la vede (la guida introduttiva basta): il segno si scrive a fine guida.
+import { useCallback, useEffect, useState } from 'react';
+import { Sheet, useApp, useQuery } from './common';
+import { APP_VERSION } from '../version';
+import { listAccounts } from '../domain/repo';
+
+export const SEEN = 'seen_version';
+const OPEN_EVENT = 'quadra-novita';
+
+/** Note di ogni versione, scritte per chi usa l'app (le più recenti in alto). */
+export const NOTES: { version: string; items: string[] }[] = [
+  {
+    version: '1.8.0',
+    items: [
+      'Quadra è più semplice: abbiamo tolto la scheda Impresa, l’aiuto AI, la lista della Spesa, i gruppi di Insieme e i Calcolatori. Torneranno più avanti, rifatti meglio. I dati che avevi inserito restano nel tuo archivio e nei backup.',
+      'Spese condivise nel movimento, prestiti tra persone, immobili e IMU restano dove li trovavi.',
+      'Se una schermata si blocca puoi copiare il rapporto dell’errore o mandarcelo con WhatsApp: contiene solo dove si è fermata l’app e il modello del telefono, mai i tuoi dati.',
+      'Più leggibile: pulsanti con un nome anche per chi usa la lettura dello schermo e testi che seguono la dimensione del carattere del telefono.',
+    ],
+  },
+];
+
+export function openWhatsNew() {
+  window.dispatchEvent(new Event(OPEN_EVENT));
+}
+
+/** Segna la versione come vista senza avvisare le schermate (non è una modifica dei dati: niente pallino del backup). */
+export function markSeen(db: { run: (sql: string, p: string[], notify: boolean) => unknown }) {
+  db.run('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [SEEN, APP_VERSION], false);
+}
+
+export function WhatsNew() {
+  const { db, session } = useApp();
+  const ready = useQuery((d) => listAccounts(d).length > 0 && d.getMeta('tour_done') != null);
+  const seen = useQuery((d) => d.getMeta(SEEN));
+  const [open, setOpen] = useState(false);
+  const [closed, setClosed] = useState(false);
+
+  useEffect(() => {
+    if (session.ephemeral || !ready || closed || seen === APP_VERSION) return;
+    if (NOTES.some((n) => n.version === APP_VERSION)) setOpen(true);
+    else markSeen(db);
+  }, [ready, seen, closed, db, session.ephemeral]);
+
+  useEffect(() => {
+    const on = () => setOpen(true);
+    window.addEventListener(OPEN_EVENT, on);
+    return () => window.removeEventListener(OPEN_EVENT, on);
+  }, []);
+
+  const close = useCallback(() => {
+    setOpen(false);
+    setClosed(true);
+    if (!session.ephemeral) {
+      markSeen(db);
+      void session.flush();
+    }
+  }, [db, session]);
+
+  if (!open) return null;
+  return (
+    <Sheet title="Novità di Quadra" onClose={close}>
+      {NOTES.slice(0, 3).map((n) => (
+        <div key={n.version}>
+          <h3>Versione {n.version}</h3>
+          <ul className="whats-new">
+            {n.items.map((t) => <li key={t}>{t}</li>)}
+          </ul>
+        </div>
+      ))}
+      <div className="actions">
+        <button className="btn primary" onClick={close}>Ho capito</button>
+      </div>
+    </Sheet>
+  );
+}

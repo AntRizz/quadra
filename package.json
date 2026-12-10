@@ -1,7 +1,7 @@
 {
   "name": "quadra",
   "private": true,
-  "version": "1.7.0",
+  "version": "1.8.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -13,11 +13,12 @@
     "android:icons": "node scripts/android-icons.cjs",
     "ios:icons": "node scripts/ios-icons.cjs",
     "iphone:check": "node scripts/iphone-check.mjs",
-    "robot": "node scripts/robot.mjs"
+    "robot": "node scripts/robot.mjs",
+    "store:assets": "node scripts/store-assets.mjs"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "1.8.0",
     "@capacitor-community/admob": "8.4.2",
+    "@capacitor-community/in-app-review": "8.0.0",
     "@capacitor/android": "8.6.2",
     "@capacitor/core": "8.6.2",
     "@capacitor/filesystem": "8.1.5",
@@ -29,7 +30,6 @@
     "jspdf": "4.2.1",
     "lucide-react": "1.74.0",
     "papaparse": "^5.7.1",
-    "qrcode-generator": "2.0.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "read-excel-file": "^9.3.20",

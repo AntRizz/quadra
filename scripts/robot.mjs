@@ -108,7 +108,7 @@ async function screenIssues(page, where, errors) {
   }
 }
 
-const TABS = ['Cruscotto', 'Movimenti', 'Importa', 'Conti', 'Piano', 'Impresa', 'Altro'];
+const TABS = ['Cruscotto', 'Movimenti', 'Importa', 'Conti', 'Piano', 'Altro'];
 
 let lastWhere = '';
 async function goTab(page, label) {
@@ -227,8 +227,8 @@ async function crawlAll(page, errors, tag) {
       await page.waitForTimeout(120);
     }).catch((e) => { check(false, `Altro › ${r}: il robot si è bloccato (${String(e).slice(0, 100)})`); return 0; });
   }
-  // Piano e Impresa hanno viste interne (pulsanti segmentati): un giro anche su ognuna
-  for (const label of ['Piano', 'Impresa', 'Movimenti', 'Conti']) {
+  // Piano, Movimenti e Conti hanno viste interne (pulsanti segmentati): un giro anche su ognuna
+  for (const label of ['Piano', 'Movimenti', 'Conti']) {
     if (!(await page.locator(`.tabbar button:has-text("${label}")`).count())) continue;
     await goTab(page, label);
     const segs = await page.$$eval('.content .segmented button, .content .seg button, .content .subnav button', (bs) => bs.map((b) => b.innerText.trim()).filter(Boolean));
@@ -388,6 +388,10 @@ async function flows() {
   check(/Conto robot/.test(await b.page.innerText('.content')), 'ripristino: dati ritrovati');
   // riapertura col PIN nuovo
   await b.page.click('button[aria-label="Blocca"], button[aria-label*="Esci"]').catch(() => undefined);
+  // con modifiche non ancora nel backup l'app chiede conferma: senza il "Sì" resta aperta e la ricarica
+  // entro 5 minuti riapre la sessione senza PIN (voluto), quindi la schermata del PIN non arriverebbe
+  if (await b.page.waitForSelector('#exit-title', { timeout: 2_000 }).catch(() => null)) await b.page.click('.modal button:has-text("Sì, esci")');
+  await b.page.waitForSelector('.lock-card', { timeout: 10_000 }).catch(() => undefined);
   await b.page.reload();
   await b.page.waitForSelector('.lock-card');
   if (await b.page.isVisible('text=Sblocca')) {

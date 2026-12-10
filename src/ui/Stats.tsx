@@ -5,9 +5,7 @@ import { formatDate, todayIso } from '../domain/dates';
 import { GROUP } from '../domain/money';
 import { formatCents, maskNum } from './privacy';
 import { PaceCard } from './Pace';
-import { useScope } from './Business';
 import { useSelectedAccounts } from './Selection';
-import { hasBusinessAccounts } from '../domain/business';
 import { ReportOverlay } from './Report';
 import { Bars, Donut, LineChart, ShareList, bucketLabel, compactEuro, shortDate, topWithOther, type DonutItem } from './charts';
 
@@ -29,11 +27,9 @@ export function StatsPage() {
   const [preset, setPreset] = useState<st.Preset>(loadPreset);
   const today = todayIso();
   const [custom, setCustom] = useState<st.Range>({ from: `${today.slice(0, 4)}-01-01`, to: today });
-  const [scope] = useScope();
   const base = useQuery((db) => st.presetRange(db, preset, today, custom), [preset, custom.from, custom.to]);
-  const hasBiz = useQuery((db) => hasBusinessAccounts(db));
   const sel = useSelectedAccounts();
-  const range: st.Range = useMemo(() => ({ ...base, scope: hasBiz ? scope : 'tutto', accounts: sel }), [base.from, base.to, scope, hasBiz, sel?.join()]);
+  const range: st.Range = useMemo(() => ({ ...base, scope: 'tutto', accounts: sel }), [base.from, base.to, sel?.join()]);
   const prev = st.previousRange(range);
   const tot = useQuery((db) => st.totals(db, range), [range.from, range.to, range.scope, range.accounts?.join()]);
   const totPrev = useQuery((db) => st.totals(db, prev), [prev.from, prev.to, prev.scope, prev.accounts?.join()]);

@@ -1,4 +1,3 @@
-import { ScopeMonthCard } from './Ambiti';
 import { Suspense, lazy, useState } from 'react';
 import { AccountDot, Empty, Money, Segmented, useApp, useQuery } from './common';
 import { PaceCard } from './Pace';
@@ -11,7 +10,6 @@ import { formatCents, maskText } from './privacy';
 import { compactEuro } from './charts';
 import type { GoOpts, Tab } from './App';
 import { alerts, netWorth } from '../domain/planRepo';
-import { useScopeValue } from './Business';
 import { AccountStrip, useSelectedAccounts } from './Selection';
 import { Help, Sheet, Toggle } from './common';
 import { CatIcon } from './icons';
@@ -40,17 +38,16 @@ function ViewSwitch({ view, onChange }: { view: View; onChange: (v: View) => voi
 }
 
 export function Dashboard({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
-  const sc = useScopeValue();
   const sel = useSelectedAccounts();
   const selKey = sel?.join() ?? '';
-  const d = useQuery((db) => buildDashboard(db, todayIso(), sc, sel), [sc, selKey]);
-  const nw = useQuery((db) => netWorth(db, todayIso(), sc, sel), [sc, selKey]);
+  const d = useQuery((db) => buildDashboard(db, todayIso(), null, sel), [selKey]);
+  const nw = useQuery((db) => netWorth(db, todayIso(), null, sel), [selKey]);
   const { db } = useApp();
   // quote mensili degli obiettivi maturate: si accantonano all'apertura
   useEffect(() => { applyGoalPlans(db); }, [db]);
   const [layout, setLayout] = useState<Card[]>(() => loadLayout(db));
   const [custom, setCustom] = useState(false);
-  const al = useQuery((db) => alerts(db).filter((a) => !sc || !a.scope || a.scope === sc), [sc]);
+  const al = useQuery((db) => alerts(db));
   const cur = d.months.at(-1)!;
   const { session } = useApp();
   // nei dati di esempio non c'è niente da salvare
@@ -83,7 +80,6 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
       {!session.ephemeral && !recoveryAck && (
         <button className="banner" onClick={() => go('altro', { moreView: 'backup' })}>Salva il codice di recupero del PIN →</button>
       )}
-      <ScopeMonthCard />
       {d.uncategorized > 0 && !sel && (
         <button className="banner soft" onClick={() => go('movimenti', { uncategorized: true })}>
           {d.uncategorized} movimenti da categorizzare →
@@ -118,7 +114,7 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
       case 'patrimonio':
         return (
           <div className="networth card">
-            <span className="kpi-label">Patrimonio netto{sc ? (sc === 'casa' ? ' · Casa' : ' · Impresa') : ''}{sel ? ' · conti scelti' : ''}
+            <span className="kpi-label">Patrimonio netto{sel ? ' · conti scelti' : ''}
               <Help text={`Liquidità ${formatCents(nw.liquidity_cents)}${nw.savings_cents ? ` + conti deposito ${formatCents(nw.savings_cents)}` : ''} + investimenti ${formatCents(nw.investments_cents)}${nw.vouchers_cents ? ` + buoni e welfare ${formatCents(nw.vouchers_cents)}` : ''}${nw.pension_cents ? ` + fondo pensione ${formatCents(nw.pension_cents)} (vincolato)` : ''}${nw.credits_cents ? ` + crediti verso persone ${formatCents(nw.credits_cents)}` : ''} − debiti ${formatCents(nw.debts_cents)}${nw.goals_cents ? `. Nei salvadanai: ${formatCents(nw.goals_cents)}.` : '.'}${sel ? ' Con dei conti scelti contano solo quei conti e i finanziamenti collegati.' : ''}`} />
             </span>
             <span className="nw-value"><Money cents={nw.net_cents} /></span>

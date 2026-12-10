@@ -2,7 +2,6 @@
 // Si ricalcolano a ogni apertura e dopo le modifiche; restano valide anche ad app chiusa e dopo il riavvio.
 import type { Db } from '../db/database';
 import { agenda } from '../domain/planRepo';
-import { requestReminders } from '../domain/groups';
 import { NOTIFY_DAYS, planNotifications } from '../domain/notifyPlan';
 import { addDays, todayIso } from '../domain/dates';
 import { isNative } from './native';
@@ -57,7 +56,7 @@ export async function syncNotifications(db: Db): Promise<number> {
       /* niente */
     }
     const today = todayIso();
-    const items = [...agenda(db, today, addDays(today, NOTIFY_DAYS)), ...requestReminders(db, addDays)];
+    const items = agenda(db, today, addDays(today, NOTIFY_DAYS));
     // il consenso si chiede la prima volta che c'è davvero qualcosa da ricordare
     if (perm === 'prompt' && !asked && items.length) perm = (await askNotificationPermission()) ? 'granted' : 'denied';
     if (perm !== 'granted') return 0;

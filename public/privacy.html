@@ -10,20 +10,20 @@
 <main>
 <p class="top"><a class="back" href="./" onclick="if (history.length > 1) { history.back(); return false; }">‹ Torna all&rsquo;app</a><span class="brand">Quadra</span></p>
 <h1>Informativa sulla privacy</h1>
-<p class="meta">Versione 1.2 · in vigore dal [DATA DI PUBBLICAZIONE]</p>
+<p class="meta">Versione 1.3 · in vigore dal [DATA DI PUBBLICAZIONE]</p>
 
 <div class="box">
-<p><b>In breve.</b> Quadra non raccoglie i tuoi dati. Conti, movimenti, fatture e foto restano sul tuo telefono, cifrati con il tuo PIN. Non abbiamo server che li ricevono e non usiamo statistiche d'uso. Nessuno, nemmeno chi ha creato l'app, può leggerli. Due eccezioni, che non toccano mai i tuoi dati finanziari: l'aiuto AI facoltativo (punto 3-bis), spento di base, e la <b>pubblicità di Google</b> nell'app Android gratuita (punto 6), che raccoglie dati tecnici del telefono come l'ID pubblicità, con il tuo consenso dove la legge lo richiede. Con l'abbonamento la pubblicità sparisce.</p>
+<p><b>In breve.</b> Quadra non raccoglie i tuoi dati. Conti, movimenti e foto degli scontrini restano sul tuo telefono, cifrati con il tuo PIN. Non abbiamo server che li ricevono e non usiamo statistiche d'uso. Nessuno, nemmeno chi ha creato l'app, può leggerli. Unica eccezione, che non tocca mai i tuoi dati finanziari: la <b>pubblicità di Google</b> nell'app Android gratuita (punto 6), che raccoglie dati tecnici del telefono come l'ID pubblicità, con il tuo consenso dove la legge lo richiede. Con l'abbonamento la pubblicità sparisce.</p>
 </div>
 
 <h2>1. Chi è il titolare</h2>
 <p>[NOME E COGNOME O DENOMINAZIONE], [INDIRIZZO], P.IVA [NUMERO], email <a href="mailto:[EMAIL DI ASSISTENZA]">[EMAIL DI ASSISTENZA]</a>. Il titolare tratta solo i pochi dati descritti al punto 4.</p>
 
 <h2>2. I dati che inserisci nell'app</h2>
-<p>Tutto ciò che inserisci o importi (conti, saldi, movimenti, categorie, fatture elettroniche, scadenze, immobili, dati dell'impresa, foto degli scontrini) è salvato <b>solo sul dispositivo</b>, in un archivio cifrato con AES-GCM a 256 bit. La chiave nasce dal tuo PIN (PBKDF2-SHA256, 600.000 iterazioni) e non lascia mai il telefono.</p>
+<p>Tutto ciò che inserisci o importi (conti, saldi, movimenti, categorie, scadenze, finanziamenti, immobili, persone con cui dividi le spese, foto degli scontrini) è salvato <b>solo sul dispositivo</b>, in un archivio cifrato con AES-GCM a 256 bit. La chiave nasce dal tuo PIN (PBKDF2-SHA256, 600.000 iterazioni) e non lascia mai il telefono.</p>
 <ul>
 <li>Il titolare non riceve, non vede e non conserva questi dati: per questi dati non è titolare né responsabile del trattamento.</li>
-<li>I file che importi (CSV, Excel, XML delle fatture) sono letti dentro l'app e non vengono inviati a nessuno, salvo che tu usi l'aiuto AI facoltativo descritto al punto 3-bis.</li>
+<li>I file che importi (CSV, Excel, estratti conto) sono letti dentro l'app e non vengono inviati a nessuno.</li>
 <li>Il backup è un file cifrato che scarichi tu e conservi dove vuoi. Chi non conosce il PIN non lo può aprire.</li>
 <li>Nell'app Android una copia dell'archivio, già cifrata con il PIN, entra nel backup del telefono gestito da Google (se lo hai attivo nelle impostazioni di Android), così la ritrovi dopo una reinstallazione o su un telefono nuovo. Google riceve solo dati illeggibili senza PIN; da Android 9 li cifra anche con il blocco schermo. Puoi escluderla disattivando il backup di Android per Quadra.</li>
 <li>Le notifiche delle scadenze le programma il telefono, senza internet, e non mostrano importi.</li>
@@ -33,19 +33,8 @@
 <li>Se dimentichi il PIN i dati non si possono recuperare: è la conseguenza del fatto che nessuno ne ha una copia.</li>
 </ul>
 
-<h2>3. Se usi Quadra per la tua impresa</h2>
-<p>Le fatture e il diario del lavoro possono contenere dati di clienti, fornitori e dipendenti. Per questi dati il titolare del trattamento sei tu, come impresa. Quadra ti aiuta a proteggerli (cifratura, nessun invio a terzi), ma informative e diritti verso quelle persone restano a tuo carico.</p>
-
-<h2>3-bis. Aiuto AI facoltativo per organizzare i movimenti</h2>
-<p>Quadra può farsi aiutare da un servizio di intelligenza artificiale a riconoscere le colonne di un file e a proporre categorie e ambito (Casa o Impresa) dei movimenti importati. È <b>facoltativo e spento di base</b>: l'app funziona allo stesso modo senza, e puoi non usarlo mai.</p>
-<ul>
-<li><b>Quando escono i dati.</b> Solo se lo accendi in Altro › Aiuto AI e poi premi "Organizza con l'AI" (o "Riconosci le colonne"), e ogni volta per quella sola operazione. Prima dell'invio l'app mostra cosa esce.</li>
-<li><b>Quali dati.</b> Per i movimenti da sistemare: data, importo, descrizione e nome del conto, con IBAN, numeri di carta, codici lunghi ed email tolti in automatico; l'elenco delle tue categorie e fino a 40 esercenti che hai già categorizzato (es. "esselunga → Spesa"). Per le colonne: le prime 12 righe del file, ripulite allo stesso modo. Mai saldi, PIN, backup, fatture, foto o dati delle persone salvate.</li>
-<li><b>A chi.</b> Al solo fornitore che scegli tu: Anthropic (Claude), OpenAI (ChatGPT) o Google (Gemini). Con la tua chiave API l'app li invia direttamente dal telefono al fornitore, senza passare da server di Quadra. Con "copia e incolla" sei tu a portarli nella tua chat AI. In entrambi i casi il fornitore li tratta come titolare autonomo o responsabile <b>nel tuo rapporto con lui</b>, secondo il suo contratto e la sua informativa (<a href="https://www.anthropic.com/legal/privacy" rel="noopener">Anthropic</a>, <a href="https://openai.com/policies/privacy-policy" rel="noopener">OpenAI</a>, <a href="https://policies.google.com/privacy" rel="noopener">Google</a>), che possono prevedere trasferimenti fuori dall'Unione europea con le garanzie del GDPR (art. 46). Il titolare di Quadra non riceve né vede questi dati.</li>
-<li><b>La chiave API.</b> È tua, la paghi tu al fornitore e resta su questo telefono nell'archivio cifrato con il PIN (quindi anche nel backup cifrato). La puoi cancellare in ogni momento.</li>
-<li><b>Le risposte.</b> Le proposte dell'AI non vengono salvate finché non le confermi nella schermata di revisione. Le regole che scegli di ricordare restano sul telefono come le altre regole.</li>
-<li><b>Dati di terzi.</b> Le descrizioni dei movimenti possono contenere nomi di persone (es. un bonifico). Se usi l'aiuto per l'impresa, valuta tu se inviarle, come per gli altri dati di cui sei titolare (punto 3).</li>
-</ul>
+<h2>3. Dati di altre persone</h2>
+<p>I movimenti e le spese condivise possono contenere nomi di altre persone (per esempio chi ti ha fatto un bonifico o con chi hai diviso una cena). Restano sul tuo telefono come tutto il resto e servono solo a te, per uso personale e familiare.</p>
 
 <h2>4. I dati che tratta il titolare</h2>
 <table>
@@ -69,7 +58,7 @@
 <li><b>Consenso.</b> Al primo banner, se sei nello Spazio economico europeo o nel Regno Unito, Google ti chiede se accetti annunci personalizzati o solo annunci non personalizzati. Puoi cambiare idea in ogni momento da Altro › Consenso per la pubblicità. Base giuridica: il tuo consenso (art. 6.1.a GDPR e art. 122 del Codice privacy) per annunci personalizzati e per l'accesso al dispositivo; per gli annunci non personalizzati Google usa i dati solo per mostrarli, contarli e prevenire le frodi.</li>
 <li><b>Come limitarla.</b> Puoi azzerare o eliminare l'ID pubblicità nelle impostazioni di Android (Privacy › Annunci), oppure abbonarti e non vedere più annunci.</li>
 </ul>
-<p>Per il resto non vendiamo, non cediamo e non usiamo i tuoi dati per pubblicità o profilazione. Non ci sono trasferimenti fuori dall'Unione europea da parte del titolare. Quelli eventuali del fornitore AI che scegli sono descritti al punto 3-bis.</p>
+<p>Per il resto non vendiamo, non cediamo e non usiamo i tuoi dati per pubblicità o profilazione. Non ci sono trasferimenti fuori dall'Unione europea da parte del titolare.</p>
 
 <h2>7. I tuoi diritti</h2>
 <p>Per i dati del punto 4 puoi chiedere accesso, rettifica, cancellazione, limitazione, portabilità e opporti al trattamento (artt. 15-22 GDPR) scrivendo a [EMAIL DI ASSISTENZA]. Puoi anche presentare reclamo al <a href="https://www.garanteprivacy.it" rel="noopener">Garante per la protezione dei dati personali</a>. I dati dentro l'app li controlli già tu: per cancellarli basta disinstallare l'app o usare "Ho dimenticato il PIN: cancella tutto".</p>

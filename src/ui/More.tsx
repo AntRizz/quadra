@@ -1,4 +1,3 @@
-import { categoryShares, setCategoryShare } from '../domain/ambiti';
 import { useEffect, useState } from 'react';
 import { ThemePicker } from './theme';
 import { BiometricCancelledError, BiometricUnsupportedError, biometricAvailable, biometricEnabled, disableBiometric, enableBiometric } from '../crypto/biometric';
@@ -6,13 +5,12 @@ import { AccountSelect, CategorySelect, Empty, Field, Segmented, Sheet, inputToC
 import * as repo from '../domain/repo';
 import { ExportCard } from './ExportData';
 import { startTour } from './Tour';
+import { openWhatsNew } from './WhatsNew';
 import { backupPasswordProblem, downloadBytes, openOrDownload, renameProfile, verifyPin } from './session';
 import { calendarIcs } from '../domain/planRepo';
 import { PROFILE_COLORS, initials } from '../storage/profiles';
 import { todayIso } from '../domain/dates';
 import type { Direction, MatchType } from '../domain/types';
-import { businessProfile } from '../domain/business';
-import { BusinessProfileForm } from './Business';
 import { isNative } from '../platform/native';
 import { bioName, bioThe, bioWith, isIOS, isStandalone } from '../platform/ios';
 import { adsActive, privacyOptions } from '../platform/ads';
@@ -20,18 +18,14 @@ import { AdFreeCard } from './NativeShell';
 import { feedbackText, openWhatsApp, reportProblem, shareFeedback } from '../platform/support';
 import { askNotificationPermission, notificationPermission, notificationsSupported, notificationsWanted, setNotificationsWanted, syncNotifications, testNotification } from '../platform/notify';
 import { APP_VERSION } from '../version';
-import { AiSettingsCard } from './AiOrganize';
-import { aiSettings } from '../ai/engine';
 import { CatIcon } from './icons';
-import { Compass, FileText, LifeBuoy, MessageCircle, Send, Share2, ShieldCheck, Sparkles, Tags, Tractor, Wand2 } from 'lucide-react';
+import { Compass, FileText, Gift, LifeBuoy, MessageCircle, Send, Share2, ShieldCheck, Tags, Wand2 } from 'lucide-react';
 
-export type MoreView = 'menu' | 'regole' | 'categorie' | 'backup' | 'impresa' | 'legale' | 'ai' | 'feedback';
+export type MoreView = 'menu' | 'regole' | 'categorie' | 'backup' | 'legale' | 'feedback';
 
 export function More({ initialView = 'menu' }: { initialView?: MoreView }) {
   const [view, setView] = useState<MoreView>(initialView);
-  const profile = useQuery((d) => businessProfile(d));
   const { db, toast } = useApp();
-  const aiOn = useQuery((d) => aiSettings(d).enabled);
   async function report() {
     const how = await reportProblem(db.getMeta('schema_version'));
     if (how === 'copy') toast('Testo della segnalazione copiato: incollalo in una email all’assistenza.');
@@ -39,10 +33,8 @@ export function More({ initialView = 'menu' }: { initialView?: MoreView }) {
   if (view === 'regole') return <Rules back={() => setView('menu')} />;
   if (view === 'categorie') return <Categories back={() => setView('menu')} />;
   if (view === 'backup') return <Backup back={() => setView('menu')} />;
-  if (view === 'ai') return <section className="page"><Back onClick={() => setView('menu')} title="Aiuto AI (facoltativo)" /><AiSettingsCard /></section>;
   if (view === 'legale') return <Legal back={() => setView('menu')} />;
   if (view === 'feedback') return <Feedback back={() => setView('menu')} />;
-  if (view === 'impresa') return <section className="page"><Back onClick={() => setView('menu')} title="La tua impresa" /><BusinessProfileForm onSaved={() => setView('menu')} /></section>;
   return (
     <section className="page">
       <h1>Altro</h1>
@@ -63,14 +55,13 @@ export function More({ initialView = 'menu' }: { initialView?: MoreView }) {
       <ul className="list card menu">
         <li><button className="row" onClick={() => setView('categorie')}><span className="menu-ico"><Tags size={18} strokeWidth={1.6} /></span><div className="row-title">Categorie</div><span className="chev">›</span></button></li>
         <li><button className="row" onClick={() => setView('regole')}><span className="menu-ico"><Wand2 size={18} strokeWidth={1.6} /></span><div className="row-title">Regole automatiche</div><span className="chev">›</span></button></li>
-        <li><button className="row" onClick={() => setView('ai')}><span className="menu-ico"><Sparkles size={18} strokeWidth={1.6} /></span><div><div className="row-title">Aiuto AI</div><div className="row-sub">{aiOn ? 'Acceso' : 'Spento'}</div></div><span className="chev">›</span></button></li>
-        <li><button className="row" onClick={() => setView('impresa')}><span className="menu-ico"><Tractor size={18} strokeWidth={1.6} /></span><div><div className="row-title">{profile ? profile.name : 'Partita IVA e impresa'}</div>{!profile && <div className="row-sub">Non attiva</div>}</div><span className="chev">›</span></button></li>
       </ul>
       <h3 className="menu-group">Aspetto</h3>
       <div className="card"><ThemePicker /></div>
       <h3 className="menu-group">Assistenza</h3>
       <ul className="list card menu">
         <li><button className="row" onClick={startTour}><span className="menu-ico"><Compass size={18} strokeWidth={1.6} /></span><div><div className="row-title">Guida introduttiva</div><div className="row-sub">Rivedi dove sono le cose</div></div><span className="chev">›</span></button></li>
+        <li><button className="row" onClick={openWhatsNew}><span className="menu-ico"><Gift size={18} strokeWidth={1.6} /></span><div><div className="row-title">Novità della versione</div><div className="row-sub">Cosa è cambiato in Quadra {APP_VERSION}</div></div><span className="chev">›</span></button></li>
         <li><button className="row" onClick={() => setView('feedback')}><span className="menu-ico"><MessageCircle size={18} strokeWidth={1.6} /></span><div><div className="row-title">Manda un feedback</div><div className="row-sub">Idee, problemi, cosa non è chiaro</div></div><span className="chev">›</span></button></li>
         <li><button className="row" onClick={() => void report()}><span className="menu-ico"><LifeBuoy size={18} strokeWidth={1.6} /></span><div className="row-title">Segnala un problema</div><span className="chev">›</span></button></li>
       </ul>
@@ -171,7 +162,7 @@ function Legal({ back }: { back: () => void }) {
       <Back onClick={back} title="Privacy e note legali" />
       <div className="card">
         <h2>I tuoi dati</h2>
-        <p className="small">Tutto quello che inserisci resta su questo dispositivo, cifrato con il tuo PIN (AES-GCM 256). L&rsquo;app non invia dati a nessun server, non usa statistiche d&rsquo;uso, pubblicità o cookie di profilazione. Unica eccezione, solo se la accendi tu: l&rsquo;aiuto AI facoltativo, che invia i movimenti da sistemare al servizio AI che scegli, e solo quando premi il pulsante. Nessuno, nemmeno chi ha creato l&rsquo;app, può leggerli o recuperarli: fai backup regolari. Il file di backup è protetto dal PIN oppure, se la imposti in Backup e sicurezza, da una password dei backup più lunga: è la scelta più sicura se il file finisce in mani sbagliate.</p>
+        <p className="small">Tutto quello che inserisci resta su questo dispositivo, cifrato con il tuo PIN (AES-GCM 256). L&rsquo;app non invia i tuoi dati a nessun server e non usa statistiche d&rsquo;uso. Unica eccezione: nell&rsquo;app Android gratuita il banner pubblicitario di Google raccoglie dati tecnici del telefono (come l&rsquo;ID pubblicità), mai i tuoi dati finanziari; con l&rsquo;abbonamento sparisce. Nessuno, nemmeno chi ha creato l&rsquo;app, può leggerli o recuperarli: fai backup regolari. Il file di backup è protetto dal PIN oppure, se la imposti in Backup e sicurezza, da una password dei backup più lunga: è la scelta più sicura se il file finisce in mani sbagliate.</p>
       </div>
       <div className="card">
         <h2>Stime fiscali</h2>
@@ -319,14 +310,6 @@ function Categories({ back }: { back: () => void }) {
   const { db } = useApp();
   const cats = useQuery((d) => repo.listCategories(d));
   const groups = cats.filter((c) => c.parent_id == null);
-  const hasBiz = useQuery((d) => d.getMeta('business_profile') != null);
-  const shares = useQuery((d) => categoryShares(d));
-  const scopes = useQuery((d) => new Map(d.all<{ id: number; scope: string }>('SELECT id, scope FROM categories').map((c) => [c.id, c.scope])));
-  function share(id: number, name: string) {
-    const v = window.prompt(`${name}: quanta parte è dell'impresa? (0-100, vuoto = nessuna divisione)`, shares[id] != null ? String(shares[id]) : '');
-    if (v == null) return;
-    setCategoryShare(db, id, v.trim() === '' ? null : Number(v.replace(',', '.').replace('%', '')) || 0);
-  }
   function add(parentId: number, kind: 'uscita' | 'entrata') {
     const name = window.prompt('Nome della nuova voce');
     if (name?.trim()) repo.createCategory(db, name, parentId, kind);
@@ -360,10 +343,8 @@ function Categories({ back }: { back: () => void }) {
                 <div>
                   <div className="row-title"><CatIcon name={c.name} group={g.name} size={16} />{c.name}</div>
                   {c.tax_tag && <div className="row-sub">possibile detrazione 730: {c.tax_tag}</div>}
-                  {hasBiz && shares[c.id] != null && <div className="row-sub">🚜 {shares[c.id].toLocaleString('it-IT')}% all&rsquo;impresa</div>}
                 </div>
                 <div className="row-actions">
-                  {hasBiz && g.kind === 'uscita' && scopes.get(c.id) !== 'impresa' && <button className="btn small" onClick={() => share(c.id, c.name)}>Quota impresa</button>}
                   <button className="btn small" onClick={() => rename(c.id, c.name)}>Rinomina</button>
                   <button className="btn small danger" onClick={() => remove(c.id, c.name)}>Elimina</button>
                 </div>

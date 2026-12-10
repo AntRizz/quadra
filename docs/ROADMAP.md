@@ -1,6 +1,6 @@
 # Quadra · roadmap
 
-Aggiornata al **9 dicembre 2026**. Stato: versione **1.6.0** online sul sito; **1.7.0** (banner pubblicitario) in revisione.
+Aggiornata al **10 dicembre 2026**. Stato: **1.7.0** in main; **1.8.0** (preparazione al lancio su Google Play, app snellita) in revisione.
 
 Legenda: ✅ fatto · 🔄 in corso · ⏭️ prossimo · 🗓️ in programma · 🧭 in parallelo
 
@@ -28,6 +28,7 @@ Legenda: ✅ fatto · 🔄 in corso · ⏭️ prossimo · 🗓️ in programma �
 | 1.5.3 | 09/12/2026 | Test "da estraneo" (robot che tocca ogni pulsante + prove a mano con dati inventati): rete di sicurezza contro la schermata bianca (una schermata in errore mostra Riprova / Torna al cruscotto, i dati restano), data vuota non più salvabile (appariva "NaN undefined"), salvataggio del movimento tutto-o-niente (niente doppioni se una parte fallisce), "Ti restano da spendere" senza entrate invita a impostare l'entrata del mese (modificabile anche dopo la configurazione), importi scritti male nella configurazione segnalati in rosso invece di diventare zero, file vuoti o Excel rotti con messaggio chiaro in italiano, saldo fissato più vecchio di uno già fissato spiegato, saldo vuoto nel nuovo conto = zero, backup dai dati di esempio senza errore |
 | 1.6.0 | 09/12/2026 | Import più comodo e backup più sicuri: riepilogo prima di confermare l'import (righe nuove, già presenti, possibili doppioni, solo storico, saldo prima → dopo, calcolati provando l'import e annullandolo), "Unisci tutti i doppioni sicuri" con un tocco (solo quelli senza dubbi, gli altri restano da guardare), un movimento spostato di conto non ricompare reimportando il file del conto d'origine, password dei backup facoltativa (più forte del PIN di 6 cifre; ripristino con la password e scelta del PIN del telefono), errori dei pulsanti mai muti (anche sulla schermata del PIN). Collaudo da estraneo ripetuto con `scripts/robot.mjs` |
 | 1.7.0 | 09/12/2026 | Banner pubblicitario pronto per Google Play: app Android gratuita con un banner AdMob in Panoramica e Conti, consenso GDPR (UMP) al primo banner e da Altro › Consenso per la pubblicità; niente più blocco a fine prova, l'abbonamento a 0,50 €/mese toglie la pubblicità (Altro › Quadra senza pubblicità). ID veri dalle variabili del repository solo nel bundle per Play; l'APK di prova resta con gli annunci di prova di Google. Privacy (punto 6) e termini aggiornati, guida `docs/pubblicita-admob.md` |
+| 1.8.0 | 10/12/2026 | Preparazione al lancio su Google Play. App snellita (decisione di Anto del 10/12): **tolti** aiuto AI, scheda Impresa (fatture, IVA, tasse, finanza, campo, lavoro, commercialista, aiuti PAC, UMA, ambiti Casa/Impresa), Piano › Spesa, Piano › Insieme e Calcolatori (FIRE e PAC). Gli immobili con l'IMU restano in Conti. I dati già salvati restano nell'archivio e nei backup; la chiave API dell'AI viene cancellata. Inoltre: rapporto dell'errore da copiare o mandare con WhatsApp (nessun SDK di crash), richiesta di valutazione con la finestra di Google, schermata Novità, testo che segue la dimensione scelta nel telefono, immagini e testi per la scheda dello store (`docs/store/`, `npm run store:assets`), guida al lancio `docs/lancio-play.md`. Vedi [Parti tolte nella 1.8.0](#parti-tolte-nella-180) |
 
 ## 2. Cosa stiamo facendo e cosa faremo
 
@@ -43,7 +44,7 @@ Ordine deciso con Anto il 03/12: **profili → imprese → pubblicità + spese c
 | K | **iPhone come Android**: app dalla Home di Safari con stessa icona, avvio, schermate e temi; "Salva in File" per backup e CSV, scadenze nel Calendario al posto delle notifiche, Face ID da iOS 18, prova WebKit in CI | ✅ 03/12 | E | 1 / 2 / 3 | 2,0 |
 | L | **Richieste dei tester 03/12**: guida introduttiva, nascondi saldi, esportazione PDF/Excel/CSV/JSON, doppioni manuale/import, correzione export CSV e notifiche | ✅ 1.4 | K | 1 / 2 / 3 | 2,0 |
 | F | **Repo privato e Cloudflare Pages** (PR #12) | ⏸️ in pausa | — | 0,5 / 1 / 2 | 1,1 |
-| G | **Conformità Play Store e privacy**: privacy policy, scheda "Sicurezza dei dati", consenso pubblicità (UMP), dati legali del venditore | 🧭 | C, E | 1 / 2 / 4 | 2,2 |
+| G | **Conformità Play Store e privacy**: privacy policy, scheda "Sicurezza dei dati", consenso pubblicità (UMP), dati legali del venditore | 🔄 1.8.0: lato app pronto, restano dati del venditore e Console (docs/lancio-play.md) | C, E | 1 / 2 / 4 | 2,2 |
 | H | **Vendita**: scelta del prezzo, account sviluppatore Play, verifica identità, commercialista | 🧭 | — | 2 / 5 / 10 | 5,3 |
 | I | **Test chiuso** su Google Play (per i nuovi account personali: 12 tester per 14 giorni) | 🗓️ | C, H | 14 / 14 / 18 | 14,7 |
 | J | **Pubblicazione** su Google Play (versione 2.0) | 🗓️ | D, E, G, I | 1 / 2 / 7 | 2,7 |
@@ -147,3 +148,22 @@ Deciso con Anto il 09/12: **gratis con pubblicità**, abbonamento **0,50 €/mes
 3. **Feedback:** oggi via WhatsApp; va citato nella privacy policy (il testo lo manda l'utente, con le regole di WhatsApp).
 4. **Email di assistenza** e dati legali del venditore per privacy policy, termini e Play Console.
 5. **Repo privato o pubblico** e hosting del sito: PR #12 pronta ma in pausa (vedi F).
+
+## Parti tolte nella 1.8.0
+
+Il 10/12/2026 Anto ha deciso di togliere dal primo rilascio su Google Play alcune parti, da riprendere più avanti con gli sviluppi futuri. Il codice non è perso: è nella cronologia di git.
+
+**Commit da cui recuperarle:** `1a07780` (main con la 1.7.0, ultimo stato con tutte le parti).
+
+| Parte | File principali in `1a07780` |
+| --- | --- |
+| Aiuto AI facoltativo | `src/ai/engine.ts`, `src/ai/providers.ts`, `src/ui/AiOrganize.tsx`, `tests/ai.test.ts`; dipendenza `@anthropic-ai/sdk`; domini AI in `connect-src` di `index.html`; punto 3-bis di `public/privacy.html` |
+| Impresa | `src/ui/BusinessPage.tsx`, `Business.tsx`, `Fisco.tsx` (IVA, scontrini; gli immobili ora sono in `Properties.tsx`), `Finance.tsx`, `Work.tsx`, `Campaign.tsx`, `Accountant.tsx`, `Aids.tsx`, `Ambiti.tsx`; `src/domain/tax.ts`, `invoices.ts`, `fatturapa.ts`, `finance.ts`, `work.ts`, `campaign.ts`, `accountant.ts`, `aids.ts`, `uma.ts`; i test omonimi in `tests/` |
+| Piano › Spesa | `src/ui/Grocery.tsx`, `src/domain/grocery.ts`, `tests/grocery.test.ts` |
+| Piano › Insieme | `src/ui/Groups.tsx`, `src/domain/groups.ts`, `tests/groups*.test.ts`; dipendenza `qrcode-generator` |
+| Calcolatori | `src/ui/Calculators.tsx`, `src/domain/fire.ts` |
+
+Restano nel codice, perché servono ai dati già salvati: `src/domain/business.ts` (profilo e categorie d'impresa, usati da una migrazione), `src/domain/ambiti.ts` (calcoli per ambito usati dalle statistiche), lo schema del database (tabelle di fatture, lavori, gruppi) e la colonna `scope` di conti, categorie e finanziamenti.
+
+Per recuperare una parte: `git checkout 1a07780 -- <file>` e poi ricollegare gli import (Plan.tsx, App.tsx, More.tsx, Import.tsx, Transactions.tsx, planRepo.ts) guardando il diff della PR della 1.8.0.
+

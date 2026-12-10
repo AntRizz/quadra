@@ -2,16 +2,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { AccountSelect, Empty, Field, Money, Picker, Segmented, useApp, useQuery, Help } from './common';
 import * as repo from '../domain/repo';
 import { matchPlans, type MatchResult } from '../domain/planRepo';
-import { matchPendingTrips } from '../domain/grocery';
 import { matchPeople } from '../domain/peopleRepo';
 import { type ParsedRow, applyMapping, detectMapping, fileBalance, fixZeroAmountColumn, refineMapping, headerLabels, headerSignature, zeroAmountCheck, type ColumnMapping, type Grid } from '../import/mapping';
 import { readBankFile } from '../import/readers';
 import type { StructuredResult } from '../import/structured';
 import { formatDate } from '../domain/dates';
 import type { Tab } from './App';
-import { AiColumnsButton, AiOrganizeButton } from './AiOrganize';
 import { SafeDuplicatesButton } from './Transactions';
 import { pickerAccept } from '../platform/ios';
+import { maybeAskReview } from '../platform/review';
 
 export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; incoming?: File | null }) {
   const { db, toast } = useApp();
@@ -29,11 +28,6 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
   const account = accounts.find((a) => a.id === accountId);
   // saldo già fissato nel conto (scritto nella configurazione, da un file o dalla banca)
   const fixedDate = useQuery((d) => (accountId ? repo.anchorDate(d, accountId) : null), [accountId, summary?.batchId]);
-  // movimenti dell'ultimo import ancora da sistemare (senza categoria o con categoria solo proposta)
-  const aiIds = useQuery(
-    (d) => (summary ? d.all<{ id: number }>("SELECT id FROM transactions WHERE import_batch_id = ? AND review IN ('senza_categoria', 'proposta')", [summary.batchId]).map((r) => r.id) : []),
-    [summary?.batchId],
-  );
 
   async function onFile(f: File | undefined) {
     setError(null);
@@ -86,11 +80,11 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
     const s0 = repo.importRows(db, accountId, parsed.rows, fileName, fileBal);
     const ids = db.all<{ id: number }>('SELECT id FROM transactions WHERE import_batch_id = ?', [s0.batchId]).map((r) => r.id);
     const s = { ...s0, matched: matchPlans(db, ids), people: matchPeople(db, ids) };
-    matchPendingTrips(db); // spese chiuse dalla lista in attesa del pagamento
     repo.saveImportProfile(db, accountId, { ...mapping, headerSig: grid ? headerSignature(grid, mapping.headerRow) : undefined });
     setSummary(s);
     setGrid(null);
     toast(`Importati ${s.inserted} movimenti.`);
+    if (s.inserted > 0) setTimeout(() => void maybeAskReview(), 2500);
   }
 
   function doImportStructured() {
@@ -98,10 +92,10 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
     const s0 = repo.importRows(db, accountId, structured.rows, fileName, structured.endBalance ?? undefined);
     const ids = db.all<{ id: number }>('SELECT id FROM transactions WHERE import_batch_id = ?', [s0.batchId]).map((r) => r.id);
     const s = { ...s0, matched: matchPlans(db, ids), people: matchPeople(db, ids) };
-    matchPendingTrips(db);
     setSummary(s);
     setStructured(null);
     toast(`Importati ${s.inserted} movimenti.`);
+    if (s.inserted > 0) setTimeout(() => void maybeAskReview(), 2500);
   }
 
   if (!accounts.length) {
@@ -139,7 +133,6 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
       {grid && mapping && parsed && (
         <div className="card">
           <h2>3. Controlla le colonne</h2>
-          <AiColumnsButton grid={grid} onMapping={(m) => { setMapping(refineMapping(grid, m)); setError(null); }} />
           <MappingEditor grid={grid} mapping={mapping} onChange={setMapping} />
           <h3>Anteprima</h3>
           <p className="small">
@@ -252,7 +245,6 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
           </ul>
           <div className="actions left">
             <SafeDuplicatesButton batchId={summary.batchId} />
-            <AiOrganizeButton ids={aiIds} />
             <button className="btn" onClick={() => go('movimenti')}>Vai ai movimenti</button>
           </div>
         </div>
