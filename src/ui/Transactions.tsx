@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { AccountSelect, CategorySelect, Empty, Field, Money, Picker, Segmented, Sheet, type PickOption, centsToInput, inputToCents, useApp, useQuery, Help } from './common';
 import * as repo from '../domain/repo';
-import { setCategoryShare, shouldAskShare } from '../domain/ambiti';
 import * as people from '../domain/peopleRepo';
 import { LinkRepayment, PersonEditor } from './People';
 import { merchantKey } from '../domain/rules';
@@ -10,14 +9,11 @@ import { lastMonths } from '../domain/reports';
 import { formatMonth } from '../domain/dates';
 import { CalendarView, calendarDay } from './Calendar';
 import { AccountStrip, useSelectedAccounts, useSetSelectedAccounts } from './Selection';
-import * as work from '../domain/work';
-import { businessProfile } from '../domain/business';
 import { Receipts, PendingReceipts, saveReceipt } from './Receipts';
 import * as extras from '../domain/extras';
 import * as splits from '../domain/splits';
 import { formatCents } from './privacy';
 import { TagsSheet, TagPicker, WarrantiesSheet, WarrantyField, SavedFilters, BulkBar } from './TxExtras';
-import { AiOrganizeButton } from './AiOrganize';
 import { SettleSheet, ShareDoneSheet, ShareFields, SharedCredits, emptyShare, parseShares, shareProblem, type ShareRow } from './Shared';
 
 const VKEY = 'quadra-tx-view';
@@ -118,7 +114,6 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
             <span className="head-actions">
               <SafeDuplicatesButton small />
               <button className="btn small" onClick={() => repo.confirmReview(db, rows.filter((r) => r.review === 'proposta').map((r) => r.id))}>✓ Conferma i proposti</button>
-              <AiOrganizeButton ids={rows.filter((r) => r.review === 'senza_categoria' || r.review === 'proposta').map((r) => r.id)} label="✨ Organizza con l’AI" />
               <button className="btn small" onClick={() => setReview(false)}>Chiudi</button>
             </span>
           </div>
@@ -152,9 +147,6 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
                         <span className={`chip ${t.category_source === 'storico' || t.category_source === 'dizionario' ? 'guess' : ''}`} title={t.category_source === 'storico' ? 'Proposta da movimenti simili' : t.category_source === 'dizionario' ? 'Proposta automatica: tocca per confermare' : undefined}>
                           {t.category_label}
                         </span>
-                      ) : null}
-                      {!t.is_transfer && t.category_label && t.cat_scope && t.acc_scope && t.cat_scope !== t.acc_scope ? (
-                        <span className="cross-tag">{t.cat_scope === 'impresa' ? 'dell’impresa, pagato da casa' : 'di casa, pagato dall’impresa'}</span>
                       ) : null}
                       {t.is_transfer || t.category_label ? null : <span className="chip todo">Da categorizzare</span>}
                       {t.review ? <span className="chip todo">{repo.REVIEW_LABEL[t.review as repo.ReviewReason]}</span> : null}
@@ -267,7 +259,6 @@ export function TxEditor({ tx, defaultAccount, defaultDate, onClose }: { tx: rep
   const [error, setError] = useState<string | null>(null);
   const [personSheet, setPersonSheet] = useState<'nuovo' | 'restituzione' | null>(null);
   const [pending, setPending] = useState<Uint8Array[]>([]);
-  const [askShare, setAskShare] = useState<{ id: number; name: string } | null>(null);
   const [splitting, setSplitting] = useState<number | null>(null);
   const parts = useQuery((d) => (tx ? splits.splitParts(d, tx.id) : []), [tx?.id]);
   // spesa condivisa: le quote degli altri sono parti con plan_ref "p:…:o" (vedi peopleRepo)
@@ -279,8 +270,6 @@ export function TxEditor({ tx, defaultAccount, defaultDate, onClose }: { tx: rep
   const [shareRows, setShareRows] = useState<ShareRow[]>([emptyShare()]);
   const [settling, setSettling] = useState<number | null>(null);
   const [shareDone, setShareDone] = useState<number[] | null>(null);
-  const jobs = useQuery((d) => (businessProfile(d) ? work.listJobs(d) : []));
-  const [jobId, setJobId] = useState<number | null>(tx?.job_id ?? null);
   const [tagIds, setTagIds] = useState<number[]>(() => (tx ? extras.tagIdsOf(db, tx.id) : (() => { const a = extras.activeTag(db); return a ? [a] : []; })()));
   const [warranty, setWarranty] = useState<string | null>(tx?.warranty_until ?? null);
   const link = useQuery((d) => (tx ? people.loanOfTransaction(d, d.get<{ plan_ref: string | null }>('SELECT plan_ref FROM transactions WHERE id = ?', [tx.id])?.plan_ref) : null), [tx?.id]);
@@ -325,7 +314,6 @@ export function TxEditor({ tx, defaultAccount, defaultDate, onClose }: { tx: rep
         for (const b of pending) saveReceipt(db, newId, b);
         if (tx || tagIds.length) extras.setTxTags(db, newId, tagIds);
         if (warranty !== (tx?.warranty_until ?? null)) extras.setWarranty(db, newId, isExpense ? warranty : null);
-        if (jobs.length && jobId !== (tx?.job_id ?? null)) work.setTransactionJob(db, newId, jobId);
         const similar = category && !makeRule ? repo.applyToSimilar(db, newId) : 0;
         if (similar) notes2.push(`Stessa categoria proposta per altri ${similar} movimenti simili.`);
         if (makeRule && category) {
@@ -350,8 +338,6 @@ export function TxEditor({ tx, defaultAccount, defaultDate, onClose }: { tx: rep
     }
     if (movedTo) toast(movedTo);
     if (loanIds.length) return setShareDone(loanIds);
-    const ask = shouldAskShare(db, category);
-    if (ask && isExpense) return setAskShare(ask);
     onClose();
   }
 
@@ -363,7 +349,6 @@ export function TxEditor({ tx, defaultAccount, defaultDate, onClose }: { tx: rep
 
   if (shareDone) return <ShareDoneSheet loanIds={shareDone} onClose={onClose} />;
   if (settling != null) return <SettleSheet loanId={settling} onClose={() => setSettling(null)} />;
-  if (askShare) return <SharePrompt category={askShare} onClose={onClose} />;
   if (splitting != null) return <SplitEditor parentId={splitting} onClose={onClose} />;
   // il foglio del prestito sostituisce quello del movimento (niente fogli sovrapposti)
   if (tx && personSheet === 'nuovo') return <PersonEditor loan={null} fromTx={tx} onClose={onClose} />;
@@ -438,11 +423,6 @@ export function TxEditor({ tx, defaultAccount, defaultDate, onClose }: { tx: rep
           Usa sempre questa categoria per &ldquo;{merchantKey(description) || description}&rdquo;
         </label>
       )}
-      {jobs.length > 0 && !tx?.is_transfer && (
-        <Field label="Lavoro (appezzamento o commessa)">
-          <Picker value={jobId} onChange={setJobId} title="Lavoro" options={[{ value: null, label: 'Nessuno' }, ...jobs.map((j) => ({ value: j.id as number | null, label: j.name, sub: j.kind === 'appezzamento' ? j.crop ?? undefined : j.client ?? undefined }))]} />
-        </Field>
-      )}
       {isExpense && !tx?.is_transfer && !tx?.plan_ref && !isPart && !isSharedPart && (
         <>
           <label className="check share-check">
@@ -516,31 +496,6 @@ function GroupCategorizer({ accountId }: { accountId: number | null }) {
       </ul>
       {!all && groups.some((g) => g.count === 1) && <button className="btn small" onClick={() => setAll(true)}>Mostra anche i movimenti singoli</button>}
     </div>
-  );
-}
-
-/** Spesa promiscua: alla prima volta chiede quanta parte è dell'azienda e la ricorda per la categoria. */
-function SharePrompt({ category, onClose }: { category: { id: number; name: string }; onClose: () => void }) {
-  const { db, toast } = useApp();
-  const [free, setFree] = useState('');
-  const pick = (pct: number) => {
-    setCategoryShare(db, category.id, pct);
-    toast(pct ? `${category.name}: ${pct.toLocaleString('it-IT')}% all’impresa, da ora in automatico.` : `${category.name}: tutto di casa.`);
-    onClose();
-  };
-  return (
-    <Sheet title="Quanto è per l’azienda?" onClose={onClose}>
-      <p><b>{category.name}</b> spesso serve sia alla casa sia all&rsquo;impresa. Che parte di queste spese è dell&rsquo;azienda?</p>
-      <div className="share-opts">
-        {[0, 25, 50, 100].map((p) => <button key={p} className="btn" onClick={() => pick(p)}>{p}%</button>)}
-      </div>
-      <Field label="Altra percentuale"><input inputMode="decimal" value={free} onChange={(e) => setFree(e.target.value)} placeholder="es. 30" /></Field>
-      <div className="actions">
-        <button className="btn" onClick={onClose}>Decido dopo</button>
-        <button className="btn primary" disabled={!free.trim()} onClick={() => pick(Number(free.replace(',', '.')) || 0)}>Usa questa</button>
-      </div>
-      <div className="help-inline"><Help>Vale per tutte le spese di questa categoria, anche quelle già registrate. Si cambia in Altro › Categorie.</Help></div>
-    </Sheet>
   );
 }
 

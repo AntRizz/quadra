@@ -16,7 +16,6 @@
     "robot": "node scripts/robot.mjs"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "1.8.0",
     "@capacitor-community/admob": "8.4.2",
     "@capacitor/android": "8.6.2",
     "@capacitor/core": "8.6.2",
@@ -29,7 +28,6 @@
     "jspdf": "4.2.1",
     "lucide-react": "1.74.0",
     "papaparse": "^5.7.1",
-    "qrcode-generator": "2.0.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "read-excel-file": "^9.3.20",

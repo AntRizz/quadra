@@ -4,7 +4,6 @@ import * as plan from '../domain/planRepo';
 import { LOAN_FREQS, LOAN_KINDS, amortization, earlyRepayment, type AmortMethod, type LoanKind } from '../domain/plans';
 import { addMonths, formatDate, formatMonth, todayIso } from '../domain/dates';
 import { formatCents } from './privacy';
-import { ScopeField, useScopeValue } from './Business';
 import { GoalPlanFields } from './Goals';
 import { goalPlans, goalProjection, setGoalPlan } from '../domain/month';
 import { CatIcon } from './icons';
@@ -12,8 +11,7 @@ import { CatIcon } from './icons';
 // ---------- Mutui e prestiti ----------
 
 export function LoansSection() {
-  const sc = useScopeValue();
-  const loans = useQuery((d) => plan.loansWithStatus(d).filter((l) => !sc || plan.loanScopeOf(d, l) === sc), [sc]);
+  const loans = useQuery((d) => plan.loansWithStatus(d));
   const [editing, setEditing] = useState<plan.LoanWithStatus | 'new' | null>(null);
   const [detail, setDetail] = useState<plan.LoanWithStatus | null>(null);
   const total = loans.reduce((s, l) => s + l.status.residual_cents, 0);
@@ -137,7 +135,7 @@ function LoanDetail({ loan, onClose, onEdit }: { loan: plan.LoanWithStatus; onCl
   );
 }
 
-export function LoanEditor({ loan, onClose, defaultScope }: { loan: plan.LoanWithStatus | null; onClose: () => void; defaultScope?: 'casa' | 'impresa' }) {
+export function LoanEditor({ loan, onClose }: { loan: plan.LoanWithStatus | null; onClose: () => void }) {
   const { db } = useApp();
   const [name, setName] = useState(loan?.name ?? '');
   const [kind, setKind] = useState<LoanKind>(loan?.kind ?? 'mutuo');
@@ -151,8 +149,6 @@ export function LoanEditor({ loan, onClose, defaultScope }: { loan: plan.LoanWit
   const [account, setAccount] = useState<number | null>(loan?.account_id ?? null);
   const [notes, setNotes] = useState(loan?.notes ?? '');
   const [freq, setFreq] = useState<number>(loan?.freq ?? 1);
-  const [scope, setScope] = useState<'casa' | 'impresa'>(loan?.scope ?? defaultScope ?? 'casa');
-  const hasBiz = useQuery((d) => d.getMeta('business_profile') != null);
   const [error, setError] = useState<string | null>(null);
 
   const p = inputToCents(principal);
@@ -166,7 +162,7 @@ export function LoanEditor({ loan, onClose, defaultScope }: { loan: plan.LoanWit
   function save() {
     if (!name.trim()) return setError('Dai un nome (es. Mutuo casa).');
     if (!preview || !p) return setError('Controlla capitale, tasso, durata e data della prima rata.');
-    plan.saveLoan(db, { name, kind, lender, principal_cents: p, annual_rate: r, first_date: first, months, method, account_id: account, notes, freq, scope: hasBiz ? scope : null }, loan?.id);
+    plan.saveLoan(db, { name, kind, lender, principal_cents: p, annual_rate: r, first_date: first, months, method, account_id: account, notes, freq, scope: loan?.scope ?? null }, loan?.id);
     onClose();
   }
 
@@ -187,11 +183,6 @@ export function LoanEditor({ loan, onClose, defaultScope }: { loan: plan.LoanWit
       <Field label="Rate" group hint="Molti prestiti agrari hanno rate semestrali o annuali.">
         <Segmented label="Frequenza delle rate" value={freq} onChange={setFreq} options={LOAN_FREQS.map((f) => ({ value: f.value, label: f.label }))} />
       </Field>
-      {hasBiz && (
-        <Field label="Di chi è" group>
-          <Segmented label="Di chi è il finanziamento" value={scope} onChange={setScope} options={[{ value: 'casa', label: '🏠 Casa' }, { value: 'impresa', label: '🚜 Impresa' }]} />
-        </Field>
-      )}
       <Field label="Ammortamento" group hint="Quasi tutti i mutui e prestiti in Italia sono alla francese (rata costante).">
         <Segmented label="Ammortamento" value={method} onChange={setMethod} options={[{ value: 'francese', label: 'Francese (rata fissa)' }, { value: 'italiano', label: 'Italiano' }]} />
       </Field>
@@ -215,8 +206,7 @@ export function LoanEditor({ loan, onClose, defaultScope }: { loan: plan.LoanWit
 // ---------- Salvadanai ----------
 
 export function GoalsSection() {
-  const sc = useScopeValue();
-  const goals = useQuery((d) => plan.listGoals(d, sc), [sc]);
+  const goals = useQuery((d) => plan.listGoals(d, null));
   const plans = useQuery((d) => goalPlans(d));
   const [editing, setEditing] = useState<plan.Goal | 'new' | null>(null);
   const [moving, setMoving] = useState<plan.Goal | null>(null);
@@ -227,7 +217,7 @@ export function GoalsSection() {
         <button className="btn small" onClick={() => setEditing('new')}>+ Aggiungi</button>
       </div>
       {!goals.length ? (
-        <GoalQuickStart onPick={(n) => setEditing({ id: 0, name: n, target_cents: 0, target_date: null, archived: 0, saved_cents: 0, scope: sc ?? 'casa' })} />
+        <GoalQuickStart onPick={(n) => setEditing({ id: 0, name: n, target_cents: 0, target_date: null, archived: 0, saved_cents: 0, scope: 'casa' })} />
       ) : (
         <ul className="list card">
           {goals.map((g) => {
@@ -252,7 +242,7 @@ export function GoalsSection() {
           })}
         </ul>
       )}
-      {editing && <GoalEditor goal={editing === 'new' ? null : editing} defaultScope={sc ?? 'casa'} onClose={() => setEditing(null)} />}
+      {editing && <GoalEditor goal={editing === 'new' ? null : editing} defaultScope="casa" onClose={() => setEditing(null)} />}
       {moving && <GoalMove goal={moving} onClose={() => setMoving(null)} />}
     </>
   );
@@ -260,7 +250,7 @@ export function GoalsSection() {
 
 function GoalEditor({ goal, onClose, defaultScope }: { goal: plan.Goal | null; onClose: () => void; defaultScope: 'casa' | 'impresa' }) {
   const { db } = useApp();
-  const [scope, setScope] = useState<'casa' | 'impresa'>(goal?.scope ?? defaultScope);
+  const scope = goal?.scope ?? defaultScope;
   const [name, setName] = useState(goal?.name ?? '');
   const [target, setTarget] = useState(goal?.target_cents ? centsToInput(goal.target_cents) : '');
   const [date, setDate] = useState(goal?.target_date ?? '');
@@ -286,7 +276,6 @@ function GoalEditor({ goal, onClose, defaultScope }: { goal: plan.Goal | null; o
         <Field label="Entro (facoltativo)"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
       </div>
       <GoalPlanFields goal={goal} monthly={monthly} day={day} onMonthly={setMonthly} onDay={setDay} target={inputToCents(target)} date={date} />
-      <ScopeField value={scope} onChange={(v) => setScope(v ?? 'casa')} />
       <div className="help-inline"><Help>Ogni mese, il giorno scelto, Quadra mette da parte la quota nell&rsquo;obiettivo e la toglie da &ldquo;Ti restano da spendere&rdquo;. È un accantonamento: non sposta soldi tra i conti. Consiglio diffuso: un fondo emergenze pari a 3–6 mesi di spese.</Help></div>
       {error && <p className="error">{error}</p>}
       <div className="actions">

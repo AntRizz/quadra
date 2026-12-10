@@ -6,10 +6,7 @@ import { listAccounts } from './repo';
 import { peopleAlerts, peopleTotals } from './peopleRepo';
 import { marketValue } from './investRepo';
 import { lastMonths, monthlyFlows } from './reports';
-import { openItems } from './invoices';
-import { f24Schedule, reserveStatus, thresholds } from './tax';
 import { imuSchedule } from './fisco';
-import { businessProfile } from './business';
 import { listWarranties } from './extras';
 import { isLiquid, isValued, LIQUID_KINDS, type Scope } from './types';
 import {
@@ -356,33 +353,11 @@ export function agenda(db: Db, from: string, to: string): AgendaItem[] {
       items.push({ key: `l${l.id}-${rata.n}`, date: rata.date, title: `${l.name}: rata ${rata.n}/${schedule.length}`, amount_cents: -rata.payment_cents, source: 'rata', loan_id: l.id, scope: ls, account_id: l.account_id ?? null });
     }
   }
-  if (businessProfile(db)) {
-    for (const o of openItems(db, from)) {
-      if (o.due > to) continue;
-      const i = o.invoice;
-      items.push({
-        key: `f${i.id}`,
-        date: o.due,
-        title: `${i.doc_type === 'TD04' ? 'Nota di credito' : i.direction === 'emessa' ? 'Da incassare' : 'Da pagare'}: ${i.counterpart} (n. ${i.number})`,
-        amount_cents: o.amount_cents,
-        source: 'fattura',
-        invoice_id: i.id,
-        scope: 'impresa',
-      });
-    }
-    const years = new Set([Number(from.slice(0, 4)), Number(to.slice(0, 4))]);
-    for (const y of years) {
-      for (const f of f24Schedule(db, y)) {
-        if (f.date < from || f.date > to) continue;
-        items.push({ key: `t${f.date}-${f.title}`, date: f.date, title: `F24 · ${f.title}`, amount_cents: -f.cents, source: 'fisco', estimated: f.estimated, scope: 'impresa' });
-      }
-    }
-  }
-  // IMU degli immobili di casa: vale anche senza impresa
+  // IMU di tutti gli immobili (anche quelli segnati come dell'impresa nelle versioni precedenti)
   for (const y of new Set([Number(from.slice(0, 4)), Number(to.slice(0, 4))])) {
-    for (const m of imuSchedule(db, y, 'casa')) {
+    for (const m of imuSchedule(db, y)) {
       if (m.date < from || m.date > to) continue;
-      items.push({ key: `imu${m.date}-${m.title}`, date: m.date, title: `F24 · ${m.title}`, amount_cents: -m.cents, source: 'fisco', estimated: false, scope: 'casa' });
+      items.push({ key: `imu${m.date}-${m.title}`, date: m.date, title: `F24 · ${m.title}`, amount_cents: -m.cents, source: 'fisco', estimated: false, scope: m.scope });
     }
   }
   return items.sort((a, b) => a.date.localeCompare(b.date));
@@ -450,7 +425,7 @@ export function forecast(db: Db, n = 6, today = todayIso()): Forecast {
 export interface Alert {
   level: 'rosso' | 'arancio' | 'info';
   text: string;
-  target: 'piano' | 'movimenti' | 'conti' | 'altro' | 'impresa';
+  target: 'piano' | 'movimenti' | 'conti' | 'altro';
   scope?: Scope; // assente = vale per tutti e due
 }
 
@@ -475,17 +450,6 @@ export function alerts(db: Db, today = todayIso()): Alert[] {
     else if (b.level !== 'verde') out.push({ level: b.level === 'rosso' ? 'rosso' : 'arancio', text: `Budget ${b.label}${b.spent_cents >= b.budget_cents * 0.9 ? ` quasi finito (${Math.round((b.spent_cents / b.budget_cents) * 100)}%)` : ''}: a questo ritmo arrivi a ${eur(b.projected_cents)} su ${eur(b.budget_cents)}`, target: 'piano' });
   }
   for (const a of peopleAlerts(db, today)) out.push({ ...a, target: 'conti', scope: 'casa' });
-  if (businessProfile(db)) {
-    const late = openItems(db, today).filter((o) => o.amount_cents > 0 && o.days < 0);
-    if (late.length) {
-      const sum = late.reduce((s, o) => s + o.amount_cents, 0);
-      out.push({ level: 'arancio', text: `${late.length === 1 ? `Fattura a ${late[0].invoice.counterpart} scaduta da ${-late[0].days} giorni` : `${late.length} fatture scadute da incassare`} (${euro(sum / 100)})`, target: 'impresa', scope: 'impresa' });
-    }
-    for (const t of thresholds(db, today)) out.push({ ...t, target: 'impresa', scope: 'impresa' });
-    const rs = reserveStatus(db, today);
-    if (rs?.level === 'scoperto' && rs.next) out.push({ level: 'rosso', text: `Salvadanaio tasse: per l’F24 del ${rs.next.date.slice(8, 10)}/${rs.next.date.slice(5, 7)} mancano ${euro(rs.shortfall_next / 100)}`, target: 'impresa', scope: 'impresa' });
-    else if (rs?.level === 'indietro') out.push({ level: 'arancio', text: `Salvadanaio tasse indietro: metti da parte ${euro(rs.monthly / 100)} al mese`, target: 'impresa', scope: 'impresa' });
-  }
   for (const w of listWarranties(db, today)) {
     if (w.days_left > 30) break;
     out.push({ level: 'info', text: `Garanzia di “${w.description || 'acquisto'}” ${w.days_left === 0 ? 'scade oggi' : `scade tra ${w.days_left} giorni`}: se ha difetti, segnalali ora`, target: 'movimenti' });

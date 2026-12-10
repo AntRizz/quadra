@@ -9,12 +9,8 @@ import { openOrDownload } from './session';
 import { isNative } from '../platform/native';
 import { isIOS } from '../platform/ios';
 import { SubscriptionsView } from './Subscriptions';
-import { ScopeField, useScopeValue } from './Business';
-import { CalculatorsView } from './Calculators';
-import { GroupsView } from './Groups';
-import { GroceryView } from './Grocery';
 
-type View = 'scadenze' | 'abbonamenti' | 'budget' | 'spesa' | 'insieme' | 'previsione' | 'calcolatori';
+type View = 'scadenze' | 'abbonamenti' | 'budget' | 'previsione';
 
 export function PlanPage() {
   const [view, setView] = useState<View>('scadenze');
@@ -26,17 +22,14 @@ export function PlanPage() {
         label="Sezione"
         value={view}
         onChange={setView}
-        options={[{ value: 'scadenze', label: 'Scadenze' }, { value: 'abbonamenti', label: 'Abbonamenti' }, { value: 'budget', label: 'Budget' }, { value: 'spesa', label: 'Spesa' }, { value: 'insieme', label: 'Insieme' }, { value: 'previsione', label: 'Previsione' }, { value: 'calcolatori', label: 'Calcolatori' }]}
+        options={[{ value: 'scadenze', label: 'Scadenze' }, { value: 'abbonamenti', label: 'Abbonamenti' }, { value: 'budget', label: 'Budget' }, { value: 'previsione', label: 'Previsione' }]}
       />
       </div>
       <div className="spacer" />
       {view === 'scadenze' && <Deadlines />}
       {view === 'abbonamenti' && <SubscriptionsView />}
       {view === 'budget' && <Budgets />}
-      {view === 'spesa' && <GroceryView />}
-      {view === 'insieme' && <GroupsView />}
       {view === 'previsione' && <ForecastView />}
-      {view === 'calcolatori' && <CalculatorsView />}
     </section>
   );
 }
@@ -46,8 +39,7 @@ export function PlanPage() {
 function Deadlines() {
   const { db, toast } = useApp();
   const today = todayIso();
-  const sc = useScopeValue();
-  const items = useQuery((d) => plan.agenda(d, today, addDays(today, 120)).filter((i) => !sc || i.scope === sc), [today, sc]);
+  const items = useQuery((d) => plan.agenda(d, today, addDays(today, 120)), [today]);
   const reminderCount = useQuery((d) => plan.listReminders(d).length);
   const [editing, setEditing] = useState<Reminder | 'new' | null>(null);
   const [preset, setPreset] = useState<{ title: string; recurrence: Recurrence } | null>(null);
@@ -163,7 +155,7 @@ function ReminderEditor({ reminder, preset, onClose }: { reminder: Reminder | nu
   const [account, setAccount] = useState<number | null>(reminder?.account_id ?? null);
   const [notice, setNotice] = useState(String(reminder?.notice_days ?? 3));
   const [notes, setNotes] = useState(reminder?.notes ?? '');
-  const [scope, setScope] = useState<'casa' | 'impresa' | null>(reminder?.scope ?? null);
+  const scope = reminder?.scope ?? null; // ambito dei dati già salvati: resta com'è
   const [error, setError] = useState<string | null>(null);
   const hint = SUGGESTED_REMINDERS.find((s) => s.title === title)?.hint;
 
@@ -213,7 +205,6 @@ function ReminderEditor({ reminder, preset, onClose }: { reminder: Reminder | nu
           </Field>
         </>
       )}
-      <ScopeField value={scope} onChange={setScope} allowAuto />
       <Field label="Note">
         <input value={notes} onChange={(e) => setNotes(e.target.value)} />
       </Field>

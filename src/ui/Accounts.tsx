@@ -2,9 +2,8 @@ import { useState } from 'react';
 import { Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
 import * as repo from '../domain/repo';
 import { ACCOUNT_KINDS, isValued, LIQUID_KINDS, liquidByDefault, type AccountKind, type Scope } from '../domain/types';
-import { businessProfile } from '../domain/business';
 import { GoalsSection, LoansSection } from './Wealth';
-import { PropertiesSection } from './Fisco';
+import { PropertiesSection } from './Properties';
 import { PeopleSection } from './People';
 import { InvestmentsSection } from './Investments';
 import { marketValue } from '../domain/investRepo';
@@ -24,10 +23,8 @@ const GROUPS: { key: string; label: string; kinds: AccountKind[]; color: string 
 export function Accounts() {
   const accounts = useQuery((db) => repo.listAccounts(db, true).map((a) => (isValued(a.kind) ? { ...a, balance_cents: marketValue(db, a) } : a)));
   const [editing, setEditing] = useState<repo.AccountWithBalance | 'new' | null>(null);
-  const [scope, setScope] = useState<'tutto' | Scope>('tutto');
   const [showArchived, setShowArchived] = useState(false);
-  const hasImpresa = accounts.some((a) => a.scope === 'impresa');
-  const inScope = accounts.filter((a) => !hasImpresa || scope === 'tutto' || (a.scope ?? 'casa') === scope);
+  const inScope = accounts;
   const live = inScope.filter((a) => !a.archived);
   const archived = inScope.filter((a) => a.archived);
   const eur = (l: repo.AccountWithBalance[]) => l.filter((a) => a.currency === 'EUR').reduce((t, a) => t + a.balance_cents, 0);
@@ -54,7 +51,6 @@ export function Accounts() {
         <button className="btn primary" onClick={() => setEditing('new')}>+ Nuovo conto</button>
       </div>
       {!accounts.length && <Empty>Aggiungi il primo conto: conto corrente, carta, Revolut, PayPal, contanti…</Empty>}
-      {hasImpresa && <Segmented<'tutto' | Scope> label="Ambito" value={scope} onChange={setScope} options={[{ value: 'tutto', label: 'Tutto' }, { value: 'casa', label: 'Casa' }, { value: 'impresa', label: 'Impresa' }]} />}
       {live.length > 0 && (
         <div className="card acc-hero">
           <span className="kpi-label">Totale sui conti</span>
@@ -104,13 +100,12 @@ function AccountEditor({ account, onClose }: { account: repo.AccountWithBalance 
   const [opening, setOpening] = useState(account ? centsToInput(account.opening_balance_cents) : '0,00');
   const [openingDate, setOpeningDate] = useState(account?.opening_date ?? '');
   const [archived, setArchived] = useState(!!account?.archived);
-  const [scope, setScope] = useState<Scope>(account?.scope ?? 'casa');
+  const scope: Scope = account?.scope ?? 'casa'; // ambito dei conti già salvati: resta com'è
   const [color, setColor] = useState(account?.color ?? '');
   const [note, setNote] = useState(account?.note ?? '');
   // null = segue il tipo (conto deposito escluso); diventa una scelta quando si tocca la casella
   const [liquid, setLiquid] = useState<boolean | null>(account?.liquid == null ? null : account.liquid === 1);
   const liquidShown = liquid ?? liquidByDefault(kind);
-  const hasBiz = useQuery((d) => businessProfile(d) != null);
   const [error, setError] = useState<string | null>(null);
 
   function save() {
@@ -165,11 +160,6 @@ function AccountEditor({ account, onClose }: { account: repo.AccountWithBalance 
       </div>
       {account && !isValued(account.kind) && <OlderMovements account={account} onDone={onClose} />}
       {account && !isValued(account.kind) && <RealBalance account={account} onDone={onClose} />}
-      {(hasBiz || scope === 'impresa') && (
-        <Field label="Di chi è" group>
-          <Segmented label="Di chi è" value={scope} onChange={setScope} options={[{ value: 'casa', label: '🏠 Casa' }, { value: 'impresa', label: '🚜 Impresa' }]} />
-        </Field>
-      )}
       <Field label="Valuta" group>
         <Segmented label="Valuta" value={currency} onChange={setCurrency} options={['EUR', 'USD', 'GBP', 'CHF'].map((c) => ({ value: c, label: c }))} />
       </Field>

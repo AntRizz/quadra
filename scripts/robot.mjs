@@ -108,7 +108,7 @@ async function screenIssues(page, where, errors) {
   }
 }
 
-const TABS = ['Cruscotto', 'Movimenti', 'Importa', 'Conti', 'Piano', 'Impresa', 'Altro'];
+const TABS = ['Cruscotto', 'Movimenti', 'Importa', 'Conti', 'Piano', 'Altro'];
 
 let lastWhere = '';
 async function goTab(page, label) {
@@ -227,8 +227,8 @@ async function crawlAll(page, errors, tag) {
       await page.waitForTimeout(120);
     }).catch((e) => { check(false, `Altro › ${r}: il robot si è bloccato (${String(e).slice(0, 100)})`); return 0; });
   }
-  // Piano e Impresa hanno viste interne (pulsanti segmentati): un giro anche su ognuna
-  for (const label of ['Piano', 'Impresa', 'Movimenti', 'Conti']) {
+  // Piano, Movimenti e Conti hanno viste interne (pulsanti segmentati): un giro anche su ognuna
+  for (const label of ['Piano', 'Movimenti', 'Conti']) {
     if (!(await page.locator(`.tabbar button:has-text("${label}")`).count())) continue;
     await goTab(page, label);
     const segs = await page.$$eval('.content .segmented button, .content .seg button, .content .subnav button', (bs) => bs.map((b) => b.innerText.trim()).filter(Boolean));

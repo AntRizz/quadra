@@ -6,7 +6,6 @@
 import type { Db } from '../db/database';
 import { addDays, todayIso } from './dates';
 import { agenda, loansWithStatus, loanScopeOf, netWorth, type AgendaItem } from './planRepo';
-import { listCredit } from './finance';
 import type { Scope } from './types';
 
 export interface Outlook {
@@ -59,7 +58,6 @@ export function outlook(db: Db, today = todayIso(), scope?: Scope | null, days =
 
   const loans = loansWithStatus(db, today).filter((l) => (!scope || loanScopeOf(db, l) === scope) && (!sel || (l.account_id != null && sel.includes(l.account_id))));
   const loanInterest = loans.reduce((s, l) => s + (l.status.residual_cents * l.annual_rate) / 100, 0);
-  const credit = listCredit(db, today).reduce((s, c) => s + (c.used * c.rate) / 100, 0);
 
   return {
     start_cents: start,
@@ -72,7 +70,7 @@ export function outlook(db: Db, today = todayIso(), scope?: Scope | null, days =
     min30,
     min365,
     first_negative: firstNeg,
-    interest_year_cents: Math.round(loanInterest + (scope === 'casa' || sel ? 0 : credit)),
+    interest_year_cents: Math.round(loanInterest),
     curve,
     items,
   };

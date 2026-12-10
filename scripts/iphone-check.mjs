@@ -177,7 +177,7 @@ for (const name of process.env.DEMO_ONLY ? [] : PHONES) {
   await shot('01-cruscotto');
   await page.evaluate(() => window.scrollTo(0, 700));
   await shot('02-cruscotto-giu');
-  const tabs = ['Movimenti', 'Importa', 'Conti', 'Piano', 'Impresa', 'Altro'];
+  const tabs = ['Movimenti', 'Importa', 'Conti', 'Piano', 'Altro'];
   let n = 3;
   for (const label of tabs) {
     const b = page.locator(`.tabbar button:has-text("${label}")`);
@@ -216,7 +216,7 @@ for (const name of process.env.DEMO_ONLY ? [] : PHONES) {
     check(ok && toast, `importazione ${file}${err ? ': ' + err : ''}`);
   }
   // tutte le sotto-schermate: i selettori in alto di ogni scheda e le voci di Altro
-  for (const label of ['Cruscotto', 'Movimenti', 'Conti', 'Piano', 'Impresa']) {
+  for (const label of ['Cruscotto', 'Movimenti', 'Conti', 'Piano']) {
     const t = page.locator(`.tabbar button:has-text("${label}")`);
     if (!(await t.count())) continue;
     await t.click();

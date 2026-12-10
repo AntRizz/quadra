@@ -810,13 +810,15 @@ export function undoImport(db: Db, batchId: number) {
 }
 
 /** Aggiornamenti una tantum dei dati esistenti (es. applicare il dizionario a movimenti già importati). */
-const DATA_VERSION = '4';
+const DATA_VERSION = '5';
 export function upgradeData(db: Db): boolean {
   const from = Number(db.getMeta('data_version') ?? 0);
   if (from >= Number(DATA_VERSION)) return false;
   if (from < 2) categorizeUncategorized(db);
   if (from < 3) db.transaction(() => fixBusinessLoanCategory(db));
   if (from < 4) db.transaction(() => addCatalogCategories(db));
+  // v5 (1.8.0): l'aiuto AI è stato tolto; la chiave API salvata non deve restare nell'archivio né nei backup futuri
+  if (from < 5) db.run("DELETE FROM meta WHERE key = 'ai_settings'", [], false);
   db.setMeta('data_version', DATA_VERSION);
   return true;
 }

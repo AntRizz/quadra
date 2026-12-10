@@ -1,9 +1,9 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppProvider, useQuery } from './common';
 import { listAccounts } from '../domain/repo';
 import { todayIso } from '../domain/dates';
 import { LockScreen } from './LockScreen';
-import { ArrowLeftRight, CalendarClock, Ellipsis, Eye, EyeOff, LayoutDashboard, Tractor, Upload, Wallet, type LucideIcon } from 'lucide-react';
+import { ArrowLeftRight, CalendarClock, Ellipsis, Eye, EyeOff, LayoutDashboard, Upload, Wallet, type LucideIcon } from 'lucide-react';
 import { setAmountsHidden, useAmountsHidden } from './privacy';
 import { Tour } from './Tour';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -17,11 +17,7 @@ import { ImportPage } from './Import';
 import { Accounts } from './Accounts';
 import { More, type MoreView } from './More';
 import { PlanPage } from './Plan';
-// la parte Impresa si carica solo quando serve (chi non ha la partita IVA non la scarica mai)
-const BusinessPage = lazy(() => import('./BusinessPage').then((m) => ({ default: m.BusinessPage })));
-import { GlobalScopeSwitch, ScopeProvider } from './Business';
 import { SelectionProvider } from './Selection';
-import { businessProfile } from '../domain/business';
 import { onTakeOverRequest, takeOver, tryAcquire } from './singleTab';
 import { flushDeviceBackup } from '../platform/deviceBackup';
 import { syncNotifications } from '../platform/notify';
@@ -36,7 +32,7 @@ import { AUTO_LOCK_MS, downloadBytes, hasVault, resumeSession, type SaveState, t
 let firstLock: Promise<(() => void) | null> | null = null;
 const firstAcquire = () => (firstLock ??= tryAcquire());
 
-export type Tab = 'cruscotto' | 'movimenti' | 'importa' | 'conti' | 'piano' | 'impresa' | 'altro';
+export type Tab = 'cruscotto' | 'movimenti' | 'importa' | 'conti' | 'piano' | 'altro';
 export interface GoOpts {
   uncategorized?: boolean;
   moreView?: MoreView;
@@ -48,7 +44,6 @@ const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   { id: 'importa', label: 'Importa', icon: Upload },
   { id: 'conti', label: 'Conti', icon: Wallet },
   { id: 'piano', label: 'Piano', icon: CalendarClock },
-  { id: 'impresa', label: 'Impresa', icon: Tractor },
   { id: 'altro', label: 'Altro', icon: Ellipsis },
 ];
 
@@ -267,7 +262,6 @@ export function App() {
 
   return (
     <AppProvider session={session} lock={lock} toast={toast}>
-      <ScopeProvider>
       <SelectionProvider>
       <header className="topbar">
         <span className="brand">Quadra</span>
@@ -299,7 +293,6 @@ export function App() {
           <button className="btn small primary" onClick={lock}>Crea il mio archivio</button>
         </div>
       )}
-      <GlobalScopeSwitch />
       {/* key: cambiando "Nascondi i saldi" le schermate si ridisegnano con gli importi coperti o visibili */}
       <main className="content" key={hiddenAmounts ? 'nascosti' : 'visibili'}>
         <ErrorBoundary key={`${tab}-${txKey}-${moreView?.k ?? 0}`} where={tab} onHome={goHome}>
@@ -308,7 +301,6 @@ export function App() {
           {tab === 'importa' && <ImportPage key={incoming?.k ?? 0} go={go} incoming={incoming?.file ?? null} />}
           {tab === 'conti' && <Accounts />}
           {tab === 'piano' && <PlanPage />}
-          {tab === 'impresa' && <Suspense fallback={<p className="muted center">Caricamento…</p>}><BusinessPage /></Suspense>}
           {tab === 'altro' && <More key={moreView?.k ?? 0} initialView={moreView?.v} />}
         </ErrorBoundary>
       </main>
@@ -332,14 +324,12 @@ export function App() {
       <TabBar tab={tab} go={go} />
       <Tour onStart={goHome} />
       </SelectionProvider>
-      </ScopeProvider>
     </AppProvider>
   );
 }
 
 function TabBar({ tab, go }: { tab: Tab; go: (t: Tab) => void }) {
-  const hasBiz = useQuery((db) => businessProfile(db) != null);
-  const tabs = TABS.filter((t) => t.id !== 'impresa' || hasBiz);
+  const tabs = TABS;
   return (
       <nav className={`tabbar ${tabs.length > 6 ? 'many' : ''}`}>
         {/* sui computer la barra diventa una colonna a sinistra, con il nome dell'app in alto */}
