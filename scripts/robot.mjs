@@ -388,6 +388,10 @@ async function flows() {
   check(/Conto robot/.test(await b.page.innerText('.content')), 'ripristino: dati ritrovati');
   // riapertura col PIN nuovo
   await b.page.click('button[aria-label="Blocca"], button[aria-label*="Esci"]').catch(() => undefined);
+  // con modifiche non ancora nel backup l'app chiede conferma: senza il "Sì" resta aperta e la ricarica
+  // entro 5 minuti riapre la sessione senza PIN (voluto), quindi la schermata del PIN non arriverebbe
+  if (await b.page.waitForSelector('#exit-title', { timeout: 2_000 }).catch(() => null)) await b.page.click('.modal button:has-text("Sì, esci")');
+  await b.page.waitForSelector('.lock-card', { timeout: 10_000 }).catch(() => undefined);
   await b.page.reload();
   await b.page.waitForSelector('.lock-card');
   if (await b.page.isVisible('text=Sblocca')) {
