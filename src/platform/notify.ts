@@ -15,10 +15,14 @@ export function notificationsWanted(db: Db): boolean {
   return db.getMeta(PREF) !== 'off';
 }
 
-const plugin = () => import('@capacitor/local-notifications').then((m) => m.LocalNotifications);
+// Il plugin di Capacitor è un proxy che risponde a qualsiasi nome, anche a "then": se lo si restituisce
+// da una Promise (o da una funzione async) JavaScript lo scambia per una Promise e chiama then() sul telefono,
+// che risponde "LocalNotifications.then() is not implemented on android". Per questo si restituisce il modulo
+// e il plugin si legge solo dopo l'await.
+const pluginModule = () => import('@capacitor/local-notifications');
 
 async function cancelAll() {
-  const ln = await plugin();
+  const { LocalNotifications: ln } = await pluginModule();
   const { notifications } = await ln.getPending();
   if (notifications.length) await ln.cancel({ notifications: notifications.map((n) => ({ id: n.id })) });
 }
@@ -26,7 +30,7 @@ async function cancelAll() {
 /** Stato del consenso di Android: 'granted', 'denied' o 'prompt'. */
 export async function notificationPermission(): Promise<string> {
   if (!isNative()) return 'denied';
-  return (await (await plugin()).checkPermissions()).display;
+  return (await (await pluginModule()).LocalNotifications.checkPermissions()).display;
 }
 
 /** Chiede il consenso (Android 13+). Restituisce true se concesso. */
@@ -37,7 +41,7 @@ export async function askNotificationPermission(): Promise<boolean> {
   } catch {
     /* niente */
   }
-  return (await (await plugin()).requestPermissions()).display === 'granted';
+  return (await (await pluginModule()).LocalNotifications.requestPermissions()).display === 'granted';
 }
 
 /** Riprogramma tutte le notifiche dalle scadenze dei prossimi 60 giorni. */
@@ -63,7 +67,7 @@ export async function syncNotifications(db: Db): Promise<number> {
     const planned = planNotifications(items, new Date());
     await cancelAll();
     if (!planned.length) return 0;
-    await (await plugin()).schedule({
+    await (await pluginModule()).LocalNotifications.schedule({
       notifications: planned.map((n) => ({
         id: n.id,
         title: n.title,
@@ -86,7 +90,7 @@ export async function syncNotifications(db: Db): Promise<number> {
 /** Notifica di prova subito, per controllare che il telefono le mostri davvero. */
 export async function testNotification(): Promise<boolean> {
   if (!isNative()) return false;
-  const ln = await plugin();
+  const { LocalNotifications: ln } = await pluginModule();
   if ((await ln.checkPermissions()).display !== 'granted' && !(await askNotificationPermission())) return false;
   await ln.schedule({
     notifications: [{

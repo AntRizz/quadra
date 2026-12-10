@@ -151,15 +151,19 @@ describe('notifiche delle scadenze (Android)', () => {
     const schedule = vi.fn(async () => ({ notifications: [] }));
     vi.resetModules();
     vi.doMock('../src/platform/native', () => ({ isNative: () => true }));
-    vi.doMock('@capacitor/local-notifications', () => ({
-      LocalNotifications: {
-        checkPermissions: async () => ({ display: 'granted' }),
-        requestPermissions: async () => ({ display: 'granted' }),
-        getPending: async () => ({ notifications: [] }),
-        cancel: async () => undefined,
-        schedule,
-      },
-    }));
+    const methods: Record<string, unknown> = {
+      checkPermissions: async () => ({ display: 'granted' }),
+      requestPermissions: async () => ({ display: 'granted' }),
+      getPending: async () => ({ notifications: [] }),
+      cancel: async () => undefined,
+      schedule,
+    };
+    // come il vero plugin di Capacitor: un proxy che risponde a ogni nome, anche a "then"
+    const LocalNotifications = new Proxy(methods, {
+      get: (t, k) =>
+        k in t ? t[k as string] : () => Promise.reject(new Error(`"LocalNotifications.${String(k)}()" is not implemented on android`)),
+    });
+    vi.doMock('@capacitor/local-notifications', () => ({ LocalNotifications }));
     const { syncNotifications, testNotification } = await import('../src/platform/notify');
     const { db } = setup();
     const { saveReminder } = await import('../src/domain/planRepo');
@@ -170,6 +174,9 @@ describe('notifiche delle scadenze (Android)', () => {
     expect(sent.length).toBeGreaterThan(0);
     expect(sent.every((n) => n.isExactNotification === false)).toBe(true);
     expect(await testNotification()).toBe(true);
+    const { notificationPermission, askNotificationPermission } = await import('../src/platform/notify');
+    expect(await notificationPermission()).toBe('granted');
+    expect(await askNotificationPermission()).toBe(true);
     vi.doUnmock('../src/platform/native');
     vi.doUnmock('@capacitor/local-notifications');
   });
