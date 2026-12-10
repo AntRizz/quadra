@@ -11,6 +11,12 @@ const OPEN_EVENT = 'quadra-novita';
 /** Note di ogni versione, scritte per chi usa l'app (le più recenti in alto). */
 export const NOTES: { version: string; items: string[] }[] = [
   {
+    version: '1.8.1',
+    items: [
+      'Notifiche delle scadenze di nuovo funzionanti su Android: il tasto per attivarle non dà più l’errore “is not implemented on android”.',
+    ],
+  },
+  {
     version: '1.8.0',
     items: [
       'Quadra è più semplice: abbiamo tolto la scheda Impresa, l’aiuto AI, la lista della Spesa, i gruppi di Insieme e i Calcolatori. Torneranno più avanti, rifatti meglio. I dati che avevi inserito restano nel tuo archivio e nei backup.',

@@ -7,7 +7,7 @@ Tutto resta **sul telefono di chi la usa**, cifrato con il suo PIN.
 - **Sito (PWA, versione web):** https://antrizz.github.io/quadra/
 - **App Android:** stessa app impacchettata con Capacitor, in preparazione per Google Play
 - **iPhone e iPad:** il sito aggiunto alla schermata Home da Safari (PWA), con le stesse schermate dell'app Android
-- **Versione attuale:** 1.8.0 (vedi `src/version.ts`)
+- **Versione attuale:** 1.8.1 (vedi `src/version.ts`)
 - **Roadmap e diagramma PERT:** [docs/ROADMAP.md](docs/ROADMAP.md)
 - **Lancio su Google Play** (ordine dei passi, tester, prove, scheda dello store): [docs/lancio-play.md](docs/lancio-play.md)
 

@@ -1,6 +1,6 @@
 # Quadra · roadmap
 
-Aggiornata al **10 dicembre 2026**. Stato: **1.7.0** in main; **1.8.0** (preparazione al lancio su Google Play, app snellita) in revisione.
+Aggiornata al **10 dicembre 2026**. Stato: **1.8.0** in main; **1.8.1** (correzione notifiche su Android) in revisione.
 
 Legenda: ✅ fatto · 🔄 in corso · ⏭️ prossimo · 🗓️ in programma · 🧭 in parallelo
 
@@ -29,6 +29,7 @@ Legenda: ✅ fatto · 🔄 in corso · ⏭️ prossimo · 🗓️ in programma �
 | 1.6.0 | 09/12/2026 | Import più comodo e backup più sicuri: riepilogo prima di confermare l'import (righe nuove, già presenti, possibili doppioni, solo storico, saldo prima → dopo, calcolati provando l'import e annullandolo), "Unisci tutti i doppioni sicuri" con un tocco (solo quelli senza dubbi, gli altri restano da guardare), un movimento spostato di conto non ricompare reimportando il file del conto d'origine, password dei backup facoltativa (più forte del PIN di 6 cifre; ripristino con la password e scelta del PIN del telefono), errori dei pulsanti mai muti (anche sulla schermata del PIN). Collaudo da estraneo ripetuto con `scripts/robot.mjs` |
 | 1.7.0 | 09/12/2026 | Banner pubblicitario pronto per Google Play: app Android gratuita con un banner AdMob in Panoramica e Conti, consenso GDPR (UMP) al primo banner e da Altro › Consenso per la pubblicità; niente più blocco a fine prova, l'abbonamento a 0,50 €/mese toglie la pubblicità (Altro › Quadra senza pubblicità). ID veri dalle variabili del repository solo nel bundle per Play; l'APK di prova resta con gli annunci di prova di Google. Privacy (punto 6) e termini aggiornati, guida `docs/pubblicita-admob.md` |
 | 1.8.0 | 10/12/2026 | Preparazione al lancio su Google Play. App snellita (decisione di Anto del 10/12): **tolti** aiuto AI, scheda Impresa (fatture, IVA, tasse, finanza, campo, lavoro, commercialista, aiuti PAC, UMA, ambiti Casa/Impresa), Piano › Spesa, Piano › Insieme e Calcolatori (FIRE e PAC). Gli immobili con l'IMU restano in Conti. I dati già salvati restano nell'archivio e nei backup; la chiave API dell'AI viene cancellata. Inoltre: rapporto dell'errore da copiare o mandare con WhatsApp (nessun SDK di crash), richiesta di valutazione con la finestra di Google, schermata Novità, testo che segue la dimensione scelta nel telefono, immagini e testi per la scheda dello store (`docs/store/`, `npm run store:assets`), guida al lancio `docs/lancio-play.md`. Vedi [Parti tolte nella 1.8.0](#parti-tolte-nella-180) |
+| 1.8.1 | 10/12/2026 | Correzione: attivare le notifiche su Android dava "LocalNotifications.then() is not implemented on android" (il plugin veniva restituito da una Promise e scambiato per una Promise). Test con un finto plugin che si comporta come quello vero. |
 
 ## 2. Cosa stiamo facendo e cosa faremo
 
