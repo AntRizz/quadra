@@ -75,11 +75,16 @@ jobs:
           QUADRA_KEYSTORE_PASSWORD: ${{ secrets.QUADRA_KEYSTORE_PASSWORD }}
           QUADRA_KEY_ALIAS: ${{ secrets.QUADRA_KEY_ALIAS }}
           QUADRA_KEY_PASSWORD: ${{ secrets.QUADRA_KEY_PASSWORD }}
-        working-directory: android
+          # ID AdMob veri (variabili del repository, non segreti): solo nel bundle per Google Play.
+          # L'APK di prova qui sopra resta con gli annunci DI PROVA di Google, così i tester non toccano annunci veri.
+          ADMOB_APP_ID: ${{ vars.ADMOB_APP_ID }}
+          VITE_ADMOB_BANNER_ID: ${{ vars.ADMOB_BANNER_ID }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ]; then echo "Nessuna chiave di caricamento nei segreti: bundle non firmato saltato."; exit 0; fi
+          node scripts/admob-check.mjs
+          npm run build && npx cap sync android
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
-          QUADRA_KEYSTORE="$RUNNER_TEMP/upload.jks" ./gradlew --no-daemon bundleRelease
+          cd android && QUADRA_KEYSTORE="$RUNNER_TEMP/upload.jks" ./gradlew --no-daemon bundleRelease
       - uses: actions/upload-artifact@v4
         if: ${{ github.event_name != 'pull_request' && hashFiles('android/app/build/outputs/bundle/release/app-release.aab') != '' }}
         with:

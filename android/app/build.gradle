@@ -9,7 +9,10 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         // il numero di versione cresce a ogni build di GitHub Actions (Google Play lo vuole sempre maggiore)
         versionCode((System.getenv("QUADRA_VERSION_CODE") ?: "1").toInteger())
-        versionName "1.6.0"
+        versionName "1.7.0"
+        // ID app AdMob dalla variabile ADMOB_APP_ID (GitHub Actions); senza, quello DI PROVA ufficiale di Google
+        def admobAppId = (System.getenv("ADMOB_APP_ID") ?: "").trim()
+        manifestPlaceholders = [admobAppId: (admobAppId ==~ /ca-app-pub-\d{16}~\d{10}/) ? admobAppId : "ca-app-pub-3940256099942544~3347511713"]
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

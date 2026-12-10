@@ -1,2 +1,2 @@
 // Versione mostrata nell'app e nelle segnalazioni (va aumentata a ogni pubblicazione).
-export const APP_VERSION = '1.6.0';
+export const APP_VERSION = '1.7.0';

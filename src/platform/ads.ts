@@ -1,21 +1,26 @@
-// Pubblicità discreta: un solo banner in fondo ad alcune schermate, solo nell'app Android gratuita.
+// Pubblicità discreta: un solo banner in fondo ad alcune schermate, solo nell'app Android, solo a chi non è abbonato.
 // Mai su PIN, configurazione, importazione, inserimento e backup; mai a schermo intero. Niente pubblicità sul sito.
-// Chi ha l'abbonamento non la vede. Prima del primo annuncio Google chiede il consenso (UMP) dove la legge lo richiede.
+// Prima del primo annuncio Google chiede il consenso (UMP, messaggio GDPR creato nell'account AdMob) dove la legge lo richiede.
 //
-// SPENTA finché non c'è l'account AdMob: ADS.enabled = false. Per accenderla servono l'ID app (AndroidManifest.xml,
-// com.google.android.gms.ads.APPLICATION_ID, oggi quello di prova di Google) e l'ID del banner qui sotto,
-// poi privacy policy e scheda "Sicurezza dei dati" aggiornate (l'SDK di Google raccoglie l'ID pubblicitario).
-// ATTENZIONE AD_ID: oggi il manifest TOGLIE il permesso com.google.android.gms.permission.AD_ID (tools:node="remove").
-// Quando si accende la pubblicità: o si rimette il permesso (togliendo quella riga) e nel Play Console si dichiara
-// "usa l'ID pubblicità" + "ID dispositivo" in Sicurezza dei dati; oppure lo si lascia tolto, si dichiara che l'app
-// NON usa l'ID pubblicità e si toglie "ID dispositivo" dalla scheda. Le due cose devono combaciare, o Play rifiuta l'aggiornamento.
+// ID: arrivano dalla build (variabili del repository ADMOB_APP_ID e ADMOB_BANNER_ID, vedi docs/pubblicita-admob.md).
+// Senza, l'app usa gli ID DI PROVA ufficiali di Google: il banner si vede con la scritta "Test Ad" e non rende nulla.
+// L'ID app va nel manifest (android/app/build.gradle, manifestPlaceholders); l'ID del banner arriva qui da Vite.
+// AD_ID: il permesso com.google.android.gms.permission.AD_ID resta (lo aggiunge l'SDK). Nel Play Console va dichiarato
+// "l'app usa l'ID pubblicità" (scopo: pubblicità) e "ID dispositivo o altri ID" in Sicurezza dei dati.
 import { isNative } from './native';
 
+/** ID di prova ufficiali di Google (https://developers.google.com/admob/android/test-ads). */
+export const TEST_BANNER_ID = 'ca-app-pub-3940256099942544/9214589741';
+const fromBuild = (import.meta.env.VITE_ADMOB_BANNER_ID ?? '').trim();
+
+/** Vero se l'ID ha la forma di un'unità pubblicitaria AdMob (ca-app-pub-<16 cifre>/<10 cifre>). */
+export const isAdUnitId = (id: string) => /^ca-app-pub-\d{16}\/\d{10}$/.test(id);
+
 export const ADS = {
-  enabled: false,
-  /** banner adattivo di prova di Google: va sostituito con quello dell'account AdMob */
-  bannerId: 'ca-app-pub-3940256099942544/9214589741',
-  testing: true,
+  enabled: true,
+  bannerId: isAdUnitId(fromBuild) ? fromBuild : TEST_BANNER_ID,
+  /** annunci di prova finché non ci sono gli ID veri */
+  testing: !isAdUnitId(fromBuild) || fromBuild === TEST_BANNER_ID,
 };
 
 /** Schermate dove il banner può comparire. */
@@ -93,5 +98,9 @@ export function setBanner(on: boolean) {
 export async function privacyOptions(): Promise<void> {
   if (!(await init())) return;
   const { AdMob } = await admob();
-  await AdMob.showPrivacyOptionsForm();
+  try {
+    await AdMob.showPrivacyOptionsForm();
+  } catch {
+    window.dispatchEvent(new CustomEvent('quadra-note', { detail: 'Scelte sulla pubblicità non disponibili ora: riprova più tardi.' }));
+  }
 }
