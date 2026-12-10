@@ -55,7 +55,7 @@ html, body { margin: 0; padding: 0; }
 body {
   background: var(--bg);
   color: var(--text);
-  font: 16px/1.5 var(--sans);
+  font: 1rem/1.5 var(--sans); /* rem: segue la dimensione del testo scelta nel telefono o nel browser */
   font-feature-settings: 'cv11', 'ss01';
   -webkit-tap-highlight-color: transparent;
 }
@@ -181,7 +181,7 @@ a.row { color: inherit; text-decoration: none; }
 .chart { margin: 0; }
 .chart svg { width: 100%; height: auto; display: block; }
 .chart .axis { stroke: var(--line); }
-.chart .tick { fill: var(--muted); font-size: 11px; }
+.chart .tick { fill: var(--muted); font-size: 0.6875rem; }
 .bar-in { fill: var(--bar-in); }
 .bar-out { fill: var(--bar-out); }
 .legend { display: flex; gap: 1rem; flex-wrap: wrap; font-size: 0.8rem; margin-top: 4px; }
@@ -362,8 +362,8 @@ table.amort tr.next { background: var(--accent-soft); font-weight: 600; }
 .fc-dot { fill: var(--surface); stroke: var(--accent); stroke-width: 2; }
 .fc-dot.neg { stroke: var(--neg); fill: var(--neg); }
 .axis.zero { stroke: var(--neg); stroke-dasharray: 4 3; }
-.tabbar button { min-width: 0; }
-.tabbar button span:last-child { font-size: 0.72rem; }
+.tabbar button { min-width: 0; padding: 0 1px; }
+.tabbar button span:last-child { font-size: min(0.72rem, 2.8vw); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: -0.01em; }
 .paid-mark { color: var(--pos); font-weight: 700; }
 .person-link { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid var(--line); }
 .people-totals { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
@@ -395,7 +395,7 @@ table.amort tr.next { background: var(--accent-soft); font-weight: 600; }
 .line-chart svg { width: 100%; height: auto; display: block; user-select: none; -webkit-user-select: none; }
 .line-chart .grid, .chart .grid { stroke: var(--line); stroke-width: 1; }
 .line-chart .zero { stroke: var(--muted); stroke-dasharray: 3 3; }
-.line-chart .tick, .chart .tick { fill: var(--muted); font-size: 10px; font-family: var(--sans); }
+.line-chart .tick, .chart .tick { fill: var(--muted); font-size: 0.625rem; font-family: var(--sans); }
 .line-path { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .line-chart .up .line-path { stroke: var(--pos); }
 .line-chart .down .line-path { stroke: var(--neg); }
@@ -516,7 +516,7 @@ body.has-report { overflow: hidden; }
   --text: #1f2430; --muted: #615c57; --line: #e3d8c8; --surface: #ffffff; --surface-2: #f6f1e8; --neg: #9c2f3f; --pos: #4d6a25;
   --s1: #296c97; --s2: #bb5c40; --s3: #2f9a9e; --s4: #d29b41; --s5: #924e87; --s6: #8aa33a; --s7: #782c39; --s8: #9f85aa; --s-other: #a8a29b;
   background: #fff; color: var(--text); max-width: 760px; margin: 0 auto; padding: 22px 20px; border-radius: 6px;
-  font: 12px/1.45 var(--sans); box-shadow: 0 2px 12px rgb(0 0 0 / 0.12);
+  font: 0.75rem/1.45 var(--sans); box-shadow: 0 2px 12px rgb(0 0 0 / 0.12);
 }
 .print-report h1 { font-size: 1.35rem; margin: 0; }
 .print-report h2 { font-size: 0.95rem; margin: 0 0 6px; }
@@ -750,7 +750,7 @@ ol.steps { padding-left: 1.2rem; margin: 0.4rem 0; }
 .help-dot {
   display: inline-grid; place-items: center; width: 15px; height: 15px; margin-left: 6px; vertical-align: 0.12em;
   border-radius: 50%; border: 1px solid var(--muted); background: transparent; color: var(--muted);
-  font: 600 9.5px/1 var(--sans); padding: 0; cursor: pointer; opacity: 0.75;
+  font: 600 0.6rem/1 var(--sans); padding: 0; cursor: pointer; opacity: 0.75;
 }
 .help-dot:hover { opacity: 1; }
 .help-inline { display: flex; justify-content: flex-end; margin: -4px 0 6px; }
@@ -996,3 +996,5 @@ html.ios .tabbar { padding-left: env(safe-area-inset-left); padding-right: env(s
 .page.crash.lock { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
 input.bad, input[aria-invalid="true"] { border-color: var(--neg); box-shadow: 0 0 0 1px var(--neg); }
 .empty-income .btn { margin-top: 6px; }
+.whats-new { padding-left: 1.2rem; margin: 0.4rem 0 1rem; }
+.whats-new li { margin-bottom: 0.5rem; }

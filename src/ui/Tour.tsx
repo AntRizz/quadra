@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { useApp, useQuery } from './common';
 import { listAccounts } from '../domain/repo';
+import { markSeen } from './WhatsNew';
 
 const DONE = 'tour_done';
 const START_EVENT = 'quadra-tour';
@@ -59,8 +60,10 @@ export function Tour({ onStart }: { onStart: () => void }) {
     setStep(null);
     // senza notifica: vedere la guida non è una modifica dei dati (niente pallino del backup)
     db.run('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [DONE, new Date().toISOString()], false);
+    // prima guida di un archivio nuovo: le novità della versione installata non servono
+    if (!done) markSeen(db);
     void session.flush();
-  }, [db, session]);
+  }, [db, session, done]);
 
   const s = step == null ? null : STEPS[step];
   const measure = useCallback(() => {

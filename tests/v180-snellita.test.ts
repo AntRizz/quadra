@@ -66,3 +66,30 @@ describe('dati delle parti tolte nella 1.8.0', () => {
     expect(db.get<{ n: number }>('SELECT COUNT(*) AS n FROM invoices')!.n).toBe(1);
   });
 });
+
+describe('rapporto dell’errore', () => {
+  it('dice dove e cosa, senza indirizzi del sito, e tiene solo gli ultimi errori', async () => {
+    const sup = await import('../src/platform/support');
+    const e = new Error('x is undefined');
+    e.stack = 'Error: x is undefined\n    at f (https://antrizz.github.io/quadra/assets/index-abc.js:1:200)';
+    const s = sup.errorSummary('conti', e);
+    expect(s).toContain('conti: Error: x is undefined');
+    expect(s).not.toContain('antrizz.github.io');
+    for (let i = 0; i < 8; i++) sup.rememberError('piano', new Error(`e${i}`));
+    expect(sup.recentErrors()).toHaveLength(5);
+    expect(sup.recentErrors().at(-1)).toContain('e7');
+  });
+});
+
+describe('richiesta di valutazione', () => {
+  it('solo dopo 3 settimane e 8 aperture, poi non prima di 4 mesi', async () => {
+    const { shouldAsk } = await import('../src/platform/review');
+    const now = new Date('2026-12-31T10:00:00Z');
+    expect(shouldAsk(null, now)).toBe(false);
+    expect(shouldAsk({ first: '2026-12-20T10:00:00Z', opens: 30, asked: null }, now)).toBe(false); // troppo presto
+    expect(shouldAsk({ first: '2026-11-01T10:00:00Z', opens: 3, asked: null }, now)).toBe(false); // poco usata
+    expect(shouldAsk({ first: '2026-11-01T10:00:00Z', opens: 8, asked: null }, now)).toBe(true);
+    expect(shouldAsk({ first: '2026-06-01T10:00:00Z', opens: 50, asked: '2026-10-01T10:00:00Z' }, now)).toBe(false);
+    expect(shouldAsk({ first: '2026-06-01T10:00:00Z', opens: 50, asked: '2026-08-01T10:00:00Z' }, now)).toBe(true);
+  });
+});

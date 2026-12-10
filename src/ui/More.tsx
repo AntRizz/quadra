@@ -5,6 +5,7 @@ import { AccountSelect, CategorySelect, Empty, Field, Segmented, Sheet, inputToC
 import * as repo from '../domain/repo';
 import { ExportCard } from './ExportData';
 import { startTour } from './Tour';
+import { openWhatsNew } from './WhatsNew';
 import { backupPasswordProblem, downloadBytes, openOrDownload, renameProfile, verifyPin } from './session';
 import { calendarIcs } from '../domain/planRepo';
 import { PROFILE_COLORS, initials } from '../storage/profiles';
@@ -18,7 +19,7 @@ import { feedbackText, openWhatsApp, reportProblem, shareFeedback } from '../pla
 import { askNotificationPermission, notificationPermission, notificationsSupported, notificationsWanted, setNotificationsWanted, syncNotifications, testNotification } from '../platform/notify';
 import { APP_VERSION } from '../version';
 import { CatIcon } from './icons';
-import { Compass, FileText, LifeBuoy, MessageCircle, Send, Share2, ShieldCheck, Tags, Wand2 } from 'lucide-react';
+import { Compass, FileText, Gift, LifeBuoy, MessageCircle, Send, Share2, ShieldCheck, Tags, Wand2 } from 'lucide-react';
 
 export type MoreView = 'menu' | 'regole' | 'categorie' | 'backup' | 'legale' | 'feedback';
 
@@ -60,6 +61,7 @@ export function More({ initialView = 'menu' }: { initialView?: MoreView }) {
       <h3 className="menu-group">Assistenza</h3>
       <ul className="list card menu">
         <li><button className="row" onClick={startTour}><span className="menu-ico"><Compass size={18} strokeWidth={1.6} /></span><div><div className="row-title">Guida introduttiva</div><div className="row-sub">Rivedi dove sono le cose</div></div><span className="chev">›</span></button></li>
+        <li><button className="row" onClick={openWhatsNew}><span className="menu-ico"><Gift size={18} strokeWidth={1.6} /></span><div><div className="row-title">Novità della versione</div><div className="row-sub">Cosa è cambiato in Quadra {APP_VERSION}</div></div><span className="chev">›</span></button></li>
         <li><button className="row" onClick={() => setView('feedback')}><span className="menu-ico"><MessageCircle size={18} strokeWidth={1.6} /></span><div><div className="row-title">Manda un feedback</div><div className="row-sub">Idee, problemi, cosa non è chiaro</div></div><span className="chev">›</span></button></li>
         <li><button className="row" onClick={() => void report()}><span className="menu-ico"><LifeBuoy size={18} strokeWidth={1.6} /></span><div className="row-title">Segnala un problema</div><span className="chev">›</span></button></li>
       </ul>

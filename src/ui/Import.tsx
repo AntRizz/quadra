@@ -10,6 +10,7 @@ import { formatDate } from '../domain/dates';
 import type { Tab } from './App';
 import { SafeDuplicatesButton } from './Transactions';
 import { pickerAccept } from '../platform/ios';
+import { maybeAskReview } from '../platform/review';
 
 export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; incoming?: File | null }) {
   const { db, toast } = useApp();
@@ -83,6 +84,7 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
     setSummary(s);
     setGrid(null);
     toast(`Importati ${s.inserted} movimenti.`);
+    if (s.inserted > 0) setTimeout(() => void maybeAskReview(), 2500);
   }
 
   function doImportStructured() {
@@ -93,6 +95,7 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
     setSummary(s);
     setStructured(null);
     toast(`Importati ${s.inserted} movimenti.`);
+    if (s.inserted > 0) setTimeout(() => void maybeAskReview(), 2500);
   }
 
   if (!accounts.length) {

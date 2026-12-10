@@ -20,9 +20,45 @@ export function diagnostics(schemaVersion: string | null): string {
   ].join('\n');
 }
 
+// ---------- Errori recenti (solo in memoria) ----------
+// Niente SDK di crash e niente invii automatici: gli ultimi errori restano in memoria finché l'app è aperta
+// e finiscono nella segnalazione solo se l'utente la manda. Per i crash nativi c'è Android vitals in Play Console.
+
+const RECENT: string[] = [];
+const MAX_RECENT = 5;
+
+/** Testo di un errore senza dati: messaggio corto e le prime righe dello stack (nomi dei file dell'app, non dati). */
+export function errorSummary(where: string, error: unknown): string {
+  const e = error instanceof Error ? error : new Error(String(error));
+  const stack = (e.stack ?? '').split('\n').slice(1, 4).map((l) => l.trim().replace(/https?:\/\/[^/\s)]+/g, '')).join(' | ');
+  return `${new Date().toISOString().slice(0, 16)} ${where}: ${e.name}: ${e.message.slice(0, 160)}${stack ? ` [${stack.slice(0, 300)}]` : ''}`;
+}
+
+export function rememberError(where: string, error: unknown) {
+  RECENT.push(errorSummary(where, error));
+  if (RECENT.length > MAX_RECENT) RECENT.shift();
+}
+
+export function recentErrors(): string[] {
+  return [...RECENT];
+}
+
+/** Errori non gestiti (fuori dalle schermate): si ricordano per la prossima segnalazione. */
+export function watchErrors() {
+  window.addEventListener('error', (e) => rememberError('pagina', e.error ?? e.message));
+  window.addEventListener('unhandledrejection', (e) => rememberError('operazione', e.reason));
+}
+
+/** Rapporto da copiare o mandare dopo un errore: dove, cosa, telefono e versione. Nessun dato finanziario. */
+export function crashReport(summary: string, schemaVersion: string | null = null): string {
+  const others = recentErrors().filter((r) => r !== summary);
+  return [`Errore in Quadra`, summary, ...(others.length ? ['', 'Errori precedenti:', ...others] : []), '', '---', diagnostics(schemaVersion)].join('\n');
+}
+
 export async function reportProblem(schemaVersion: string | null): Promise<'mail' | 'share' | 'copy'> {
   const subject = `Quadra ${APP_VERSION}: segnalazione`;
-  const body = `Cosa è successo? Cosa ti aspettavi?\n\n\n\n---\n${diagnostics(schemaVersion)}\n(Questo messaggio non contiene i tuoi dati: aggiungi solo quello che vuoi.)`;
+  const errs = recentErrors();
+  const body = `Cosa è successo? Cosa ti aspettavi?\n\n\n\n---\n${diagnostics(schemaVersion)}${errs.length ? `\nErrori recenti:\n${errs.join('\n')}` : ''}\n(Questo messaggio non contiene i tuoi dati: aggiungi solo quello che vuoi.)`;
   if (SUPPORT_EMAIL) {
     window.location.href = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
     return 'mail';

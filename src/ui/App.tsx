@@ -26,6 +26,8 @@ import { AD_TABS, setBanner } from '../platform/ads';
 import { onFileShared, takeSharedFile } from '../platform/shareIn';
 import { isNative } from '../platform/native';
 import { isIOS } from '../platform/ios';
+import { maybeAskReview, noteOpen } from '../platform/review';
+import { WhatsNew } from './WhatsNew';
 import { AUTO_LOCK_MS, downloadBytes, hasVault, resumeSession, type SaveState, type Session } from './session';
 
 // il lucchetto si chiede una volta sola per pagina; si rilascia cedendolo o chiudendo la pagina
@@ -227,6 +229,7 @@ export function App() {
     }
     downloadBytes(bytes, `quadra-backup-${todayIso()}.finbak`, 'application/octet-stream', { quiet: true });
     if (!isIOS()) toast(isNative() ? 'Backup salvato nel telefono, in Download/Quadra. Copiane ogni tanto uno sul PC o su Google Drive.' : 'Salvato. Backup scaricato: copialo sul PC o su Google Drive.');
+    if (!s.ephemeral) setTimeout(() => void maybeAskReview(), 2500);
   }, [toast]);
 
   const [moreView, setMoreView] = useState<{ v: MoreView; k: number } | null>(null);
@@ -239,6 +242,11 @@ export function App() {
   }, []);
 
   const goHome = useCallback(() => go('cruscotto'), [go]);
+
+  // conta le aperture vere (non i dati di esempio) per la richiesta di valutazione su Play
+  useEffect(() => {
+    if (session && !session.ephemeral) noteOpen();
+  }, [session]);
 
   if (owner === 'altrove') {
     return (
@@ -323,6 +331,7 @@ export function App() {
       )}
       <TabBar tab={tab} go={go} />
       <Tour onStart={goHome} />
+      <WhatsNew />
       </SelectionProvider>
     </AppProvider>
   );
