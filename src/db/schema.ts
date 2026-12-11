@@ -445,6 +445,15 @@ export const MIGRATIONS: string[] = [
   -- ricerca dei possibili doppioni (stesso conto e importo, data vicina): import e anteprima veloci anche con file lunghi
   CREATE INDEX idx_tx_dup ON transactions(account_id, amount_cents, date);
   `,
+  // v21: abbonamenti, affitti e noleggi inseriti a mano (scadenze con kind = 'abbonamento'), collegati poi agli addebiti
+  // riconosciuti dall'import (sub_key = esercente) e interrompibili (end_date = ultimo pagamento)
+  `
+  ALTER TABLE reminders ADD COLUMN kind TEXT;
+  ALTER TABLE reminders ADD COLUMN sub_key TEXT;
+  ALTER TABLE reminders ADD COLUMN end_date TEXT;
+  ALTER TABLE reminders ADD COLUMN details TEXT;
+  UPDATE reminders SET kind = 'abbonamento' WHERE notes = 'Abbonamento riconosciuto dai movimenti';
+  `,
 ];
 
 /** SQL per caricare le categorie di partenza (solo al primo avvio). */

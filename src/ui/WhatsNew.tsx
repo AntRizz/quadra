@@ -11,6 +11,15 @@ const OPEN_EVENT = 'quadra-novita';
 /** Note di ogni versione, scritte per chi usa l'app (le più recenti in alto). */
 export const NOTES: { version: string; items: string[] }[] = [
   {
+    version: '1.9.0',
+    items: [
+      'Nuova scheda in apertura, al posto di “Ti restano da spendere”: la liquidità di oggi (senza conti deposito, investimenti e fondi pensione) e sotto una barra in proporzioni esatte. Il verde è la parte libera, il rosso quella già impegnata da scadenze, rate, F24, abbonamenti e canoni.',
+      'Con i bottoni 1D, 5D, 1M, 3M, 6M e 1Y scegli fino a quando contare le uscite: il periodo parte sempre da oggi. Se gli impegni superano la liquidità la barra diventa tutta rossa e ti dico di quanto, senza cifre negative.',
+      'Abbonamenti: ora puoi aggiungerli a mano con la data di rinnovo, ed entrano subito nel piano. Quando l’import ritrova gli stessi addebiti li collego a quello che hai scritto, senza doppioni. Se ne chiudi uno, scrivi la data dell’ultimo pagamento ed eventuali conguagli.',
+      'Nuova sezione Piano › Affitti e noleggi: affitto di casa, noleggio auto a lungo termine e altri noleggi, con canone, durata, rinnovo tacito, preavviso di disdetta, cauzione, chilometri inclusi e riscatto. I canoni entrano nel piano e ti avviso in tempo per la disdetta.',
+    ],
+  },
+  {
     version: '1.8.1',
     items: [
       'Notifiche delle scadenze di nuovo funzionanti su Android: il tasto per attivarle non dà più l’errore “is not implemented on android”.',

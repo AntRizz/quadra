@@ -38,6 +38,7 @@ export type Tab = 'cruscotto' | 'movimenti' | 'importa' | 'conti' | 'piano' | 'a
 export interface GoOpts {
   uncategorized?: boolean;
   moreView?: MoreView;
+  planView?: 'abbonamenti' | 'affitti';
 }
 
 const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
@@ -232,10 +233,12 @@ export function App() {
     if (!s.ephemeral) setTimeout(() => void maybeAskReview(), 2500);
   }, [toast]);
 
+  const [planView, setPlanView] = useState<GoOpts['planView'] | null>(null);
   const [moreView, setMoreView] = useState<{ v: MoreView; k: number } | null>(null);
   const go = useCallback((t: Tab, opts?: GoOpts) => {
     setUncat(!!opts?.uncategorized);
     if (opts?.moreView) setMoreView((m) => ({ v: opts.moreView!, k: (m?.k ?? 0) + 1 }));
+    setPlanView(opts?.planView ?? null);
     if (t === 'movimenti') setTxKey((k) => k + 1);
     setTab(t);
     window.scrollTo(0, 0);
@@ -308,7 +311,7 @@ export function App() {
           {tab === 'movimenti' && <Transactions key={txKey} initialUncategorized={uncat} />}
           {tab === 'importa' && <ImportPage key={incoming?.k ?? 0} go={go} incoming={incoming?.file ?? null} />}
           {tab === 'conti' && <Accounts />}
-          {tab === 'piano' && <PlanPage />}
+          {tab === 'piano' && <PlanPage key={planView ?? ''} initialView={planView ?? undefined} />}
           {tab === 'altro' && <More key={moreView?.k ?? 0} initialView={moreView?.v} />}
         </ErrorBoundary>
       </main>

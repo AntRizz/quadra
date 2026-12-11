@@ -46,7 +46,7 @@ Le schede in basso sono: **Cruscotto · Movimenti · Importa · Conti · Piano �
 
 ### Casa e famiglia
 
-- **Cruscotto:** panoramica a riquadri personalizzabile, statistiche, "Ti restano da spendere" in base a budget e obiettivi. Si può scegliere su quali conti ragionare: tutto si ricalcola sui conti selezionati.
+- **Cruscotto:** panoramica a riquadri personalizzabile, statistiche, in apertura la liquidità di oggi con la barra libera (verde) e impegnata (rosso) dalle uscite pianificate fino a 1 giorno, 5 giorni, 1, 3, 6 mesi o 1 anno. Si può scegliere su quali conti ragionare: tutto si ricalcola sui conti selezionati.
 - **Movimenti:** ricerca, filtri salvati, selezione multipla, etichette, scontrino diviso su più categorie, allegati e garanzie.
 - **Importa:** CSV (UTF-8 o Windows-1252, separatore riconosciuto da solo), Excel `.xlsx` e i formati standard **CAMT.053, OFX/QFX, QIF, MT940**. Riconoscimento automatico delle colonne, ricordato per ogni conto. Formati provati: Revolut, Satispay, BancoPosta/Postepay, BBVA, PayPal, Scalable Capital e banche tradizionali. Duplicati e giroconti tra i propri conti vengono riconosciuti.
 - **Conti:** conti correnti, carte, contanti, buoni pasto e welfare, conti titoli, fondo pensione (aggiornato dal rendiconto annuale), mutui e prestiti con piano di ammortamento, immobili con IMU.

@@ -9,11 +9,12 @@ import { openOrDownload } from './session';
 import { isNative } from '../platform/native';
 import { isIOS } from '../platform/ios';
 import { SubscriptionsView } from './Subscriptions';
+import { RentalsView } from './Rentals';
 
-type View = 'scadenze' | 'abbonamenti' | 'budget' | 'previsione';
+type View = 'scadenze' | 'abbonamenti' | 'affitti' | 'budget' | 'previsione';
 
-export function PlanPage() {
-  const [view, setView] = useState<View>('scadenze');
+export function PlanPage({ initialView }: { initialView?: View }) {
+  const [view, setView] = useState<View>(initialView ?? 'scadenze');
   return (
     <section className="page">
       <h1>Piano</h1>
@@ -22,12 +23,13 @@ export function PlanPage() {
         label="Sezione"
         value={view}
         onChange={setView}
-        options={[{ value: 'scadenze', label: 'Scadenze' }, { value: 'abbonamenti', label: 'Abbonamenti' }, { value: 'budget', label: 'Budget' }, { value: 'previsione', label: 'Previsione' }]}
+        options={[{ value: 'scadenze', label: 'Scadenze' }, { value: 'abbonamenti', label: 'Abbonamenti' }, { value: 'affitti', label: 'Affitti e noleggi' }, { value: 'budget', label: 'Budget' }, { value: 'previsione', label: 'Previsione' }]}
       />
       </div>
       <div className="spacer" />
       {view === 'scadenze' && <Deadlines />}
       {view === 'abbonamenti' && <SubscriptionsView />}
+      {view === 'affitti' && <RentalsView />}
       {view === 'budget' && <Budgets />}
       {view === 'previsione' && <ForecastView />}
     </section>

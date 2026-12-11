@@ -1,62 +1,12 @@
-// Obiettivi con quota mensile e "Ti restano da spendere" (idee di Pennii, rifatte per Quadra).
+// Obiettivi con quota mensile (idee di Pennii, rifatte per Quadra).
 import { useState } from 'react';
-import { Field, Help, Money, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
+import { Field, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
 import { LineChart } from './charts';
 import * as plan from '../domain/planRepo';
-import { expectedMonthlyIncome, goalPlans, goalProjection, incomePlan, leftToSpend, setIncomePlan, type GoalPlan, type IncomePlan } from '../domain/month';
+import { expectedMonthlyIncome, goalPlans, goalProjection, incomePlan, setIncomePlan, type GoalPlan, type IncomePlan } from '../domain/month';
 import { formatDate, formatMonth, todayIso } from '../domain/dates';
 import { formatCents } from './privacy';
 import { CatIcon } from './icons';
-
-/** Quanto resta da spendere fino a fine mese, tolte spese fatte, scadenze in arrivo e quote degli obiettivi. */
-export function LeftToSpendCard({ accounts }: { accounts: number[] | null }) {
-  const l = useQuery((db) => leftToSpend(db, todayIso(), accounts), [accounts?.join()]);
-  const [editing, setEditing] = useState(false);
-  const hasPlan = useQuery((db) => incomePlan(db) != null);
-  const sheet = editing && <IncomeSheet onClose={() => setEditing(false)} />;
-  // senza entrate (né arrivate né attese) il conto verrebbe sempre in negativo: si invita a scriverle
-  if (!l.income_cents) {
-    return (
-      <div className="card left-card empty-income">
-        <span className="kpi-label">Ti restano da spendere · {formatMonth(l.month)}</span>
-        <p className="muted small">
-          {accounts?.length ? 'Su questi conti non sono ancora arrivate entrate questo mese.' : 'Quanto ti entra di solito al mese? Scrivilo e Quadra ti dice ogni giorno quanto puoi ancora spendere.'}
-          {l.spent_cents > 0 && <> Finora hai speso {formatCents(l.spent_cents)}.</>}
-        </p>
-        {!accounts?.length && <button className="btn small primary" onClick={() => setEditing(true)}>Imposta l’entrata del mese</button>}
-        {sheet}
-      </div>
-    );
-  }
-  const used = l.income_cents > 0 ? Math.min(1, (l.spent_cents + l.bills_cents + l.goals_cents) / l.income_cents) : 1;
-  const spentW = l.income_cents ? (l.spent_cents / l.income_cents) * 100 : 0;
-  const billsW = l.income_cents ? (l.bills_cents / l.income_cents) * 100 : 0;
-  const goalsW = l.income_cents ? (l.goals_cents / l.income_cents) * 100 : 0;
-  return (
-    <div className={`card left-card ${l.left_cents < 0 ? 'over' : ''}`}>
-      <div className="left-head">
-        <span className="kpi-label">Ti restano da spendere · {formatMonth(l.month)}
-          <Help text={`Entrate del mese ${formatCents(l.income_cents)}${l.income_expected ? ' (quella attesa: non è ancora arrivata tutta)' : ''} − spese fatte ${formatCents(l.spent_cents)} − scadenze e rate fino a fine mese ${formatCents(l.bills_cents)} − quote degli obiettivi ancora da mettere da parte ${formatCents(l.goals_cents)}.`} />
-        </span>
-        <span className="left-days">{l.days_left} {l.days_left === 1 ? 'giorno' : 'giorni'}</span>
-      </div>
-      <div className="left-value"><Money cents={l.left_cents} /> <span className="muted small">di {formatCents(l.income_cents)}</span></div>
-      <div className="left-bar" aria-hidden="true">
-        <span className="spent" style={{ width: `${Math.min(100, spentW)}%` }} />
-        <span className="bills" style={{ width: `${Math.min(100 - Math.min(100, spentW), billsW)}%` }} />
-        <span className="goals" style={{ width: `${Math.max(0, Math.min(100 - spentW - billsW, goalsW))}%` }} />
-      </div>
-      <div className="nw-bar-legend">
-        <span><i style={{ background: 'var(--s2)' }} />Spese {formatCents(l.spent_cents)}</span>
-        {l.bills_cents > 0 && <span><i style={{ background: 'var(--s4)' }} />Da pagare {formatCents(l.bills_cents)}</span>}
-        {l.goals_cents > 0 && <span><i style={{ background: 'var(--s1)' }} />Obiettivi {formatCents(l.goals_cents)}</span>}
-      </div>
-      {l.left_cents > 0 && used < 1 && <p className="left-per-day">circa <b>{formatCents(l.per_day_cents)}</b> al giorno</p>}
-      {!accounts?.length && <button className="link small" onClick={() => setEditing(true)}>Entrata attesa: {hasPlan ? 'modifica' : 'imposta'}</button>}
-      {sheet}
-    </div>
-  );
-}
 
 /** Entrata attesa del mese (la stessa della configurazione guidata), modificabile quando si vuole. */
 export function IncomeSheet({ onClose }: { onClose: () => void }) {
@@ -85,7 +35,7 @@ export function IncomeSheet({ onClose }: { onClose: () => void }) {
         <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="es. 1.800" />
       </Field>
       {freq === 'mensile' && <Field label="Il giorno del mese"><input inputMode="numeric" value={day} onChange={(e) => setDay(e.target.value.replace(/\D/g, '').slice(0, 2))} /></Field>}
-      <p className="muted small">Serve per «Ti restano da spendere»: finché lo stipendio non arriva, Quadra conta quello atteso. Lascia vuoto per toglierla.</p>
+      <p className="muted small">Serve per il ritmo di spesa e le previsioni: finché lo stipendio non arriva, Quadra conta quello atteso. Lascia vuoto per toglierla.</p>
       {error && <p className="error">{error}</p>}
       <div className="modal-actions"><button className="btn primary" onClick={save}>Salva</button></div>
     </Sheet>

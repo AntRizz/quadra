@@ -276,7 +276,7 @@ function GoalEditor({ goal, onClose, defaultScope }: { goal: plan.Goal | null; o
         <Field label="Entro (facoltativo)"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
       </div>
       <GoalPlanFields goal={goal} monthly={monthly} day={day} onMonthly={setMonthly} onDay={setDay} target={inputToCents(target)} date={date} />
-      <div className="help-inline"><Help>Ogni mese, il giorno scelto, Quadra mette da parte la quota nell&rsquo;obiettivo e la toglie da &ldquo;Ti restano da spendere&rdquo;. È un accantonamento: non sposta soldi tra i conti. Consiglio diffuso: un fondo emergenze pari a 3–6 mesi di spese.</Help></div>
+      <div className="help-inline"><Help>Ogni mese, il giorno scelto, Quadra mette da parte la quota nell&rsquo;obiettivo. È un accantonamento: non sposta soldi tra i conti. Consiglio diffuso: un fondo emergenze pari a 3–6 mesi di spese.</Help></div>
       {error && <p className="error">{error}</p>}
       <div className="actions">
         {goal?.id ? <button className="btn danger" onClick={() => { if (window.confirm('Eliminare questo obiettivo?')) { plan.deleteGoal(db, goal.id); onClose(); } }}>Elimina</button> : null}

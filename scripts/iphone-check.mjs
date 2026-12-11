@@ -95,8 +95,8 @@ for (const name of process.env.DEMO_ONLY ? [] : PHONES) {
     check(!(await page.isVisible('.tour')), 'guida saltata');
   }
   check(await page.isVisible('.tabbar'), 'app aperta con la barra in basso');
-  // 1.5.3: senza entrate "Ti restano da spendere" invita a impostarle invece di mostrare un negativo
-  check(await page.isVisible('.empty-income'), 'senza entrate: invito a impostare l’entrata del mese');
+  // 1.9.0: in apertura la liquidità di oggi con la barra libera/impegnata e i bottoni del periodo
+  check(await page.isVisible('.free-card .free-bar') && (await page.locator('.free-card button[role=radio]').count()) === 6, 'liquidità di oggi con barra e bottoni 1D…1Y');
   const topOver = await page.evaluate(() => Math.max(...[...document.querySelectorAll('.topbar > *')].map((e) => e.getBoundingClientRect().right)) - window.innerWidth);
   check(topOver <= 0.5, `tasti in alto dentro lo schermo (${Math.round(topOver)}px)`);
   // nascondi i saldi: nessuna cifra in euro sullo schermo, poi di nuovo visibili
