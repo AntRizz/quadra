@@ -13,7 +13,8 @@ import { alerts, netWorth } from '../domain/planRepo';
 import { AccountStrip, useSelectedAccounts } from './Selection';
 import { Help, Sheet, Toggle } from './common';
 import { CatIcon } from './icons';
-import { GoalsMini, LeftToSpendCard } from './Goals';
+import { GoalsMini } from './Goals';
+import { AvailableCard } from './Available';
 import { Onboarding } from './Onboarding';
 import { useEffect } from 'react';
 import { applyGoalPlans } from '../domain/month';
@@ -94,7 +95,7 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
   function renderCard(id: CardId) {
     switch (id) {
       case 'restano':
-        return <LeftToSpendCard accounts={sel} />;
+        return <AvailableCard accounts={sel} onSubs={() => go('piano', { planView: 'abbonamenti' })} />;
       case 'avvisi':
         return al.length > 0 ? (
           <div className="card alerts">
@@ -194,7 +195,7 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
 type CardId = 'restano' | 'avvisi' | 'patrimonio' | 'kpi' | 'previsioni' | 'obiettivi' | 'liquidita' | 'storico' | 'ritmo' | 'flussi' | 'categorie' | 'conti';
 interface Card { id: CardId; on: boolean }
 const CARD_LABEL: Record<CardId, string> = {
-  restano: 'Ti restano da spendere',
+  restano: 'Liquidità di oggi (libera e impegnata)',
   avvisi: 'Avvisi',
   patrimonio: 'Patrimonio netto',
   kpi: 'Liquidità, investimenti, entrate e uscite',

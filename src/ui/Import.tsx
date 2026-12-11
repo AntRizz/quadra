@@ -3,6 +3,7 @@ import { AccountSelect, Empty, Field, Money, Picker, Segmented, useApp, useQuery
 import * as repo from '../domain/repo';
 import { matchPlans, type MatchResult } from '../domain/planRepo';
 import { matchPeople } from '../domain/peopleRepo';
+import { linkManualSubscriptions } from '../domain/subscriptions';
 import { type ParsedRow, applyMapping, detectMapping, fileBalance, fixZeroAmountColumn, refineMapping, headerLabels, headerSignature, zeroAmountCheck, type ColumnMapping, type Grid } from '../import/mapping';
 import { readBankFile } from '../import/readers';
 import type { StructuredResult } from '../import/structured';
@@ -83,7 +84,8 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
     repo.saveImportProfile(db, accountId, { ...mapping, headerSig: grid ? headerSignature(grid, mapping.headerRow) : undefined });
     setSummary(s);
     setGrid(null);
-    toast(`Importati ${s.inserted} movimenti.`);
+    const subsLinked = linkManualSubscriptions(db);
+    toast(`Importati ${s.inserted} movimenti.${subsLinked ? ` Riconosciuti ${subsLinked === 1 ? '1 abbonamento o contratto inserito' : `${subsLinked} abbonamenti o contratti inseriti`} a mano.` : ''}`);
     if (s.inserted > 0) setTimeout(() => void maybeAskReview(), 2500);
   }
 
@@ -94,7 +96,8 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
     const s = { ...s0, matched: matchPlans(db, ids), people: matchPeople(db, ids) };
     setSummary(s);
     setStructured(null);
-    toast(`Importati ${s.inserted} movimenti.`);
+    const subsLinked = linkManualSubscriptions(db);
+    toast(`Importati ${s.inserted} movimenti.${subsLinked ? ` Riconosciuti ${subsLinked === 1 ? '1 abbonamento o contratto inserito' : `${subsLinked} abbonamenti o contratti inseriti`} a mano.` : ''}`);
     if (s.inserted > 0) setTimeout(() => void maybeAskReview(), 2500);
   }
 

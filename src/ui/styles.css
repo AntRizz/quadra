@@ -998,3 +998,22 @@ input.bad, input[aria-invalid="true"] { border-color: var(--neg); box-shadow: 0 
 .empty-income .btn { margin-top: 6px; }
 .whats-new { padding-left: 1.2rem; margin: 0.4rem 0 1rem; }
 .whats-new li { margin-bottom: 0.5rem; }
+
+/* ---------- Liquidità di oggi: libera (verde) e impegnata (rosso), proporzioni esatte ---------- */
+.free-card .free-value { font-family: var(--serif); font-size: 2.2rem; font-weight: 600; margin: 2px 0 10px; }
+.free-card .free-value .money.neg { color: inherit; }
+.free-bar { display: flex; height: 16px; border-radius: 8px; overflow: hidden; background: var(--surface-2); margin-bottom: 8px; }
+.free-bar span { display: block; height: 100%; }
+.free-bar .free { background: var(--pos); }
+.free-bar .committed { background: var(--neg); }
+.free-bar span + span { box-shadow: inset 2px 0 0 var(--surface); }
+.free-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 0.85rem; color: var(--muted); margin-bottom: 10px; }
+.free-legend b { color: var(--text); font-weight: 600; }
+.free-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.free-legend i.free { background: var(--pos); }
+.free-legend i.committed { background: var(--neg); }
+.free-over { font-size: 0.9rem; margin: 0 0 10px; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); border-left: 3px solid var(--neg); }
+.free-note { margin: 6px 0 4px; }
+.free-list .free-amt { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rental-facts { margin: 10px 0; padding-left: 1.1rem; color: var(--muted); }
+.free-note .link { padding: 0; min-height: 0; display: inline; vertical-align: baseline; }
