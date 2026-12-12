@@ -19,9 +19,10 @@ import { feedbackText, openWhatsApp, reportProblem, shareFeedback } from '../pla
 import { askNotificationPermission, notificationPermission, notificationsSupported, notificationsWanted, setNotificationsWanted, syncNotifications, testNotification } from '../platform/notify';
 import { APP_VERSION } from '../version';
 import { CatIcon } from './icons';
-import { Compass, FileText, Gift, LifeBuoy, MessageCircle, Send, Share2, ShieldCheck, Tags, Wand2 } from 'lucide-react';
+import { PeriodReport } from './PeriodReport';
+import { Compass, FileBarChart, FileText, Gift, LifeBuoy, MessageCircle, Send, Share2, ShieldCheck, Tags, Wand2 } from 'lucide-react';
 
-export type MoreView = 'menu' | 'regole' | 'categorie' | 'backup' | 'legale' | 'feedback';
+export type MoreView = 'menu' | 'regole' | 'categorie' | 'backup' | 'legale' | 'feedback' | 'report';
 
 export function More({ initialView = 'menu' }: { initialView?: MoreView }) {
   const [view, setView] = useState<MoreView>(initialView);
@@ -35,12 +36,14 @@ export function More({ initialView = 'menu' }: { initialView?: MoreView }) {
   if (view === 'backup') return <Backup back={() => setView('menu')} />;
   if (view === 'legale') return <Legal back={() => setView('menu')} />;
   if (view === 'feedback') return <Feedback back={() => setView('menu')} />;
+  if (view === 'report') return <PeriodReport back={() => setView('menu')} />;
   return (
     <section className="page">
       <h1>Altro</h1>
       <ProfileCard />
       <h3 className="menu-group">Sicurezza e dati</h3>
       <ul className="list card menu">
+        <li><button className="row" onClick={() => setView('report')}><span className="menu-ico"><FileBarChart size={18} strokeWidth={1.6} /></span><div><div className="row-title">Report del periodo</div><div className="row-sub">Entrate, spese e totale in PDF o Excel</div></div><span className="chev">›</span></button></li>
         <li><button className="row" onClick={() => setView('backup')}><span className="menu-ico"><ShieldCheck size={18} strokeWidth={1.6} /></span><div><div className="row-title">Backup, PIN e {bioName()}</div><div className="row-sub">Esporta in PDF, Excel, CSV, JSON{notificationsSupported() ? ' · notifiche' : ''}</div></div><span className="chev">›</span></button></li>
         <li><button className="row" onClick={() => setView('legale')}><span className="menu-ico"><FileText size={18} strokeWidth={1.6} /></span><div className="row-title">Privacy e note legali</div><span className="chev">›</span></button></li>
         {adsActive() && <li><button className="row" onClick={() => void privacyOptions()}><span className="menu-ico"><ShieldCheck size={18} strokeWidth={1.6} /></span><div className="row-title">Consenso per la pubblicità</div><span className="chev">›</span></button></li>}
@@ -144,7 +147,7 @@ function ProfileCard() {
   );
 }
 
-function Back({ onClick, title }: { onClick: () => void; title: string }) {
+export function Back({ onClick, title }: { onClick: () => void; title: string }) {
   return (
     <div className="page-head">
       <button className="icon-btn" onClick={onClick} aria-label="Indietro">‹</button>

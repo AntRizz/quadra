@@ -114,3 +114,21 @@ describe('periodi e filtro dei movimenti', () => {
     expect(savingsNote(-7.51)).toBe('uscite più che doppie delle entrate');
   });
 });
+
+describe('report del periodo', () => {
+  it('riepilogo, categorie e movimenti del periodo, anche in Excel', async () => {
+    const { reportSheets } = await import('../src/domain/periodReport');
+    const { sheetsToXlsx } = await import('../src/domain/exportData');
+    const { db, a } = setup();
+    repo.addTransaction(db, { account_id: a, date: '2026-12-01', amount_cents: 150000, description: 'Stipendio prova', category_id: null, notes: null });
+    repo.addTransaction(db, { account_id: a, date: '2026-12-05', amount_cents: -4000, description: 'Spesa prova', category_id: null, notes: null });
+    repo.addTransaction(db, { account_id: a, date: '2026-09-05', amount_cents: -9999, description: 'Fuori periodo', category_id: null, notes: null });
+    const sheets = reportSheets(db, '1M', TODAY);
+    const sum = sheets.find((s) => s.name === 'Riepilogo')!;
+    expect(sum.rows[0][1]).toBe(150000);
+    expect(sum.rows[1][1]).toBe(4000);
+    expect(sum.rows[2][1]).toBe(146000);
+    expect(sheets.find((s) => s.name === 'Movimenti')!.rows.map((r) => r[2])).toEqual(['Stipendio prova', 'Spesa prova']);
+    expect(sheetsToXlsx(sheets).length).toBeGreaterThan(1000);
+  });
+});
