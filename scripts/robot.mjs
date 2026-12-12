@@ -265,7 +265,7 @@ async function flows() {
   // due conti di prova
   for (const [nome, saldo] of [['Conto robot', '1000'], ['Carta robot', '0']]) {
     await goTab(page, 'Conti');
-    await page.click('button:has-text("+ Nuovo conto")');
+    await page.click('button[aria-label="Nuovo conto"]');
     await page.fill('.sheet input[placeholder^="es. Conto"]', nome);
     const bal = page.locator('.sheet input[inputmode="decimal"]').first();
     if (await bal.count()) await bal.fill(saldo);

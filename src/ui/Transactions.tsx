@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CircleCheck, X } from 'lucide-react';
+import { CircleCheck, SlidersHorizontal, X } from 'lucide-react';
 import { AccountSelect, CategorySelect, Empty, Field, Money, Picker, Segmented, Sheet, type PickOption, centsToInput, inputToCents, useApp, useQuery, Help } from './common';
 import * as repo from '../domain/repo';
 import * as people from '../domain/peopleRepo';
@@ -101,6 +101,17 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
     [accountIds?.join(), month, cat, tagId, search, limit, review, toReview],
   );
   const tags = useQuery((d) => extras.listTags(d));
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const savedCount = useQuery((d) => extras.listSavedFilters(d).length);
+  const nFilters = (month ? 1 : 0) + (cat != null ? 1 : 0) + (tagId != null ? 1 : 0);
+  const catLabel = useQuery((d) => {
+    if (cat === 'nessuna') return 'Da categorizzare';
+    if (cat == null) return '';
+    const all = repo.listCategories(d);
+    const c = all.find((x) => x.id === cat);
+    const parent = c?.parent_id != null ? all.find((x) => x.id === c.parent_id) : null;
+    return c ? (parent ? `${parent.name} › ${c.name}` : `${c.name} (tutto)`) : 'Categoria';
+  }, [cat]);
   const warranties = useQuery((d) => extras.listWarranties(d).length);
   const active = useQuery((d) => { const id = extras.activeTag(d); return id ? extras.listTags(d).find((t) => t.id === id) ?? null : null; });
   const filter: extras.TxFilterState = { accountId, month, cat, search, tagId };
@@ -150,17 +161,47 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
         </>
       ) : (<>
       <AccountStrip />
-      <div className="filters">
+      {/* ricerca e un solo pulsante Filtri: mese, categoria, etichetta e filtri salvati stanno nel pannello */}
+      <div className="tx-filterbar">
         <input type="search" placeholder="Cerca nella descrizione" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <Picker value={month} onChange={setMonth} title="Mese" options={[{ value: '', label: 'Tutti i mesi' }, ...months.map((m) => ({ value: m, label: formatMonth(m), group: m.slice(0, 4) }))]} chips />
-        <CategoryFilter value={cat} onChange={setCat} />
-        {tags.length > 0 && <Picker value={tagId} onChange={setTagId} title="Etichetta" options={[{ value: null, label: 'Tutte le etichette' }, ...tags.map((t) => ({ value: t.id as number | null, label: t.name, sub: `${t.count}` }))]} chips />}
+        <button className={`btn filter-btn ${nFilters ? 'on' : ''}`} onClick={() => setFiltersOpen(true)} aria-label={nFilters ? `Filtri, ${nFilters} attivi` : 'Filtri'}>
+          <SlidersHorizontal size={18} strokeWidth={1.8} aria-hidden="true" />
+          <span>Filtri</span>
+          {nFilters > 0 && <span className="filter-badge">{nFilters}</span>}
+        </button>
       </div>
-      <SavedFilters current={filter} onApply={applyFilter} />
-      <div className="tx-tools">
-        <button className="btn small" onClick={() => setSheet('etichette')}>🏷 Etichette</button>
-        {warranties > 0 && <button className="btn small" onClick={() => setSheet('garanzie')}>🛡 Garanzie ({warranties})</button>}
-      </div>
+      {(nFilters > 0 || savedCount > 0) && (
+        <div className="active-filters">
+          {month && <button className="chip filter on" onClick={() => setMonth('')} aria-label={`Togli il filtro ${formatMonth(month)}`}>{formatMonth(month)} ×</button>}
+          {cat != null && <button className="chip filter on" onClick={() => setCat(null)} aria-label="Togli il filtro categoria">{catLabel} ×</button>}
+          {tagId != null && <button className="chip filter on" onClick={() => setTagId(null)} aria-label="Togli il filtro etichetta">🏷 {tags.find((t) => t.id === tagId)?.name ?? 'etichetta'} ×</button>}
+          {nFilters > 1 && <button className="link small" onClick={() => { setMonth(''); setCat(null); setTagId(null); }}>Azzera</button>}
+          {!nFilters && savedCount > 0 && <button className="link small" onClick={() => setFiltersOpen(true)}>☆ Filtri salvati ({savedCount})</button>}
+        </div>
+      )}
+      {filtersOpen && (
+        <Sheet title="Filtri" onClose={() => setFiltersOpen(false)}>
+          <Field label="Mese" group>
+            <Picker value={month} onChange={setMonth} title="Mese" options={[{ value: '', label: 'Tutti i mesi' }, ...months.map((m) => ({ value: m, label: formatMonth(m), group: m.slice(0, 4) }))]} chips />
+          </Field>
+          <Field label="Categoria" group>
+            <CategoryFilter value={cat} onChange={setCat} />
+          </Field>
+          {tags.length > 0 && (
+            <Field label="Etichetta" group>
+              <Picker value={tagId} onChange={setTagId} title="Etichetta" options={[{ value: null, label: 'Tutte le etichette' }, ...tags.map((t) => ({ value: t.id as number | null, label: t.name, sub: `${t.count}` }))]} chips />
+            </Field>
+          )}
+          <SavedFilters current={filter} onApply={(f) => { applyFilter(f); setFiltersOpen(false); }} />
+          <div className="tx-tools">
+            <button className="btn small" onClick={() => { setFiltersOpen(false); setSheet('etichette'); }}>🏷 Gestisci etichette</button>
+            {warranties > 0 && <button className="btn small" onClick={() => { setFiltersOpen(false); setSheet('garanzie'); }}>🛡 Garanzie ({warranties})</button>}
+          </div>
+          <div className="actions">
+            <button className="btn primary" onClick={() => setFiltersOpen(false)}>Mostra {rows.length === limit ? `${limit}+` : rows.length} movimenti</button>
+          </div>
+        </Sheet>
+      )}
       {active && (
         <div className="notice small review-bar">
           <span>🏷 Etichetta attiva: <b>{active.name}</b>. Va da sola sui movimenti che aggiungi a mano.</span>

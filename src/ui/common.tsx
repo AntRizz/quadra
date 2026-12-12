@@ -289,3 +289,16 @@ export function AccountDot({ color }: { color?: string | null }) {
   if (!color) return null;
   return <span className="acc-dot" style={{ background: color }} aria-hidden="true" />;
 }
+
+/**
+ * Pulsante "aggiungi" compatto: un + tondo accanto al titolo della sezione, con la parola sotto
+ * (come Seleziona in Movimenti). Al posto dei vecchi pulsanti "+ Aggiungi" larghi.
+ */
+export function AddButton({ label, onClick, text }: { label: string; onClick: () => void; text?: string }) {
+  return (
+    <button type="button" className="icon-btn labeled add-btn" onClick={onClick} aria-label={label} title={label}>
+      <span className="add-plus" aria-hidden="true">+</span>
+      {text && <span className="icon-label">{text}</span>}
+    </button>
+  );
+}

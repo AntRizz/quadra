@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
+import { Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery, AddButton } from './common';
 import * as repo from '../domain/repo';
 import { ACCOUNT_KINDS, isValued, LIQUID_KINDS, liquidByDefault, type AccountKind, type Scope } from '../domain/types';
 import { GoalsSection, LoansSection } from './Wealth';
@@ -48,7 +48,7 @@ export function Accounts() {
     <section className="page">
       <div className="page-head">
         <h1>Conti</h1>
-        <button className="btn primary" onClick={() => setEditing('new')}>+ Nuovo conto</button>
+        <AddButton label="Nuovo conto" text="Nuovo conto" onClick={() => setEditing('new')} />
       </div>
       {!accounts.length && <Empty>Aggiungi il primo conto: conto corrente, carta, Revolut, PayPal, contanti…</Empty>}
       {live.length > 0 && (

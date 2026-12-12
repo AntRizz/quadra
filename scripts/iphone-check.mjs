@@ -190,7 +190,7 @@ for (const name of process.env.DEMO_ONLY ? [] : PHONES) {
   // due conti in più: con più di 4 conti la scelta del conto diventa un pulsante che apre il pannello (come su Android)
   for (const nome of ['Conto prova A', 'Conto prova B']) {
     await page.click('.tabbar button:has-text("Conti")');
-    await page.click('button:has-text("+ Nuovo conto")');
+    await page.click('button[aria-label="Nuovo conto"]');
     await page.fill('.sheet input[placeholder^="es. Conto"]', nome);
     await page.click('.sheet button.btn.primary:has-text("Salva")');
     await page.waitForTimeout(300);

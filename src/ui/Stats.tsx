@@ -1,3 +1,4 @@
+import { savingsNote } from '../domain/stats';
 import { useMemo, useState } from 'react';
 import { AccountSelect, Empty, Field, Segmented, useQuery, Help } from './common';
 import * as st from '../domain/stats';
@@ -75,7 +76,7 @@ export function StatsPage() {
         <div className="summary-grid">
           <Kpi label="Entrate" value={tot.income_cents} before={totPrev.income_cents} good="up" />
           <Kpi label="Uscite" value={tot.expense_cents} before={totPrev.expense_cents} good="down" />
-          <Kpi label={range.scope === 'impresa' ? 'Margine' : 'Risparmio'} value={tot.net_cents} before={totPrev.net_cents} good="up" signed extra={tot.savings_rate == null ? undefined : `${Math.round(tot.savings_rate * 100)}% delle entrate`} />
+          <Kpi label={range.scope === 'impresa' ? 'Margine' : 'Risparmio'} value={tot.net_cents} before={totPrev.net_cents} good="up" signed extra={savingsNote(tot.savings_rate)} />
         </div>
         <p className="summary-foot">
           Spesa media {formatCents(tot.avg_month_expense_cents)}/mese · {formatCents(tot.avg_day_expense_cents)}/giorno

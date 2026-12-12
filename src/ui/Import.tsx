@@ -255,23 +255,48 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
 
       <div className="card">
         <h2>Import recenti</h2>
-        {!batches.length ? (
-          <Empty>Nessun import ancora.</Empty>
-        ) : (
-          <ul className="list">
-            {batches.map((b) => (
-              <li key={b.id} className="row">
-                <div>
-                  <div className="row-title">{b.file_name}</div>
-                  <div className="row-sub">{b.account_name} · {b.imported_at.slice(0, 16).replace('T', ' ')} · {b.rows_new} nuovi, {b.rows_duplicate} doppioni</div>
-                </div>
-                <button className="btn small" onClick={() => { if (window.confirm('Annullare questo import? I movimenti aggiunti verranno cancellati.')) repo.undoImport(db, b.id); }}>Annulla</button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <RecentImports batches={batches} />
       </div>
     </section>
+  );
+}
+
+/**
+ * Import recenti: i file importati (gli ultimi 5, poi "Mostra tutti"). I saldi scritti a mano non
+ * portano movimenti: restano nascosti in fondo, da aprire solo se serve annullarne uno.
+ */
+function RecentImports({ batches }: { batches: ReturnType<typeof repo.listImportBatches> }) {
+  const { db } = useApp();
+  const [all, setAll] = useState(false);
+  const [manual, setManual] = useState(false);
+  const isManual = (b: (typeof batches)[number]) => b.file_name === 'Saldo inserito a mano' && !b.rows_new;
+  const files = batches.filter((b) => !isManual(b));
+  const hand = batches.filter(isManual);
+  const shown = all ? files : files.slice(0, 5);
+  const when = (iso: string) => `${formatDate(iso.slice(0, 10))} ${iso.slice(11, 16)}`;
+  const row = (b: (typeof batches)[number]) => (
+    <li key={b.id} className="row">
+      <div>
+        <div className="row-title">{isManual(b) ? `Saldo scritto a mano · ${b.account_name}` : b.file_name}</div>
+        <div className="row-sub">{isManual(b) ? when(b.imported_at) : `${b.account_name} · ${when(b.imported_at)} · ${b.rows_new} nuovi, ${b.rows_duplicate} doppioni`}</div>
+      </div>
+      <button className="btn small" onClick={() => { if (window.confirm(isManual(b) ? 'Annullare questo saldo scritto a mano?' : 'Annullare questo import? I movimenti aggiunti verranno cancellati.')) repo.undoImport(db, b.id); }}>Annulla</button>
+    </li>
+  );
+  if (!batches.length) return <Empty>Nessun import ancora.</Empty>;
+  return (
+    <>
+      {files.length ? <ul className="list">{shown.map(row)}</ul> : <p className="muted small">Nessun file importato ancora.</p>}
+      {files.length > 5 && <button className="link small" onClick={() => setAll(!all)}>{all ? 'Mostra solo gli ultimi' : `Mostra tutti (${files.length})`}</button>}
+      {hand.length > 0 && (
+        <>
+          <button className="link small" onClick={() => setManual(!manual)} aria-expanded={manual}>
+            {manual ? 'Nascondi i saldi scritti a mano' : `Saldi scritti a mano (${hand.length})`}
+          </button>
+          {manual && <ul className="list">{hand.map(row)}</ul>}
+        </>
+      )}
+    </>
   );
 }
 

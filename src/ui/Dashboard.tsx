@@ -54,6 +54,11 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
   // nei dati di esempio non c'è niente da salvare
   const backupOld = !session.ephemeral && (d.lastBackupDays == null || d.lastBackupDays >= 7);
   const [view, setView] = useState<View>(loadView);
+  // nelle Statistiche il + in basso coprirebbe i grafici: lì non serve
+  useEffect(() => {
+    document.documentElement.classList.toggle('no-fab', view === 'stat');
+    return () => document.documentElement.classList.remove('no-fab');
+  }, [view]);
   const recoveryAck = useQuery((db) => db.getMeta('recovery_ack'));
 
   const anyAccount = useQuery((db) => (db.get<{ n: number }>('SELECT COUNT(*) AS n FROM accounts')?.n ?? 0) > 0);

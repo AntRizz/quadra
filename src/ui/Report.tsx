@@ -1,3 +1,4 @@
+import { savingsNote } from '../domain/stats';
 import { useEffect } from 'react';
 import { printPage } from '../platform/native';
 import { createPortal } from 'react-dom';
@@ -67,7 +68,7 @@ export function ReportOverlay({ range, onClose }: { range: st.Range; onClose: ()
         <section className="rep-kpis">
           <RepKpi label="Entrate" value={tot.income_cents} before={totPrev.income_cents} />
           <RepKpi label="Uscite" value={tot.expense_cents} before={totPrev.expense_cents} />
-          <RepKpi label="Risparmio" value={tot.net_cents} before={totPrev.net_cents} extra={tot.savings_rate == null ? undefined : `${Math.round(tot.savings_rate * 100)}% delle entrate`} />
+          <RepKpi label="Risparmio" value={tot.net_cents} before={totPrev.net_cents} extra={savingsNote(tot.savings_rate)} />
           <RepKpi label="Patrimonio netto oggi" value={data.nw.net_cents} />
         </section>
         <p className="rep-note">

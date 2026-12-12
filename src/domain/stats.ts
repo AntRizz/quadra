@@ -331,3 +331,14 @@ export function monthPace(db: Db, today = todayIso()): MonthPace {
   const avg3 = series.length >= 2 ? Array.from({ length: days }, (_, i) => Math.round(series.reduce((s, c) => s + c[i], 0) / series.length)) : null;
   return { month, days, today: day, current: cur, prev, avg3, prev_month: prevMonths[0] };
 }
+
+/**
+ * Nota sotto il risparmio: la percentuale sulle entrate ha senso solo se le uscite non superano di molto
+ * le entrate (es. "-751% delle entrate" con entrate quasi a zero non dice niente).
+ */
+export function savingsNote(rate: number | null | undefined): string | undefined {
+  if (rate == null || !Number.isFinite(rate)) return undefined;
+  if (rate < -1) return 'uscite più che doppie delle entrate';
+  if (rate < 0) return `speso il ${Math.round((1 - rate) * 100)}% delle entrate`;
+  return `${Math.round(rate * 100)}% delle entrate`;
+}
