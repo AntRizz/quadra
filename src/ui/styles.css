@@ -647,8 +647,19 @@ button.chip.tag.on { background: var(--accent); color: var(--accent-ink); border
 .chip.filter button { border: 0; background: none; color: inherit; padding: 0.3rem 0.6rem; min-height: 32px; cursor: pointer; font-size: 0.85rem; }
 .chip.filter button + button { padding-left: 0.2rem; color: var(--muted); }
 .chip.filter.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-.row.tx .tick { flex: none; width: 22px; height: 22px; border: 2px solid var(--muted); border-radius: 6px; display: inline-grid; place-items: center; font-size: 0.8rem; margin-right: 10px; }
+.row.tx .tick { flex: none; width: 24px; height: 24px; border: 2px solid var(--line); border-radius: 50%; background: #fff; display: inline-grid; place-items: center; font-size: 0.8rem; font-weight: 700; margin-right: 10px; box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
 .row.tx .tick.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+/* pressione lunga: niente selezione del testo né menu del browser sui movimenti */
+.row.tx { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.select-btn { margin-left: auto; color: var(--text); }
+.select-btn.on svg { color: var(--accent); }
+html.selecting .fab { display: none; }
+/* voci pianificate: conto sotto il titolo, freccia che dice che si apre */
+.plan-acc { display: flex; align-items: center; gap: 4px; }
+.plan-acc.todo { color: var(--warn-ink); font-weight: 500; }
+.plan-acc .chev { margin-left: auto; font-size: 1rem; line-height: 1; color: var(--muted); }
+.free-list .row.free-row { color: inherit; font: inherit; }
+.planned-more { margin-top: 12px; }
 li.picked > .row { background: var(--chip); }
 .bulk-bar { position: sticky; bottom: calc(72px + env(safe-area-inset-bottom)); z-index: 5; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin-top: 12px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12); }
 .bulk-head, .bulk-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }

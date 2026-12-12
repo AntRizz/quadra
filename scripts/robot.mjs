@@ -278,7 +278,7 @@ async function flows() {
   const manual = [['Spesa robot', '42,50'], ['Benzina robot', '18,00']];
   for (const [desc, amt] of manual) {
     await goTab(page, 'Movimenti');
-    await page.click('button:has-text("+ Nuovo")');
+    await page.click('button.fab');
     await page.waitForSelector('.sheet');
     const sheet = page.locator('.sheet');
     await sheet.locator('input[inputmode="decimal"]').first().fill(amt);
@@ -294,6 +294,25 @@ async function flows() {
     await closeSheets(page);
   }
   await screenIssues(page, 'spese a mano', errors);
+
+  // 1.10.0: pressione lunga su un movimento = selezione multipla, il + in basso si nasconde
+  await goTab(page, 'Movimenti');
+  const firstTx = page.locator('.row.tx').first();
+  const box = await firstTx.boundingBox();
+  if (box) {
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(700);
+    await page.mouse.up();
+    await page.waitForTimeout(200);
+    check(await page.locator('.bulk-bar').isVisible().catch(() => false), 'pressione lunga: si apre la selezione');
+    check((await page.locator('.bulk-bar b').textContent().catch(() => ''))?.includes('1 selezionato'), 'pressione lunga: il movimento è selezionato');
+    check(!(await page.locator('.sheet').count()), 'pressione lunga: non apre il movimento');
+    check(!(await page.locator('button.fab').isVisible().catch(() => false)), 'selezione: il + in basso è nascosto');
+    await page.click('button.select-btn');
+    await page.waitForTimeout(200);
+    check(await page.locator('button.fab').isVisible().catch(() => false), 'fine selezione: torna il +');
+  }
   const it = (daysAgo) => { const d = new Date(Date.now() - daysAgo * 864e5); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`; };
   const f1 = join(tmp, 'estratto-robot-1.csv');
   await writeFile(f1, csv([

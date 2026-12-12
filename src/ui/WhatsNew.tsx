@@ -11,6 +11,15 @@ const OPEN_EVENT = 'quadra-novita';
 /** Note di ogni versione, scritte per chi usa l'app (le più recenti in alto). */
 export const NOTES: { version: string; items: string[] }[] = [
   {
+    version: '1.10.0',
+    items: [
+      'Ogni voce pianificata ora si apre con un tocco: scadenze, singole rate di mutui e finanziamenti, F24 dell’IMU. Lo trovi in Piano › Scadenze, nel calendario e nell’elenco “Cosa c’è nel rosso” della liquidità.',
+      'Sotto ogni voce vedi da quale conto usciranno i soldi, oppure “conto da scegliere”. Tocca la voce e scegli il conto: per tutte le rate o solo per quella.',
+      'Movimenti: tolto il pulsante “Nuovo”, c’è già il + in basso che resta lì mentre scorri (e parte dal conto scelto in alto).',
+      'Selezione come nelle altre app: tieni premuto un movimento per selezionarlo e scegline altri con un tocco, oppure usa il simbolo ✓ in alto. Il + si nasconde finché selezioni.',
+    ],
+  },
+  {
     version: '1.9.0',
     items: [
       'Nuova scheda in apertura, al posto di “Ti restano da spendere”: la liquidità di oggi (senza conti deposito, investimenti e fondi pensione) e sotto una barra in proporzioni esatte. Il verde è la parte libera, il rosso quella già impegnata da scadenze, rate, F24, abbonamenti e canoni.',

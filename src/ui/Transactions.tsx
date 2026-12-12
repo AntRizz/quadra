@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { CircleCheck, X } from 'lucide-react';
 import { AccountSelect, CategorySelect, Empty, Field, Money, Picker, Segmented, Sheet, type PickOption, centsToInput, inputToCents, useApp, useQuery, Help } from './common';
 import * as repo from '../domain/repo';
 import * as people from '../domain/peopleRepo';
@@ -17,6 +18,53 @@ import { TagsSheet, TagPicker, WarrantiesSheet, WarrantyField, SavedFilters, Bul
 import { SettleSheet, ShareDoneSheet, ShareFields, SharedCredits, emptyShare, parseShares, shareProblem, type ShareRow } from './Shared';
 
 const VKEY = 'quadra-tx-view';
+
+/**
+ * Pressione lunga (mezzo secondo) su un elemento: chiama onLong e fa ignorare il clic che segue.
+ * Si annulla se il dito si sposta (sta scorrendo la lista) o si alza prima.
+ */
+export function useLongPress(onLong: (id: number) => void, ms = 500) {
+  const timer = useRef<number | null>(null);
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const firedRef = useRef(false);
+  const cancel = () => {
+    if (timer.current != null) window.clearTimeout(timer.current);
+    timer.current = null;
+    start.current = null;
+  };
+  useEffect(() => cancel, []);
+  return {
+    bind: (id: number) => ({
+      onPointerDown: (e: React.PointerEvent) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        firedRef.current = false;
+        start.current = { x: e.clientX, y: e.clientY };
+        if (timer.current != null) window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(() => {
+          timer.current = null;
+          firedRef.current = true;
+          try { navigator.vibrate?.(15); } catch { /* non tutti i telefoni */ }
+          onLong(id);
+        }, ms);
+      },
+      onPointerMove: (e: React.PointerEvent) => {
+        const s0 = start.current;
+        if (s0 && Math.hypot(e.clientX - s0.x, e.clientY - s0.y) > 10) cancel();
+      },
+      onPointerUp: () => { if (timer.current != null) cancel(); },
+      onPointerCancel: cancel,
+      onPointerLeave: () => { if (timer.current != null) cancel(); },
+      // il menu del browser (copia, condividi) non deve aprirsi sopra la selezione
+      onContextMenu: (e: React.MouseEvent) => { if (firedRef.current || timer.current != null) e.preventDefault(); },
+    }),
+    /** true una sola volta, subito dopo una pressione lunga: il clic va ignorato */
+    fired: () => {
+      const f = firedRef.current;
+      firedRef.current = false;
+      return f;
+    },
+  };
+}
 type TxView = 'lista' | 'tabella' | 'calendario';
 
 export function Transactions({ initialUncategorized }: { initialUncategorized?: boolean }) {
@@ -58,6 +106,13 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
   const filter: extras.TxFilterState = { accountId, month, cat, search, tagId };
   const applyFilter = (f: extras.TxFilterState) => { setAccountIds(f.accountId ? [f.accountId] : []); setMonth(f.month); setCat(f.cat); setSearch(f.search); setTagId(f.tagId); };
   const toggle = (id: number) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  // tenere premuto un movimento lo seleziona e apre la selezione multipla, come nelle altre app
+  const press = useLongPress((id) => setSelected((s) => { const n = new Set(s); n.add(id); return n; }));
+  // durante la selezione il + in basso si nasconde, per non coprire la barra delle azioni
+  useEffect(() => {
+    document.documentElement.classList.toggle('selecting', !!selected);
+    return () => document.documentElement.classList.remove('selecting');
+  }, [!!selected]);
   const hasAccounts = useQuery((db) => repo.listAccounts(db).length > 0);
   const months = lastMonths(24).reverse();
 
@@ -72,11 +127,17 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
     <section className="page">
       <div className="page-head">
         <h1>Movimenti</h1>
-        {hasAccounts && (
-          <span className="head-actions">
-            {view === 'lista' && rows.length > 0 && <button className="btn" onClick={() => setSelected(selected ? null : new Set())}>{selected ? 'Fine' : 'Seleziona'}</button>}
-            <button className="btn primary" onClick={() => setEditing('new')}>+ Nuovo</button>
-          </span>
+        {hasAccounts && view === 'lista' && rows.length > 0 && (
+          <button
+            className={`icon-btn labeled select-btn ${selected ? 'on' : ''}`}
+            onClick={() => setSelected(selected ? null : new Set())}
+            aria-pressed={!!selected}
+            aria-label={selected ? 'Esci dalla selezione' : 'Seleziona più movimenti'}
+            title={selected ? 'Esci dalla selezione' : 'Seleziona (o tieni premuto un movimento)'}
+          >
+            {selected ? <X size={20} strokeWidth={1.8} aria-hidden="true" /> : <CircleCheck size={20} strokeWidth={1.7} aria-hidden="true" />}
+            <span className="icon-label">{selected ? 'Fine' : 'Seleziona'}</span>
+          </button>
         )}
       </div>
       <div className="view-switch">
@@ -133,7 +194,7 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
           <ul className="list">
             {g.items.map((t) => (
               <li key={t.id} className={[t.review ? 'review-row' : '', selected?.has(t.id) ? 'picked' : ''].join(' ').trim() || undefined}>
-                <button className="row tx" onClick={() => (selected ? toggle(t.id) : setEditing(t))} aria-pressed={selected ? selected.has(t.id) : undefined}>
+                <button className="row tx" {...press.bind(t.id)} onClick={() => { if (press.fired()) return; if (selected) toggle(t.id); else setEditing(t); }} aria-pressed={selected ? selected.has(t.id) : undefined}>
                   {selected && <span className={`tick ${selected.has(t.id) ? 'on' : ''}`} aria-hidden="true">{selected.has(t.id) ? '✓' : ''}</span>}
                   <div className="tx-main">
                     <div className="row-title">{t.att_count ? <span aria-label="con scontrino">📎 </span> : null}{t.description || '(senza descrizione)'}</div>

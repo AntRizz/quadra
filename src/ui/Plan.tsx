@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { AccountSelect, CategorySelect, Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery, Help } from './common';
+import { Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery, Help } from './common';
 import * as plan from '../domain/planRepo';
-import * as repo from '../domain/repo';
 import { RECURRENCES, SUGGESTED_REMINDERS, daysUntil, type Recurrence, type Reminder } from '../domain/plans';
 import { addDays, addMonths, formatDate, formatMonth, todayIso } from '../domain/dates';
 import { formatCents } from './privacy';
@@ -10,6 +9,7 @@ import { isNative } from '../platform/native';
 import { isIOS } from '../platform/ios';
 import { SubscriptionsView } from './Subscriptions';
 import { RentalsView } from './Rentals';
+import { CompleteSheet, PlannedItemSheet, ReminderEditor, accountLabel, useAccountNames } from './PlannedItem';
 
 type View = 'scadenze' | 'abbonamenti' | 'affitti' | 'budget' | 'previsione';
 
@@ -46,6 +46,8 @@ function Deadlines() {
   const [editing, setEditing] = useState<Reminder | 'new' | null>(null);
   const [preset, setPreset] = useState<{ title: string; recurrence: Recurrence } | null>(null);
   const [doing, setDoing] = useState<Reminder | null>(null);
+  const [open, setOpen] = useState<plan.AgendaItem | null>(null);
+  const names = useAccountNames();
 
   const byMonth: { month: string; items: plan.AgendaItem[] }[] = [];
   for (const it of items) {
@@ -88,13 +90,14 @@ function Deadlines() {
               const tone = d < 0 ? 'late' : it.reminder && d <= it.reminder.notice_days ? 'soon' : '';
               return (
                 <li key={it.key} className={`row agenda ${tone}`}>
-                  <button className="agenda-main" onClick={() => it.reminder && setEditing(it.reminder)} disabled={!it.reminder}>
+                  <button className="agenda-main" onClick={() => setOpen(it)} aria-label={`${it.title}: apri per modificare`}>
                     <div className="row-title">{it.title}</div>
                     <div className="row-sub">
                       {formatDate(it.date)} · {d < 0 ? `scaduta da ${-d} gg` : d === 0 ? 'oggi' : `tra ${d} gg`}
                       {it.reminder && it.reminder.recurrence !== 'nessuna' ? ` · ${RECURRENCES.find((r) => r.value === it.reminder!.recurrence)?.label.toLowerCase()}` : ''}
                       {it.source === 'rata' ? ' · rata automatica' : it.source === 'fattura' ? ' · fattura' : it.source === 'fisco' ? (it.estimated ? ' · importo stimato' : ' · F24') : ''}
                     </div>
+                    {it.amount_cents != null && <div className={`row-sub plan-acc ${it.account_id == null ? 'todo' : ''}`}>{accountLabel(it, names)} <span className="chev" aria-hidden="true">›</span></div>}
                   </button>
                   <div className="row-actions">
                     {it.amount_cents != null && <Money cents={it.amount_cents} signed />}
@@ -111,111 +114,8 @@ function Deadlines() {
       <div className="help-inline"><Help>Gli avvisi compaiono nel cruscotto quando apri l&rsquo;app. Per ricevere una notifica sul telefono anche ad app chiusa, esporta le scadenze nel calendario.</Help></div>
       {editing && <ReminderEditor reminder={editing === 'new' ? null : editing} preset={preset} onClose={() => setEditing(null)} />}
       {doing && <CompleteSheet r={doing} onClose={() => setDoing(null)} />}
+      {open && <PlannedItemSheet item={open} onClose={() => setOpen(null)} />}
     </>
-  );
-}
-
-function CompleteSheet({ r, onClose }: { r: Reminder; onClose: () => void }) {
-  const { db, toast } = useApp();
-  const acc = useQuery((d) => (r.account_id ? repo.listAccounts(d).find((a) => a.id === r.account_id) ?? null : null), [r.account_id]);
-  const short = acc && r.amount_cents && r.amount_cents < 0 && acc.balance_cents + r.amount_cents < 0 ? acc : null;
-  const done = (record: boolean) => {
-    plan.completeReminder(db, r.id, { record });
-    toast(record ? 'Fatto, e movimento registrato.' : 'Segnata come fatta.');
-    onClose();
-  };
-  return (
-    <Sheet title={r.title} onClose={onClose}>
-      <p>
-        Scadenza del {formatDate(r.due_date)}
-        {r.amount_cents ? <> · <Money cents={r.amount_cents} signed /></> : null}.
-        {r.recurrence !== 'nessuna' ? ' Passerà alla scadenza successiva.' : ''}
-      </p>
-      {short && (
-        <p className="warn">Su {short.name} ci sono {formatCents(short.balance_cents)}: dopo il pagamento andresti a {formatCents(short.balance_cents + r.amount_cents!)}. Controlla di avere il fido o paga da un altro conto.</p>
-      )}
-      <div className="stack">
-        {r.amount_cents && r.account_id ? (
-          <button className="btn primary wide" onClick={() => done(true)}>Pagata: registra anche il movimento</button>
-        ) : null}
-        <button className={`btn wide ${r.amount_cents && r.account_id ? '' : 'primary'}`} onClick={() => done(false)}>
-          {r.amount_cents && r.account_id ? 'Pagata, il movimento arriva con l’import' : 'Fatto'}
-        </button>
-      </div>
-    </Sheet>
-  );
-}
-
-function ReminderEditor({ reminder, preset, onClose }: { reminder: Reminder | null; preset: { title: string; recurrence: Recurrence } | null; onClose: () => void }) {
-  const { db } = useApp();
-  const [title, setTitle] = useState(reminder?.title ?? preset?.title ?? '');
-  const [dir, setDir] = useState<'uscita' | 'entrata' | 'memo'>(reminder ? (reminder.amount_cents == null ? 'memo' : reminder.amount_cents < 0 ? 'uscita' : 'entrata') : 'uscita');
-  const [amount, setAmount] = useState(reminder?.amount_cents ? centsToInput(Math.abs(reminder.amount_cents)) : '');
-  const [date, setDate] = useState(reminder?.due_date ?? addMonths(todayIso(), 1));
-  const [rec, setRec] = useState<Recurrence>(reminder?.recurrence ?? preset?.recurrence ?? 'nessuna');
-  const [category, setCategory] = useState<number | null>(reminder?.category_id ?? null);
-  const [account, setAccount] = useState<number | null>(reminder?.account_id ?? null);
-  const [notice, setNotice] = useState(String(reminder?.notice_days ?? 3));
-  const [notes, setNotes] = useState(reminder?.notes ?? '');
-  const scope = reminder?.scope ?? null; // ambito dei dati già salvati: resta com'è
-  const [error, setError] = useState<string | null>(null);
-  const hint = SUGGESTED_REMINDERS.find((s) => s.title === title)?.hint;
-
-  function save() {
-    if (!title.trim()) return setError('Scrivi cosa scade.');
-    let cents: number | null = null;
-    if (dir !== 'memo') {
-      const c = inputToCents(amount.replace(/^-/, ''));
-      if (c == null || c === 0) return setError('Importo non valido (es. 180,00), oppure scegli "Solo promemoria".');
-      cents = dir === 'uscita' ? -Math.abs(c) : Math.abs(c);
-    }
-    plan.saveReminder(db, { title, amount_cents: cents, due_date: date, recurrence: rec, category_id: dir === 'memo' ? null : category, account_id: account, notice_days: Math.max(0, Number(notice) || 0), notes, scope }, reminder?.id);
-    onClose();
-  }
-
-  return (
-    <Sheet title={reminder ? 'Modifica scadenza' : 'Nuova scadenza'} onClose={onClose}>
-      <Field label="Cosa" hint={hint}>
-        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="es. Bollo auto, IMU, assicurazione" />
-      </Field>
-      <Field label="Tipo" group>
-        <Segmented label="Tipo" value={dir} onChange={setDir} options={[{ value: 'uscita', label: 'Da pagare' }, { value: 'entrata', label: 'Da incassare' }, { value: 'memo', label: 'Solo promemoria' }]} />
-      </Field>
-      <div className="grid2">
-        {dir !== 'memo' && (
-          <Field label="Importo (€)">
-            <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" />
-          </Field>
-        )}
-        <Field label="Prossima scadenza">
-          <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
-        </Field>
-      </div>
-      <Field label="Si ripete">
-        <Picker value={rec} onChange={setRec} title="Si ripete" options={RECURRENCES.map((r) => ({ value: r.value, label: r.label }))} />
-      </Field>
-      <Field label="Avvisami prima di (giorni)">
-        <input inputMode="numeric" value={notice} onChange={(e) => setNotice(e.target.value.replace(/\D/g, ''))} />
-      </Field>
-      {dir !== 'memo' && (
-        <>
-          <Field label="Categoria">
-            <CategorySelect value={category} onChange={setCategory} kind={dir === 'uscita' ? 'uscita' : 'entrata'} />
-          </Field>
-          <Field label="Da quale conto" hint="Serve per registrare il movimento quando la segni come pagata.">
-            <AccountSelect value={account} onChange={setAccount} placeholder="Nessuno" />
-          </Field>
-        </>
-      )}
-      <Field label="Note">
-        <input value={notes} onChange={(e) => setNotes(e.target.value)} />
-      </Field>
-      {error && <p className="error">{error}</p>}
-      <div className="actions">
-        {reminder && <button className="btn danger" onClick={() => { if (window.confirm('Eliminare questa scadenza?')) { plan.deleteReminder(db, reminder.id); onClose(); } }}>Elimina</button>}
-        <button className="btn primary" onClick={save}>Salva</button>
-      </div>
-    </Sheet>
   );
 }
 

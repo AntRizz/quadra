@@ -17,7 +17,7 @@ import { ImportPage } from './Import';
 import { Accounts } from './Accounts';
 import { More, type MoreView } from './More';
 import { PlanPage } from './Plan';
-import { SelectionProvider } from './Selection';
+import { SelectionProvider, useSelectedAccounts } from './Selection';
 import { onTakeOverRequest, takeOver, tryAcquire } from './singleTab';
 import { flushDeviceBackup } from '../platform/deviceBackup';
 import { syncNotifications } from '../platform/notify';
@@ -318,7 +318,7 @@ export function App() {
       {(tab === 'cruscotto' || tab === 'movimenti') && (
         <QuickAddButton onAdd={() => setQuickAdd({ date: calendarDay() })} onNoAccounts={() => { toast('Prima crea un conto, anche solo "Contanti".'); go('conti'); }} />
       )}
-      {quickAdd && <ErrorBoundary where="nuovo movimento" onHome={() => { setQuickAdd(false); goHome(); }}><TxEditor tx={null} defaultAccount={null} defaultDate={quickAdd.date} onClose={() => setQuickAdd(false)} /></ErrorBoundary>}
+      {quickAdd && <ErrorBoundary where="nuovo movimento" onHome={() => { setQuickAdd(false); goHome(); }}><QuickTxEditor date={quickAdd.date} onClose={() => setQuickAdd(false)} /></ErrorBoundary>}
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
       {exiting && (
         <div className="modal-backdrop" role="presentation">
@@ -357,6 +357,12 @@ function TabBar({ tab, go }: { tab: Tab; go: (t: Tab) => void }) {
         ))}
       </nav>
   );
+}
+
+/** Movimento nuovo dal + in basso: se è scelto un solo conto in alto, parte da quello. */
+function QuickTxEditor({ date, onClose }: { date: string | null; onClose: () => void }) {
+  const chosen = useSelectedAccounts();
+  return <TxEditor tx={null} defaultAccount={chosen?.length === 1 ? chosen[0] : null} defaultDate={date} onClose={onClose} />;
 }
 
 function QuickAddButton({ onAdd, onNoAccounts }: { onAdd: () => void; onNoAccounts: () => void }) {
