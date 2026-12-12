@@ -17,10 +17,10 @@ export const NOTES: { version: string; items: string[] }[] = [
       'Sotto ogni voce vedi da quale conto usciranno i soldi, oppure “conto da scegliere”. Tocca la voce e scegli il conto: per tutte le rate o solo per quella.',
       'Movimenti: tolto il pulsante “Nuovo”, c’è già il + in basso che resta lì mentre scorri (e parte dal conto scelto in alto).',
       'Selezione come nelle altre app: tieni premuto un movimento per selezionarlo e scegline altri con un tocco, oppure usa il simbolo ✓ in alto. Il + si nasconde finché selezioni.',
-      'Filtri dei movimenti più compatti: c’è solo la ricerca e il pulsante Filtri (mese, categoria, etichetta, filtri salvati). I filtri attivi restano sotto come bollini da togliere con ×.',
+      'Movimenti più semplici: sotto i conti scegli il periodo (Tutto, 1M, 2M, 3M, 5M, 1A) e tocchi una categoria per vedere solo quella. Tolti ricerca, mesi, etichette e filtri salvati.',
       'Mutui e prestiti: in cima alla scheda scegli da quale conto escono le rate, e nell’elenco vedi “rate da…”. Al posto dei pulsanti “+ Aggiungi” e “+ Nuovo conto” c’è un + tondo accanto al titolo.',
-      'Import recenti: solo i file importati (gli ultimi 5, poi “Mostra tutti”). I saldi scritti a mano sono raccolti in fondo.',
-      'Statistiche: il + in basso non copre più i grafici, e il risparmio non mostra più percentuali senza senso quando le entrate sono quasi zero.',
+      'Import recenti raggruppati per mese; i saldi scritti a mano sono raccolti in fondo.',
+      'Un solo cruscotto: al posto di Statistiche e degli altri grafici c’è una torta con entrate, spese e totale, per 1M, 2M, 3M, 5M o 1A. Tocca una fetta per vedere le voci.',
     ],
   },
   {

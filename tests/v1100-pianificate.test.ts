@@ -93,3 +93,24 @@ describe('conto delle voci pianificate', () => {
     expect(items(db).filter((i) => i.source === 'rata').map((x) => x.account_id)).toEqual([a, a]);
   });
 });
+
+describe('periodi e filtro dei movimenti', () => {
+  it('1M, 2M, 3M, 5M, 1A partono dallo stesso giorno di N mesi fa (escluso)', async () => {
+    const { periodFrom } = await import('../src/domain/periods');
+    expect(periodFrom('1M', '2026-12-12')).toBe('2026-11-13');
+    expect(periodFrom('5M', '2026-12-12')).toBe('2026-07-13');
+    expect(periodFrom('1A', '2026-12-12')).toBe('2025-12-13');
+  });
+  it('listTransactions con from tiene solo i movimenti dal giorno indicato', () => {
+    const { db, a } = setup();
+    for (const [d, c] of [['2026-10-01', -100], ['2026-11-20', -200], ['2026-12-10', -300]] as const)
+      repo.addTransaction(db, { account_id: a, date: d, amount_cents: c, description: 'Prova', category_id: null, notes: null });
+    expect(repo.listTransactions(db, { from: '2026-11-13' }).map((t) => t.amount_cents)).toEqual([-300, -200]);
+  });
+  it('nota del risparmio: niente percentuali assurde', async () => {
+    const { savingsNote } = await import('../src/domain/stats');
+    expect(savingsNote(0.25)).toBe('25% delle entrate');
+    expect(savingsNote(-0.3)).toBe('speso il 130% delle entrate');
+    expect(savingsNote(-7.51)).toBe('uscite più che doppie delle entrate');
+  });
+});

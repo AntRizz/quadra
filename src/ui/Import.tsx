@@ -7,7 +7,7 @@ import { linkManualSubscriptions } from '../domain/subscriptions';
 import { type ParsedRow, applyMapping, detectMapping, fileBalance, fixZeroAmountColumn, refineMapping, headerLabels, headerSignature, zeroAmountCheck, type ColumnMapping, type Grid } from '../import/mapping';
 import { readBankFile } from '../import/readers';
 import type { StructuredResult } from '../import/structured';
-import { formatDate } from '../domain/dates';
+import { formatDate, formatMonth } from '../domain/dates';
 import type { Tab } from './App';
 import { SafeDuplicatesButton } from './Transactions';
 import { pickerAccept } from '../platform/ios';
@@ -262,7 +262,7 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
 }
 
 /**
- * Import recenti: i file importati (gli ultimi 5, poi "Mostra tutti"). I saldi scritti a mano non
+ * Import recenti: i file importati raggruppati per mese (gli ultimi 3 mesi, poi "Mostra tutti"). I saldi scritti a mano non
  * portano movimenti: restano nascosti in fondo, da aprire solo se serve annullarne uno.
  */
 function RecentImports({ batches }: { batches: ReturnType<typeof repo.listImportBatches> }) {
@@ -272,7 +272,14 @@ function RecentImports({ batches }: { batches: ReturnType<typeof repo.listImport
   const isManual = (b: (typeof batches)[number]) => b.file_name === 'Saldo inserito a mano' && !b.rows_new;
   const files = batches.filter((b) => !isManual(b));
   const hand = batches.filter(isManual);
-  const shown = all ? files : files.slice(0, 5);
+  // raggruppati per mese, i più recenti in alto
+  const months: { month: string; items: typeof files }[] = [];
+  for (const b of files) {
+    const m = b.imported_at.slice(0, 7);
+    const g = months.find((x) => x.month === m);
+    if (g) g.items.push(b);
+    else months.push({ month: m, items: [b] });
+  }
   const when = (iso: string) => `${formatDate(iso.slice(0, 10))} ${iso.slice(11, 16)}`;
   const row = (b: (typeof batches)[number]) => (
     <li key={b.id} className="row">
@@ -286,8 +293,13 @@ function RecentImports({ batches }: { batches: ReturnType<typeof repo.listImport
   if (!batches.length) return <Empty>Nessun import ancora.</Empty>;
   return (
     <>
-      {files.length ? <ul className="list">{shown.map(row)}</ul> : <p className="muted small">Nessun file importato ancora.</p>}
-      {files.length > 5 && <button className="link small" onClick={() => setAll(!all)}>{all ? 'Mostra solo gli ultimi' : `Mostra tutti (${files.length})`}</button>}
+      {files.length ? months.slice(0, all ? undefined : 3).map((g) => (
+        <div key={g.month} className="day">
+          <div className="day-head">{formatMonth(g.month)} · {g.items.length === 1 ? '1 file' : `${g.items.length} file`}</div>
+          <ul className="list">{g.items.map(row)}</ul>
+        </div>
+      )) : <p className="muted small">Nessun file importato ancora.</p>}
+      {months.length > 3 && <button className="link small" onClick={() => setAll(!all)}>{all ? 'Mostra solo gli ultimi mesi' : `Mostra tutti i mesi (${months.length})`}</button>}
       {hand.length > 0 && (
         <>
           <button className="link small" onClick={() => setManual(!manual)} aria-expanded={manual}>

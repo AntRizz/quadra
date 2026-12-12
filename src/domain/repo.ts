@@ -142,6 +142,8 @@ export interface TxFilter {
   /** più conti insieme (la striscia dei conti scelti) */
   accountIds?: number[];
   month?: string; // AAAA-MM
+  /** dal giorno (compreso), AAAA-MM-GG */
+  from?: string;
   categoryId?: number | 'nessuna';
   review?: boolean;
   search?: string;
@@ -160,6 +162,10 @@ export function listTransactions(db: Db, f: TxFilter = {}): TxRow[] {
   if (f.accountIds?.length) {
     where.push(`t.account_id IN (${f.accountIds.map(() => '?').join(',')})`);
     params.push(...f.accountIds);
+  }
+  if (f.from) {
+    where.push('t.date >= ?');
+    params.push(f.from);
   }
   if (f.month) {
     where.push("substr(t.date, 1, 7) = ?");
@@ -786,7 +792,7 @@ export function detectTransfers(db: Db, ids: number[]): number {
 
 export function listImportBatches(db: Db) {
   return db.all<{ id: number; account_name: string; file_name: string; imported_at: string; rows_total: number; rows_new: number; rows_duplicate: number }>(
-    `SELECT b.*, a.name AS account_name FROM import_batches b JOIN accounts a ON a.id = b.account_id ORDER BY b.id DESC LIMIT 20`,
+    `SELECT b.*, a.name AS account_name FROM import_batches b JOIN accounts a ON a.id = b.account_id ORDER BY b.id DESC LIMIT 300`,
   );
 }
 
