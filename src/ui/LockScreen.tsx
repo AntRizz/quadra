@@ -4,14 +4,14 @@ import { appLike, bioWith, isIOS, isStandalone, pickerAccept } from '../platform
 import { ThemeButton } from './theme';
 import { isNative } from '../platform/native';
 import { bioErrorMessage } from './bioMessages';
-import { createVault, finishPasswordRestore, hasVault, openDemo, restoreBackup, unlockVault, wipeDevice, type SaveCb, type Session } from './session';
+import { createVault, finishPasswordRestore, hasVault, openDemo, restoreBackup, unlockVault, verifyPin, wipeDevice, type SaveCb, type Session } from './session';
 import { PROFILE_COLORS, initials, listProfiles, newProfileId, selectProfile, type Profile } from '../storage/profiles';
 import { currentProfile, setCurrentProfile } from '../storage/idb';
 import { NotAVaultError, WrongPinError, isPasswordBackup } from '../crypto/vault';
 import { readDeviceBackup } from '../platform/deviceBackup';
 import { NoRecoveryError, WrongRecoveryCodeError, hasRecovery, pinFromRecovery } from '../crypto/recovery';
 
-type Mode = 'unlock' | 'create' | 'restore' | 'device' | 'forgot' | 'newpin';
+type Mode = 'unlock' | 'create' | 'restore' | 'device' | 'forgot' | 'newpin' | 'delete';
 
 export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasData: boolean; onOpen: (s: Session) => void; onSave: SaveCb }) {
   // profili del telefono: ognuno con il suo archivio e il suo PIN
@@ -243,6 +243,30 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
     else setMode('create');
   }
 
+  // elimina il profilo scelto, confermando con il suo PIN (l'ultimo profilo non si elimina da qui)
+  async function deleteProfile(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    if (profiles.length < 2) return setError('È l’unico profilo sul telefono: non si può eliminare.');
+    setBusy(true);
+    try {
+      if (!(await verifyPin(pin))) return setError('PIN errato.');
+      await wipeDevice();
+      const rest = await listProfiles();
+      setProfiles(rest);
+      if (rest.length) {
+        await selectProfile(rest[0].id);
+        await pick(rest[0].id);
+      } else setMode('create');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+      setPin('');
+    }
+  }
+  const curName = profiles.find((p) => p.id === cur)?.name ?? 'questo profilo';
+
   return (
     <main className="lock">
       <ThemeButton className="lock-theme" />
@@ -329,7 +353,20 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
             <button className="btn primary wide" disabled={busy}>{busy ? 'Attendi…' : 'Salva il PIN e entra'}</button>
           </form>
         )}
-        {mode !== 'forgot' && mode !== 'newpin' && <form onSubmit={submit}>
+        {mode === 'delete' && (
+          <form onSubmit={(e) => void deleteProfile(e)}>
+            <h2 className="lock-sub">Elimina {curName}</h2>
+            <p className="warn">Il profilo <strong>{curName}</strong> verrà cancellato per sempre da questo telefono: conti, movimenti, piani e impostazioni. Gli altri profili restano.</p>
+            <label className="field">
+              <span className="field-label">PIN di {curName}, per confermare</span>
+              <input type="password" inputMode="numeric" autoComplete="current-password" value={pin} onChange={(e) => setPin(e.target.value)} autoFocus />
+            </label>
+            {error && <p className="error" role="alert">{error}</p>}
+            <button className="btn danger wide" disabled={busy || !pin}>{busy ? 'Attendi…' : 'Elimina per sempre'}</button>
+            <p className="muted small">PIN dimenticato? Torna indietro e usa &ldquo;Ho dimenticato il PIN&rdquo;: da lì puoi eliminarlo anche senza.</p>
+          </form>
+        )}
+        {mode !== 'forgot' && mode !== 'newpin' && mode !== 'delete' && <form onSubmit={submit}>
           {mode === 'restore' && (
             <label className="field">
               <span className="field-label">File di backup (.finbak)</span>
@@ -381,7 +418,7 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
           </button>
         </form>}
         <div className="lock-links">
-          {mode !== 'restore' && mode !== 'newpin' && <button className="link" onClick={() => setMode('restore')}>Ripristina da un file di backup</button>}
+          {mode !== 'restore' && mode !== 'newpin' && mode !== 'delete' && <button className="link" onClick={() => setMode('restore')}>Ripristina da un file di backup</button>}
           {mode === 'restore' && <button className="link" onClick={() => setMode(hasData ? 'unlock' : found ? 'device' : 'create')}>Indietro</button>}
           {mode === 'device' && <button className="link" onClick={() => setMode('create')}>Inizia da zero</button>}
           {mode === 'create' && newFrom && <button className="link" onClick={() => void pick(newFrom)}>Annulla</button>}
@@ -389,6 +426,8 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
           {mode === 'create' && found && <button className="link" onClick={() => setMode('device')}>Riapri la copia trovata</button>}
           {hasData && mode === 'unlock' && <button className="link" onClick={() => { setError(null); setMode('forgot'); }}>Ho dimenticato il PIN</button>}
           {mode === 'forgot' && <button className="link" onClick={() => { setError(null); setMode('unlock'); }}>Indietro</button>}
+          {hasData && mode === 'unlock' && profiles.length > 1 && <button className="link danger" onClick={() => { setError(null); setPin(''); setMode('delete'); }}>Elimina questo profilo</button>}
+          {mode === 'delete' && <button className="link" onClick={() => { setError(null); setPin(''); setMode('unlock'); }}>Indietro</button>}
           {mode === 'forgot' && <button className="link danger" onClick={wipe}>{profiles.length > 1 ? 'Cancella questo profilo' : 'Ricomincia da zero (cancella tutto)'}</button>}
         </div>
         {hasData && mode === 'restore' && <p className="warn">Il ripristino sostituisce i dati attuali di questo telefono.</p>}

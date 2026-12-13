@@ -22,7 +22,7 @@ export const NOTES: { version: string; items: string[] }[] = [
       'Import recenti raggruppati per mese; i saldi scritti a mano sono raccolti in fondo.',
       'Un solo cruscotto: al posto di Statistiche e degli altri grafici c’è una torta con entrate, spese e totale, per 1M, 2M, 3M, 5M o 1A. Tocca una fetta per vedere le voci.',
       'Nuovo in Altro › Report del periodo: entrate, spese e totale di 1M, 2M, 3M, 5M o 1A, da salvare in PDF o in Excel (con categorie, mese per mese, dove spendi, spese più grandi e movimenti).',
-      'Profili: se sul telefono ne hai più di uno, puoi eliminare quello aperto da Altro › il tuo profilo › Modifica › Elimina questo profilo. Chiede il PIN per conferma; l’ultimo profilo rimasto non si può eliminare.',
+      'Profili: se sul telefono ne hai più di uno, puoi eliminarne uno dalla schermata di accesso (scegli il profilo, poi “Elimina questo profilo”) oppure da Altro › il tuo profilo › Modifica. Chiede il PIN di quel profilo per conferma; l’ultimo profilo rimasto non si può eliminare.',
     ],
   },
   {
