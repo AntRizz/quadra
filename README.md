@@ -2,12 +2,14 @@
 
 Quadra è un'app per tenere i conti di casa e della famiglia **senza mandare i propri dati a nessuno**.
 Si importano gli estratti conto della banca, Quadra li ordina, li categorizza, calcola budget, scadenze, previsioni e patrimonio.
-Tutto resta **sul telefono di chi la usa**, cifrato con il suo PIN.
+Tutto resta **sul telefono di chi la usa**, cifrato con la sua password.
+
+> **Documento completo (presentazione con schermate + test e debug): [docs/QUADRA.md](docs/QUADRA.md).** In PDF: `npm run doc:pdf`.
 
 - **Sito (PWA, versione web):** https://antrizz.github.io/quadra/
 - **App Android:** stessa app impacchettata con Capacitor, in preparazione per Google Play
 - **iPhone e iPad:** il sito aggiunto alla schermata Home da Safari (PWA), con le stesse schermate dell'app Android
-- **Versione attuale:** 1.8.1 (vedi `src/version.ts`)
+- **Versione attuale:** 1.12.0 (vedi `src/version.ts`)
 - **Roadmap e diagramma PERT:** [docs/ROADMAP.md](docs/ROADMAP.md)
 - **Lancio su Google Play** (ordine dei passi, tester, prove, scheda dello store): [docs/lancio-play.md](docs/lancio-play.md)
 
@@ -33,7 +35,7 @@ Tutto resta **sul telefono di chi la usa**, cifrato con il suo PIN.
 
 | Principio | Cosa significa in pratica |
 | --- | --- |
-| **Locale prima di tutto** | Nessun server di Quadra, nessun account, nessuna sincronizzazione. Ogni persona usa il proprio telefono e il proprio PIN. |
+| **Locale prima di tutto** | Nessun server di Quadra, nessun account, nessuna sincronizzazione. Ogni persona usa il proprio telefono e la propria password (Google serve solo, se si vuole, per il backup su Drive). |
 | **Nessun dato raccolto** | Quadra non riceve movimenti, saldi, file, statistiche d'uso né crash (sull'app Android gratuita solo l'SDK pubblicitario di Google raccoglie dati tecnici del telefono). Il browser blocca per regola (CSP) ogni connessione verso altri siti. |
 | **Funziona offline** | Nell'app Android i file sono dentro l'APK; sul sito un service worker li tiene in cache. |
 | **Import da file** | Niente open banking: si caricano CSV, Excel o estratti conto standard scaricati dall'home banking. |
@@ -46,11 +48,12 @@ Le schede in basso sono: **Cruscotto · Movimenti · Importa · Conti · Piano �
 
 ### Casa e famiglia
 
-- **Cruscotto:** panoramica a riquadri personalizzabile, statistiche, in apertura la liquidità di oggi con la barra libera (verde) e impegnata (rosso) dalle uscite pianificate fino a 1 giorno, 5 giorni, 1, 3, 6 mesi o 1 anno. Si può scegliere su quali conti ragionare: tutto si ricalcola sui conti selezionati.
-- **Movimenti:** ricerca, filtri salvati, selezione multipla, etichette, scontrino diviso su più categorie, allegati e garanzie.
+- **Cruscotto:** torta con entrate, spese e totale per 1M, 2M, 3M, 5M, 1A; in apertura la liquidità di oggi con la barra libera (verde) e impegnata (rosso) dalle uscite pianificate fino a 1 giorno, 5 giorni, 1, 3, 6 mesi o 1 anno. Si può scegliere su quali conti ragionare: tutto si ricalcola sui conti selezionati.
+- **Movimenti:** lista, tabella e calendario; filtri per conto, periodo e categoria; selezione con pressione lunga; etichette, spesa condivisa, scontrino diviso su più categorie, allegati e garanzie.
 - **Importa:** CSV (UTF-8 o Windows-1252, separatore riconosciuto da solo), Excel `.xlsx` e i formati standard **CAMT.053, OFX/QFX, QIF, MT940**. Riconoscimento automatico delle colonne, ricordato per ogni conto. Formati provati: Revolut, Satispay, BancoPosta/Postepay, BBVA, PayPal, Scalable Capital e banche tradizionali. Duplicati e giroconti tra i propri conti vengono riconosciuti.
 - **Conti:** conti correnti, carte, contanti, buoni pasto e welfare, conti titoli, fondo pensione (aggiornato dal rendiconto annuale), mutui e prestiti con piano di ammortamento, immobili con IMU.
-- **Piano:** scadenze e promemoria (con notifiche locali e calendario `.ics`), abbonamenti, budget mensili con riporto, previsione di cassa.
+- **Piano:** scadenze e rate con il conto da cui escono (notifiche locali e calendario `.ics`), abbonamenti, affitti e noleggi, budget mensili con riporto, previsione di cassa.
+- **Altro:** report del periodo in PDF ed Excel, backup, categorie, regole, tema, feedback.
 - **Patrimonio e investimenti:** patrimonio netto nel tempo, titoli con prezzo medio di carico, obiettivi con quota mensile, salvadanai, scenari Monte Carlo e PAC fino a 30 anni.
 - **Persone:** prestiti tra persone e chi deve cosa a chi.
 
@@ -58,8 +61,9 @@ Le schede in basso sono: **Cruscotto · Movimenti · Importa · Conti · Piano �
 
 ### Sicurezza e backup
 
-- PIN obbligatorio, sblocco con impronta proposto all'accesso, codice di recupero del PIN.
+- Nome utente e password (dalla 1.11, al posto del PIN), sblocco con impronta, codice di recupero.
 - Backup cifrato in un file `.finbak` (lo stesso formato del salvataggio interno), salvabile sul telefono o condivisibile.
+- Backup automatico facoltativo su Google Drive, nello spazio nascosto dell'app, già cifrato ([docs/google-drive.md](docs/google-drive.md)).
 - Spia di stato del backup in alto (verde / arancio / rosso).
 
 ## Privacy: nessun dato raccolto
@@ -68,15 +72,15 @@ Quadra **non raccoglie alcun dato**. Non c'è un backend, non ci sono analytics,
 
 | Dato | Dove sta | Chi lo vede |
 | --- | --- | --- |
-| Movimenti, conti, allegati | Database SQLite cifrato sul dispositivo (IndexedDB) | Solo chi conosce il PIN |
-| Backup `.finbak` | Dove lo salva l'utente | Solo chi conosce il PIN |
+| Movimenti, conti, allegati | Database SQLite cifrato sul dispositivo (IndexedDB) | Solo chi conosce la password |
+| Backup `.finbak` | Dove lo salva l'utente | Solo chi conosce la password |
 | Profilo utente | Nome, avatar e PIN/impronta salvati solo sul telefono, niente email né server | Nessuno |
 | Abbonamento | Gestito da Google Play | Google (come per ogni acquisto su Play) |
 | Feedback (Altro › Manda un feedback) | Solo il testo che l'utente scrive, più versione dell'app, modello del telefono e misure dello schermo | Chi l'utente sceglie in WhatsApp (o in un'altra app): Quadra non ha server e non invia nulla da sola |
 
 Garanzie tecniche:
 
-- **Content Security Policy** in `index.html`: `connect-src` permette solo l'app stessa; `img-src`, `font-src` e `form-action` non permettono siti esterni. Anche un errore nel codice non può spedire dati altrove.
+- **Content Security Policy** in `index.html`: `connect-src` permette solo l'app stessa più `www.googleapis.com` e `accounts.google.com/gsi/` (accesso Google e Drive); `img-src`, `font-src` e `form-action` non permettono siti esterni. Anche un errore nel codice non può spedire dati altrove.
 - **Font inclusi** nell'app (`@fontsource`), nessuna richiesta a Google Fonts.
 - **Backup di Android solo cifrato**: nel backup del telefono gestito da Google finisce solo l'archivio già cifrato con il PIN (escludibile dalle impostazioni di Android).
 - **WebView senza debug** nelle build di rilascio.
@@ -142,8 +146,8 @@ src/
 tests/        test automatici della logica (Vitest)
 public/       icone, manifest PWA, service worker, pagine legali
 android/      progetto Android generato da Capacitor (+ PrintPlugin.java)
-scripts/      generazione icone Android e iPhone, prova su iPhone (WebKit)
-docs/         roadmap e diagramma PERT
+scripts/      icone, prova su iPhone (WebKit), robot, immagini dello store e del documento completo
+docs/         documento completo (QUADRA.md + img/), roadmap, lancio su Play, AdMob, Google Drive
 .github/workflows/
   pages.yml   pubblica il sito su GitHub Pages a ogni push su main
   android.yml compila l'APK di prova (e il bundle firmato se ci sono le chiavi)

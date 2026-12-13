@@ -14,7 +14,9 @@
     "ios:icons": "node scripts/ios-icons.cjs",
     "iphone:check": "node scripts/iphone-check.mjs",
     "robot": "node scripts/robot.mjs",
-    "store:assets": "node scripts/store-assets.mjs"
+    "store:assets": "node scripts/store-assets.mjs",
+    "doc:shots": "node scripts/doc-shots.mjs",
+    "doc:pdf": "node scripts/doc-pdf.mjs"
   },
   "dependencies": {
     "@capacitor-community/admob": "8.4.2",
@@ -43,6 +45,7 @@
     "@types/sql.js": "^1.16.0",
     "@vitejs/plugin-react": "^6.3.0",
     "fake-indexeddb": "^6.2.8",
+    "marked": "^18.4.1",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
     "vitest": "^5.1.1"
