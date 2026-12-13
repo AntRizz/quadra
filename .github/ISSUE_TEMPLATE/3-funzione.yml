@@ -1,0 +1,25 @@
+name: Funzione nuova
+description: Una cosa che l'app oggi non fa. Claude risponde con una proposta breve prima di iniziare.
+labels: ["funzione", "da decidere"]
+body:
+  - type: textarea
+    id: bisogno
+    attributes:
+      label: Che problema risolve
+      description: Chi la usa e perché.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Come te la immagini
+      description: Schermate, pulsanti, cosa succede. Va bene anche uno schizzo.
+  - type: textarea
+    id: esempio
+    attributes:
+      label: Un esempio con numeri inventati
+  - type: textarea
+    id: collegamenti
+    attributes:
+      label: Con cosa si intreccia
+      description: "Piano, calendario, liquidità, report, import... (vedi docs/MAPPA-MODULI.md)"

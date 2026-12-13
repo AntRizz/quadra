@@ -1095,3 +1095,8 @@ table.tx-grid tfoot td.num b { font-size: 1rem; }
   table.tx-grid thead th:nth-child(3) span { display: none; }
   .tx-cat svg { width: 15px; height: 15px; }
 }
+
+/* 1.13.0 "Sono indeciso": abbinamenti da confermare */
+.match-doubts .match-doubt { border-top: 1px solid var(--line, rgba(0,0,0,.08)); padding-top: .6rem; margin-top: .6rem; }
+.match-doubts .match-doubt p { margin: .2rem 0; }
+.match-doubts .match-doubt-row .actions { margin: .3rem 0 .4rem; }

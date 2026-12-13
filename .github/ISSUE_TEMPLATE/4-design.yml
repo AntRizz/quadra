@@ -1,0 +1,25 @@
+name: Design
+description: Aspetto di una schermata, oppure rendere uniforme il design in tutta l'app.
+labels: ["design"]
+body:
+  - type: dropdown
+    id: tipo
+    attributes:
+      label: Che tipo di lavoro
+      options:
+        - Una schermata sola
+        - Uniformare il design (la stessa regola ovunque)
+    validations:
+      required: true
+  - type: textarea
+    id: dove
+    attributes:
+      label: Dove e cosa non ti convince
+      description: Screenshot con i dati coperti.
+    validations:
+      required: true
+  - type: textarea
+    id: riferimento
+    attributes:
+      label: Riferimento
+      description: Un'app o un'immagine che ti piace, colori, esempi.

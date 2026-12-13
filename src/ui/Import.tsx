@@ -12,6 +12,7 @@ import type { Tab } from './App';
 import { SafeDuplicatesButton } from './Transactions';
 import { pickerAccept } from '../platform/ios';
 import { maybeAskReview } from '../platform/review';
+import { MatchDoubts } from './MatchDoubts';
 
 export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; incoming?: File | null }) {
   const { db, toast } = useApp();
@@ -230,6 +231,7 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
                 {summary.matched.reminders ? `${summary.matched.reminders} scadenze` : ''} riconosciute come pagate
               </li>
             )}
+            {!!summary.matched?.doubts && <li>{summary.matched.doubts === 1 ? '1 movimento' : `${summary.matched.doubts} movimenti`} da confermare: sono indeciso, guarda qui sotto</li>}
             {!!summary.people && <li>{summary.people} restituzioni di prestiti tra persone riconosciute</li>}
             {summary.older && (
               <li>
@@ -252,6 +254,7 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
           </div>
         </div>
       )}
+      {summary && <MatchDoubts />}
 
       <div className="card">
         <h2>Import recenti</h2>

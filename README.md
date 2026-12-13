@@ -11,6 +11,7 @@ Tutto resta **sul telefono di chi la usa**, cifrato con la sua password.
 - **iPhone e iPad:** il sito aggiunto alla schermata Home da Safari (PWA), con le stesse schermate dell'app Android
 - **Versione attuale:** 1.12.0 (vedi `src/version.ts`)
 - **Roadmap e diagramma PERT:** [docs/ROADMAP.md](docs/ROADMAP.md)
+- **Come lavoriamo** (richieste, issue, rami e PR): [docs/COME-LAVORIAMO.md](docs/COME-LAVORIAMO.md) · **Mappa dei moduli**: [docs/MAPPA-MODULI.md](docs/MAPPA-MODULI.md)
 - **Lancio su Google Play** (ordine dei passi, tester, prove, scheda dello store): [docs/lancio-play.md](docs/lancio-play.md)
 
 ---
