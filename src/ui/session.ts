@@ -11,7 +11,7 @@ import { clearRecovery, generateRecoveryCode, sealPin } from '../crypto/recovery
 import { backupPasswordProblem, decrypt, decryptWithPin, deriveKey, encrypt, isPasswordBackup, type VaultKey } from '../crypto/vault';
 export { backupPasswordProblem };
 import { clearSession, currentProfile, deleteVault, loadSession, loadVault, requestPersistence, saveSession, saveVault } from '../storage/idb';
-import { PROFILE_COLORS, listProfiles, removeProfile, saveProfile, type Profile } from '../storage/profiles';
+import { PROFILE_COLORS, listProfiles, removeProfile, saveProfile, selectProfile, type Profile } from '../storage/profiles';
 
 const BACKUP_PASSWORD_KEY = 'backup_password';
 
@@ -160,6 +160,14 @@ export class Session {
   remember(): Promise<unknown> {
     if (this.ephemeral) return Promise.resolve();
     return saveSession({ key: this.vk.key, salt: this.vk.salt, iterations: this.vk.iterations, expires: Date.now() + AUTO_LOCK_MS }).catch(() => undefined);
+  }
+
+  /** Smette di salvare (profilo in cancellazione): aspetta il salvataggio in corso, poi niente più scritture. */
+  async stopSaving(): Promise<void> {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.ephemeral = true;
+    await this.saving;
   }
 
   /** Chiude il database. keepResume: la sessione breve resta valida (per passare a un'altra finestra senza PIN). */
@@ -318,6 +326,18 @@ export async function wipeDevice() {
   await clearRecovery();
   await clearSession().catch(() => undefined);
   await removeProfile(currentProfile());
+}
+
+/**
+ * Elimina il profilo aperto dall'interno dell'app. Solo se sul telefono ce n'è almeno un altro:
+ * l'ultimo profilo non si elimina mai. Dopo, all'accesso viene proposto il primo profilo rimasto.
+ */
+export async function deleteOpenProfile(s: Session): Promise<void> {
+  const others = (await listProfiles()).filter((p) => p.id !== currentProfile());
+  if (!others.length) throw new Error('È l’unico profilo sul telefono: non si può eliminare.');
+  await s.stopSaving();
+  await wipeDevice();
+  await selectProfile(others[0].id);
 }
 
 const note = (msg: string) => window.dispatchEvent(new CustomEvent('quadra-note', { detail: msg }));

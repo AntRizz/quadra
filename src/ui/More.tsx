@@ -6,9 +6,9 @@ import * as repo from '../domain/repo';
 import { ExportCard } from './ExportData';
 import { startTour } from './Tour';
 import { openWhatsNew } from './WhatsNew';
-import { backupPasswordProblem, downloadBytes, openOrDownload, renameProfile, verifyPin } from './session';
+import { backupPasswordProblem, deleteOpenProfile, downloadBytes, openOrDownload, renameProfile, verifyPin } from './session';
 import { calendarIcs } from '../domain/planRepo';
-import { PROFILE_COLORS, initials } from '../storage/profiles';
+import { PROFILE_COLORS, initials, listProfiles } from '../storage/profiles';
 import { todayIso } from '../domain/dates';
 import type { Direction, MatchType } from '../domain/types';
 import { isNative } from '../platform/native';
@@ -20,7 +20,7 @@ import { askNotificationPermission, notificationPermission, notificationsSupport
 import { APP_VERSION } from '../version';
 import { CatIcon } from './icons';
 import { PeriodReport } from './PeriodReport';
-import { Compass, FileBarChart, FileText, Gift, LifeBuoy, MessageCircle, Send, Share2, ShieldCheck, Tags, Wand2 } from 'lucide-react';
+import { Compass, FileBarChart, FileText, Gift, LifeBuoy, MessageCircle, Send, Share2, ShieldCheck, Tags, Trash2, Wand2 } from 'lucide-react';
 
 export type MoreView = 'menu' | 'regole' | 'categorie' | 'backup' | 'legale' | 'feedback' | 'report';
 
@@ -119,6 +119,28 @@ function ProfileCard() {
   const [edit, setEdit] = useState(false);
   const [name, setName] = useState('');
   const [color, setColor] = useState(PROFILE_COLORS[0]);
+  // profili sul telefono: si può eliminare quello aperto solo se ce n'è almeno un altro
+  const [count, setCount] = useState(0);
+  useEffect(() => { void listProfiles().then((l) => setCount(l.length)).catch(() => undefined); }, [edit]);
+  const [del, setDel] = useState(false);
+  const [pin, setPin] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function remove(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      if (!(await verifyPin(pin))) return setError('PIN non corretto.');
+      await deleteOpenProfile(session);
+      lock();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+      setPin('');
+    }
+  }
   if (session.ephemeral || !info) return null;
   return (
     <>
@@ -141,6 +163,26 @@ function ProfileCard() {
             </div>
           </Field>
           <button className="btn primary wide" onClick={() => void renameProfile(session, { name, color }).then(() => { setEdit(false); toast('Profilo aggiornato.'); })}>Salva</button>
+          {count > 1 ? (
+            <button className="btn danger wide" style={{ marginTop: 8 }} onClick={() => { setEdit(false); setError(null); setPin(''); setDel(true); }}><Trash2 size={15} strokeWidth={1.8} /> Elimina questo profilo</button>
+          ) : (
+            <p className="small muted">È l&rsquo;unico profilo sul telefono: per eliminarlo creane prima un altro.</p>
+          )}
+        </Sheet>
+      )}
+      {del && (
+        <Sheet title="Elimina profilo" onClose={() => setDel(false)}>
+          <form onSubmit={(e) => void remove(e)}>
+            <p className="warn">Il profilo <strong>{info.name}</strong> verrà cancellato per sempre da questo telefono: conti, movimenti, piani e impostazioni. Gli altri profili restano. Se vuoi tenerne una copia, fai prima un backup.</p>
+            <Field label="PIN di questo profilo, per confermare">
+              <input type="password" inputMode="text" autoComplete="current-password" value={pin} onChange={(e) => setPin(e.target.value)} autoFocus />
+            </Field>
+            {error && <p className="error">{error}</p>}
+            <div className="row-actions">
+              <button type="button" className="btn ghost" onClick={() => setDel(false)}>Annulla</button>
+              <button type="submit" className="btn danger" disabled={busy || !pin}>Elimina per sempre</button>
+            </div>
+          </form>
         </Sheet>
       )}
     </>
