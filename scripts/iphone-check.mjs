@@ -140,12 +140,18 @@ for (const name of process.env.DEMO_ONLY ? [] : PHONES) {
   await shot('7-calendario');
   await page.click('.file-ready button[aria-label="Chiudi"]');
   // esportazione dei dati: anche su iPhone passa da "Salva in File"
-  for (const [btn, ext] of [['CSV', 'csv'], ['Excel', 'xlsx'], ['JSON', 'json'], ['PDF', 'pdf']]) {
-    await page.click(`.export-actions button:has-text("${btn}")`);
+  // (1.12: in Backup restano CSV e JSON; PDF ed Excel escono solo da Altro › Report)
+  const exportOne = async (sel, label, ext) => {
+    await page.click(sel);
     await page.waitForSelector('.file-ready', { timeout: 30_000 });
-    check(new RegExp(`\\.${ext}$`).test((await page.textContent('.file-ready .file-name')) ?? ''), `esporta ${btn} pronto`);
+    check(new RegExp(`\\.${ext}$`).test((await page.textContent('.file-ready .file-name')) ?? ''), `esporta ${label} pronto`);
     await page.click('.file-ready button[aria-label="Chiudi"]');
-  }
+  };
+  await exportOne('.export-actions button:has-text("CSV")', 'CSV', 'csv');
+  await exportOne('.export-actions button:has-text("JSON")', 'JSON', 'json');
+  await page.click('.export-actions button:has-text("Report")');
+  await exportOne('button:has-text("Salva in PDF")', 'PDF', 'pdf');
+  await exportOne('button:has-text("Salva in Excel")', 'Excel', 'xlsx');
 
   // 7. Tema scuro
   await page.click('.theme-btn');
