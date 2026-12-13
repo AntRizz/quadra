@@ -1,0 +1,293 @@
+# Quadra 1.12 · il documento completo
+
+Tutto quello che fa l'app, in un posto solo: la prima parte serve a **presentarla**, la seconda a **provarla e correggerla**.
+Le schermate sono della versione 1.12.0 con i **dati di esempio** dell'app (famiglia inventata "Mario Rossi"), mai dati reali.
+
+| | |
+| --- | --- |
+| Versione | **1.12.0** (`src/version.ts`), in `main` dal 13/12/2026 |
+| Sito (PWA, anche iPhone) | https://antrizz.github.io/quadra/ |
+| App Android | APK di prova nella pre-release `apk-di-prova` di GitHub; Google Play in preparazione ([lancio-play.md](lancio-play.md)) |
+| Codice | repository `AntRizz/quadra`, ramo `main` |
+| Rifare le immagini | `npm run build && npm run doc:shots` (file in `docs/img/`) |
+
+---
+
+## Indice
+
+**Parte A · Presentazione**
+
+1. [In una frase](#1-in-una-frase)
+2. [Accesso e primo avvio](#2-accesso-e-primo-avvio)
+3. [Cruscotto](#3-cruscotto)
+4. [Movimenti](#4-movimenti)
+5. [Importa](#5-importa)
+6. [Conti, prestiti, obiettivi, patrimonio](#6-conti-prestiti-obiettivi-patrimonio)
+7. [Piano](#7-piano)
+8. [Altro: report, backup, categorie, regole, aspetto, assistenza](#8-altro)
+9. [Privacy e sicurezza](#9-privacy-e-sicurezza)
+10. [Android, sito e iPhone](#10-android-sito-e-iphone)
+11. [Modello di business](#11-modello-di-business)
+
+**Parte B · Test e debug**
+
+12. [Architettura in breve](#12-architettura-in-breve)
+13. [Dove sta ogni cosa nel codice](#13-dove-sta-ogni-cosa-nel-codice)
+14. [Flussi principali, passo per passo](#14-flussi-principali-passo-per-passo)
+15. [Comandi: sviluppo, test, robot, immagini](#15-comandi)
+16. [Pubblicazione: sito, APK, Play](#16-pubblicazione)
+17. [Problemi noti e trappole](#17-problemi-noti-e-trappole)
+18. [Cose in attesa](#18-cose-in-attesa)
+19. [Lista di prova manuale (prima di ogni rilascio)](#19-lista-di-prova-manuale)
+
+---
+
+# Parte A · Presentazione
+
+## 1. In una frase
+
+**Quadra tiene i conti di casa e della famiglia senza mandare i dati a nessuno.** Si importano gli estratti conto della banca (CSV, Excel, CAMT, OFX, QIF, MT940); Quadra li categorizza da sola, mostra quanto è davvero libero oggi, ricorda scadenze, rate e abbonamenti e produce un report PDF/Excel. Tutto resta sul telefono, cifrato con la password dell'utente. Funziona offline.
+
+Punti di forza da dire a chi la prova:
+
+- **Nessun account, nessun server, nessuna banca collegata.** I dati non escono dal telefono (tranne il backup su Google Drive, se l'utente lo sceglie, e già cifrato).
+- **Liquidità libera di oggi**: non il saldo, ma quanto resta dopo le uscite già impegnate (rate, scadenze, F24, abbonamenti, canoni) fino alla data scelta.
+- **Pensata per l'Italia**: formati delle banche italiane, Satispay, BancoPosta, IMU con F24, buoni pasto e welfare, fondo pensione.
+- **Semplice**: sei schede, periodi uguali ovunque (1M, 2M, 3M, 5M, 1A), un + sempre in basso per aggiungere un movimento.
+
+## 2. Accesso e primo avvio
+
+<p><img src="img/00-accesso.jpg" width="240"> <img src="img/01-guida.jpg" width="240"></p>
+
+- **Profilo locale**: nome, nome utente, colore e **password** (dalla 1.11, al posto del PIN). Il pulsante "Suggerisci una password efficace" la genera; si può salvare nel gestore password del telefono.
+- Poi si entra con **impronta/volto** o "Usa la password salvata". Dopo 5 minuti senza uso l'app si blocca da sola.
+- **Codice di recupero**: se si dimentica la password se ne sceglie una nuova senza perdere i dati.
+- **Più profili** sullo stesso telefono (ognuno col suo archivio cifrato). Un profilo si elimina dalla schermata d'accesso ("Elimina questo profilo") o da Altro › profilo › Modifica, con la sua password; l'ultimo non si può eliminare.
+- **Ripristina da un backup**: file `.finbak` o, se collegato, Google Drive (proposto per primo).
+- **"Prima dai un'occhiata con dati di esempio"**: apre una famiglia inventata, non salva nulla. È la modalità usata per tutte le immagini di questo documento.
+- Alla prima apertura: **configurazione guidata** dei conti (banche e app italiane in elenco, saldi in una schermata), poi la **guida introduttiva** in 10 passi (saltabile, si rivede da Altro). Le **Novità della versione** compaiono una volta dopo ogni aggiornamento.
+
+## 3. Cruscotto
+
+<p><img src="img/02-cruscotto.jpg" width="240"> <img src="img/03-cruscotto-torta.jpg" width="240"> <img src="img/24-cruscotto-notte.jpg" width="240"></p>
+
+- **Conti in alto** (bottoni che scorrono): "Tutti" o solo quelli scelti; ogni cifra della pagina si ricalcola sui conti selezionati.
+- **Movimenti da categorizzare**: link diretto all'elenco filtrato.
+- **Liquidità di oggi**: soldi spendibili subito (esclusi conti deposito, investimenti e previdenza). Barra in proporzioni esatte: **verde = libera**, **rosso = impegnata** dalle uscite pianificate fino a 1G, 5G, 1M, 3M, 6M o 1A. Se gli impegni superano la liquidità la barra è tutta rossa e dice di quanto. "Cosa c'è nel rosso" elenca le voci (ognuna si apre e si può assegnare a un conto).
+- Avviso degli **addebiti che si ripetono** non ancora confermati come abbonamenti.
+- **Entrate e spese**: torta con Spese / Entrate / Totale per 1M, 2M, 3M, 5M, 1A. Tocca una fetta per vedere le voci.
+- Riquadri attivabili: avvisi, patrimonio, obiettivi, previsioni.
+- Tema **chiaro** (crema e terracotta) o **scuro** (luna in alto o Altro › Aspetto); occhio "Nascondi" per coprire le cifre in pubblico.
+
+## 4. Movimenti
+
+<p><img src="img/04-movimenti-lista.jpg" width="240"> <img src="img/06-movimenti-tabella.jpg" width="240"> <img src="img/07-movimenti-calendario.jpg" width="240"></p>
+<p><img src="img/05-movimento-aperto.jpg" width="240"> <img src="img/08-nuovo-movimento.jpg" width="240"></p>
+
+- Tre viste: **Lista**, **Tabella** (data in numeri, icona della categoria, conto nel suo colore, riga del totale), **Calendario** del mese con entrate, uscite, scadenze e rate.
+- Filtri semplici: conto, periodo (Tutto, 1M…1A) e bollini delle categorie principali; "Da categorizzare (n)".
+- **Selezione multipla**: pressione lunga su un movimento (o ✓ in alto), poi tocchi; azioni su tutti insieme (categoria, conto, eliminazione).
+- **Dettaglio del movimento**: cambia conto con i bottoni, importo, data, categoria con "Usa sempre questa categoria per…" (crea una regola), **spesa condivisa** (ho pagato anche per altri → crediti verso le persone), etichette, garanzia (24 mesi o data), note, scontrino diviso su più categorie, foto dello scontrino.
+- **+ fisso in basso**: nuovo movimento a mano (parte dal conto scelto se ce n'è uno solo).
+
+## 5. Importa
+
+<p><img src="img/09-importa.jpg" width="240"></p>
+
+1. **In quale conto?** (bottoni dei conti).
+2. **Scegli il file**: CSV (UTF-8 o Windows-1252, separatore riconosciuto), Excel `.xlsx`, CAMT.053, OFX/QFX, QIF, MT940. Su Android anche "Condividi → Quadra" da un'altra app.
+3. **Controlla le colonne / l'anteprima**: colonne riconosciute da sole e ricordate per quel conto.
+4. **Fatto**: riepilogo con nuovi, **doppioni sicuri** saltati, giroconti tra i propri conti riconosciuti, movimenti più vecchi del "saldo fissato" messi solo nello storico, saldo finale del file confrontato con quello del conto.
+
+Provati: Revolut, Satispay, BancoPosta/Postepay, BBVA, PayPal, Scalable Capital, banche tradizionali. Non legge PDF né `.xls` vecchio.
+**Import recenti** raggruppati per mese (si annullano); i saldi scritti a mano sono in fondo.
+
+## 6. Conti, prestiti, obiettivi, patrimonio
+
+<p><img src="img/10-conti.jpg" width="240"> <img src="img/11-conti-prestiti.jpg" width="240"></p>
+
+- **Totale sui conti** con barra divisa per conto nei loro colori; gruppi: Da spendere, Buoni e welfare, Risparmi e investimenti, Previdenza.
+- Tipi di conto: conto, carta, prepagata, app di pagamento, contanti, buoni pasto/welfare, risparmio, investimenti, previdenza. Flag "Conta nella liquidità". Valute EUR, USD, GBP, CHF.
+- **Investimenti e portafoglio titoli**: versato, valore a prezzi aggiornati, plus/minus latente, realizzato, dividendi e cedole, ripartizione; scenari Monte Carlo/PAC.
+- **Fondo pensione**: posizione dal rendiconto annuale.
+- **Mutui e prestiti**: piano di ammortamento (francese o italiano, varie frequenze), conto da cui escono le rate, rimborso anticipato con effetto su rata o durata.
+- **Obiettivi** con quota mensile e "± Versa"; **Immobili e IMU** con F24 nel piano; **Persone**: prestiti tra persone e chi deve cosa a chi.
+
+## 7. Piano
+
+<p><img src="img/12-piano-scadenze.jpg" width="240"> <img src="img/13-voce-pianificata.jpg" width="240"> <img src="img/14-abbonamenti.jpg" width="240"></p>
+<p><img src="img/15-affitti.jpg" width="240"> <img src="img/16-budget.jpg" width="240"> <img src="img/17-previsione.jpg" width="240"></p>
+
+- **Scadenze**: promemoria ricorrenti, rate di mutui e prestiti, F24 IMU, raggruppati per mese, con "Fatto" (anche sulle rate, annullabile) ed **Esporta nel calendario** (`.ics`). Ogni voce si apre: **da quale conto escono i soldi**, per tutte le volte o solo questa; segna come pagata; modifica importo, data e ripetizione.
+- **Abbonamenti**: riconosciuti dai movimenti (stesso esercente, importo simile) o aggiunti a mano con data di rinnovo; segnala aumenti e diminuzioni; totale al mese e all'anno.
+- **Affitti e noleggi**: canone, durata, rinnovo tacito, preavviso di disdetta (con avviso), cauzione, km inclusi, riscatto. Dopo il salvataggio chiede se la stessa spesa era già tra le Scadenze (niente doppioni).
+- **Budget** per categoria con riporto dai mesi prima e previsione a fine mese.
+- **Previsione**: liquidità prevista mese per mese per 12 mesi, dalle sole voci note.
+- **Notifiche** delle scadenze (Android) programmate sul telefono, senza server.
+
+## 8. Altro
+
+<p><img src="img/18-altro.jpg" width="240"> <img src="img/19-report.jpg" width="240"> <img src="img/20-backup.jpg" width="240"></p>
+<p><img src="img/21-categorie.jpg" width="240"> <img src="img/22-regole.jpg" width="240"> <img src="img/23-feedback.jpg" width="240"></p>
+
+- **Profilo**: nome, colore, modifica, eliminazione.
+- **Report (PDF ed Excel)**: periodi 1M, 2M, 3M, 5M, 1A, Tutto, sui conti scelti. Il PDF apre con la panoramica (patrimonio, liquidità libera/impegnata, torte "Dove vanno i soldi" e "Da dove arrivano", conti nei loro colori) e prosegue con tutte le tabelle; l'Excel ha gli stessi fogli.
+- **Backup, password e impronta**: backup cifrato `.finbak` (scarica/condividi), copia dei dati non cifrata in CSV e JSON, cambia password, blocca ora, password dei backup, codice di recupero, sblocco con impronta, notifiche, **Google Drive**.
+- **Privacy e note legali**; **Consenso per la pubblicità** (solo Android con banner).
+- **Quadra senza pubblicità**: abbonamento 0,50 €/mese (solo Android).
+- **Categorie** (gruppi e voci, rinomina, elimina) e **Regole automatiche** (descrizione contiene/inizia/uguale → categoria; "Applica ai movimenti senza categoria").
+- **Aspetto**: Chiaro / Scuro. **Assistenza**: guida introduttiva, novità della versione, **feedback via WhatsApp** (solo il testo scritto più versione e modello del telefono), segnala un problema.
+
+## 9. Privacy e sicurezza
+
+- Archivio = database SQLite cifrato con **AES-GCM 256**, chiave derivata dalla password (**PBKDF2-SHA256, 600.000 iterazioni**), salvato in IndexedDB dopo ogni modifica.
+- **Content Security Policy** in `index.html`: il browser blocca connessioni a siti non previsti (unica eccezione: `www.googleapis.com` e `accounts.google.com/gsi/` per l'accesso Google e Drive; il banner AdMob è nativo Android, fuori dalla pagina).
+- Font inclusi nell'app, nessuna chiamata a Google Fonts. Niente analytics, niente crash report automatici.
+- Backup Android di sistema: solo l'archivio già cifrato. WebView senza debug nelle build di rilascio.
+- Se si perdono **password e codice di recupero** i dati non si recuperano (per scelta: nessuno ne ha una copia).
+- Testi legali: `public/privacy.html`, `public/termini.html`.
+
+## 10. Android, sito e iPhone
+
+| | Android (app) | Sito (Chrome) | iPhone (Safari, dalla Home) |
+| --- | --- | --- | --- |
+| Installazione | APK / Google Play | "Installa app" | Condividi › Aggiungi a Home |
+| Sblocco biometrico | impronta (plugin nativo) | WebAuthn PRF dove c'è | Face/Touch ID da iOS 18 |
+| File salvati | Download/Quadra | download del browser | "Salva in File" |
+| Notifiche scadenze | sì, locali | no | avvisi del Calendario (`.ics`) |
+| Condividi → Quadra | sì | no | no |
+| Google Drive | sì (client Android) | serve l'ID client web | serve l'ID client web |
+| Pubblicità / abbonamento | sì | no | no |
+
+## 11. Modello di business
+
+App **gratuita con un banner AdMob** discreto (Cruscotto e Conti, solo dopo la guida, consenso GDPR con UMP); l'abbonamento **0,50 €/mese** su Google Play toglie la pubblicità. Finché non ci sono gli ID AdMob veri l'app usa gli annunci di prova di Google ([pubblicita-admob.md](pubblicita-admob.md)).
+
+---
+
+# Parte B · Test e debug
+
+## 12. Architettura in breve
+
+```text
+React 19 + TypeScript + Vite  ──>  SQLite in WebAssembly (sql.js, in memoria)
+                                     │ dopo ogni modifica
+                                     ▼
+                     cifratura AES-GCM (chiave dalla password)
+                       │                 │                    │
+                  IndexedDB        file .finbak        Google Drive appDataFolder
+                (archivio)      (backup manuale)       (backup automatico, opzionale)
+Android: stessa app dentro Capacitor 8 + plugin Java propri.  iPhone: PWA.
+```
+
+Regole fisse: importi **sempre in centesimi interi**; date testo `AAAA-MM-GG`; migrazioni dello schema **solo in coda** (`src/db/schema.ts`); mai dati reali nel repository; ogni funzione deve andare **offline**.
+
+## 13. Dove sta ogni cosa nel codice
+
+| Cosa | File |
+| --- | --- |
+| Schede e barra in basso, + fisso, Backup/Blocca/Nascondi | `src/ui/App.tsx` |
+| Accesso, creazione profilo, ripristino, elimina profilo (modi `unlock/create/restore/device/forgot/newpin/delete`) | `src/ui/LockScreen.tsx`, `src/ui/session.ts` (blocco dopo 5 min) |
+| Password, cifratura, recupero, impronta | `src/crypto/password.ts`, `vault.ts`, `recovery.ts`, `biometric.ts` |
+| Profili e archivio IndexedDB | `src/storage/profiles.ts`, `src/storage/idb.ts` |
+| Database e migrazioni | `src/db/database.ts`, `src/db/schema.ts` |
+| Dati di esempio | `src/domain/demo.ts` |
+| Configurazione guidata, guida, novità | `src/domain/onboarding.ts`, `src/ui/Onboarding.tsx`, `src/ui/Tour.tsx`, `src/ui/WhatsNew.tsx` |
+| Cruscotto, torta, liquidità libera | `src/ui/Dashboard.tsx`, `src/ui/PieCard.tsx`, `src/ui/Available.tsx`, `src/domain/available.ts`, `src/domain/stats.ts`, `src/domain/periods.ts` |
+| Movimenti (lista, tabella, calendario, selezione) | `src/ui/Transactions.tsx`, `src/ui/Selection.tsx`, `src/ui/TxExtras.tsx`, `src/ui/Calendar.tsx`, `src/domain/calendar.ts` |
+| Spesa condivisa, scontrino diviso, allegati | `src/ui/Shared.tsx`, `src/domain/splits.ts`, `src/domain/attachments.ts` |
+| Categorie automatiche | `src/domain/rules.ts`, `src/domain/dictionary.ts`, `src/domain/categories.ts` |
+| Import | `src/ui/Import.tsx`, `src/import/readers.ts`, `mapping.ts`, `structured.ts`, `src/domain/transfers.ts` (giroconti) |
+| Conti, colori | `src/ui/Accounts.tsx`, `src/domain/repo.ts`, `src/domain/overview.ts` |
+| Mutui, prestiti, obiettivi, salvadanai | `src/ui/Wealth.tsx`, `src/ui/Goals.tsx`, `src/domain/plans.ts`, `src/domain/planRepo.ts`, `src/domain/month.ts` |
+| Investimenti, titoli, pensione, scenari | `src/ui/Investments.tsx`, `Holdings.tsx`, `Pension.tsx`, `src/domain/investRepo.ts`, `holdings.ts`, `pension.ts`, `scenarios.ts` |
+| Immobili, IMU | `src/ui/Properties.tsx`, `src/domain/fisco.ts` |
+| Persone | `src/ui/People.tsx`, `src/domain/peopleRepo.ts` |
+| Piano: scadenze, voce pianificata, abbonamenti, affitti, budget, previsione | `src/ui/Plan.tsx`, `PlannedItem.tsx`, `Subscriptions.tsx`, `Rentals.tsx`, `Future.tsx`, `Outlook.tsx`, `Duplicates.tsx`, `src/domain/subscriptions.ts`, `rentals.ts`, `outlook.ts` |
+| Report PDF/Excel, export CSV/JSON | `src/ui/PeriodReport.tsx`, `src/domain/periodReport.ts`, `exportPdf.ts`, `exportData.ts`, `src/ui/ExportData.tsx` |
+| Altro, backup, feedback | `src/ui/More.tsx`, `src/platform/support.ts` |
+| Google Drive | `src/platform/drive.ts`, `account.ts`, `googleConfig.ts`, `src/ui/driveSync.ts`, `src/domain/driveFiles.ts`, `docs/google-drive.md` |
+| Notifiche | `src/platform/notify.ts`, `src/domain/notifyPlan.ts`, `src/ui/NotifyAsk.tsx` |
+| Pubblicità, abbonamento, recensione | `src/platform/ads.ts`, `billing.ts`, `review.ts`, `src/ui/NativeShell.tsx` |
+| Differenze sito/Android/iPhone | `src/platform/native.ts`, `ios.ts`, `src/ui/IosShell.tsx` |
+| Errori a schermo | `src/ui/ErrorBoundary.tsx` |
+| Plugin Android propri | `android/app/src/main/java/io/github/antrizz/quadra/` (`AccountPlugin`, `BiometricPlugin`, `FilesPlugin`, `PrintPlugin`, `ShareInPlugin`) |
+| Test automatici (Vitest, 274 casi in 40 file) | `tests/*.test.ts`, file di prova inventati in `tests/fixtures/` |
+
+## 14. Flussi principali, passo per passo
+
+**Creazione profilo** → `LockScreen` modo `create` → `createVault` (deriva la chiave, crea il DB vuoto con lo schema) → configurazione guidata → guida → (Android) richiesta notifiche → banner solo dopo la guida.
+
+**Salvataggio** → ogni scrittura nel DB avvisa la sessione → database esportato, cifrato, scritto in IndexedDB; spia del backup in alto (verde/arancio/rosso). Con Drive: upload 30 s dopo l'ultima modifica e subito quando l'app va in sottofondo; su Drive l'ultima copia + una al giorno per 7 giorni.
+
+**Import** → `readBankFile` (decodifica, formato standard o griglia) → `detectMapping`/`refineMapping` (colonne, segni, colonna importo zero) → anteprima → scrittura con controllo doppioni, giroconti, saldo fissato → categorie da regole + dizionario → riepilogo.
+
+**Liquidità libera** → conti con "Conta nella liquidità" → meno le uscite pianificate fino alla data (scadenze, rate, F24, abbonamenti, canoni, con il conto di ogni voce da `plan_accounts`) → barra verde/rossa.
+
+**Voce pianificata** → tocco su una voce (Scadenze, Calendario, "Cosa c'è nel rosso") → `PlannedItemSheet`: conto per tutta la serie (sul promemoria/prestito) o solo per la voce (`plan_accounts`, chiave `r{id}-{data}`, `l{id}-{n}`, `imu…`).
+
+**Ripristino** → file `.finbak` o Drive → password del backup → archivio sostituito; versioni più nuove dello schema vengono rifiutate per non rovinare i dati.
+
+## 15. Comandi
+
+Serve **Node.js 22**.
+
+```bash
+npm install
+npm run dev            # sviluppo su http://localhost:5173
+npm test               # test della logica (Vitest)
+npm run typecheck
+npm run build          # dist/
+npm run robot          # dopo il build: robot "da estraneo" (giro completo > 10 min)
+npm run robot -- solo-flussi   # solo import e backup con password (veloce)
+npm run robot -- solo-crawl    # solo il giro di tutti i pulsanti
+npm run iphone:check   # prova con WebKit alle misure di iPhone SE, 15, 15 Pro Max
+npm run doc:shots      # immagini di questo documento (docs/img/)
+npm run doc:pdf        # questo documento in PDF (docs/QUADRA.pdf, non salvato nel repo)
+npm run store:assets   # immagini per la scheda Google Play (docs/store/)
+npm run android:sync   # build + copia in android/ (poi npx cap open android)
+```
+
+Il **robot** (`scripts/robot.mjs`) apre i dati di esempio su un Pixel 7 simulato, tocca ogni pulsante non pericoloso e segnala errori JavaScript, schermate in errore, `NaN`/`undefined` a schermo, avvisi "Non è andata" e pagine più larghe del telefono; poi prova import e backup con password (`prova-2468`).
+Playwright: se `import 'playwright'` non si trova, collegare quello installato nel sistema (`ln -s <cartella globale>/playwright node_modules/playwright`).
+
+## 16. Pubblicazione
+
+| Cosa | Come |
+| --- | --- |
+| Sito | ogni push su `main` → `.github/workflows/pages.yml` → GitHub Pages |
+| APK di prova | `.github/workflows/android.yml`: da `main` nella pre-release `apk-di-prova`; da una PR nel ramo `apk-pr`. Chiave di prova fissa (`android/app/debug-prova.keystore`): si aggiorna senza disinstallare |
+| Bundle Play `.aab` | stesso workflow, se nei segreti ci sono `QUADRA_KEYSTORE_BASE64` e gli altri dati della chiave |
+| Prova iPhone | `.github/workflows/iphone.yml` (WebKit) |
+
+Prima di ogni rilascio: aumentare `APP_VERSION` (`src/version.ts`), `package.json` e `versionName` in `android/app/build.gradle` (il `versionCode` lo dà il workflow con `QUADRA_VERSION_CODE`); aggiungere le note in `src/ui/WhatsNew.tsx`; `npm test`, `npm run build`, robot.
+Cambiare indirizzo del sito **non sposta i dati** (IndexedDB è legato all'indirizzo): prima serve un backup.
+
+## 17. Problemi noti e trappole
+
+- **Proxy dei plugin Capacitor**: un plugin è un proxy che risponde a qualsiasi nome, anche `then`. Se lo si restituisce da una Promise o da una funzione `async`, JavaScript lo scambia per una promessa e chiama `then()` → errore Android *"LocalNotifications.then() is not implemented"* (corretto nella 1.8.1). Regola: restituire il modulo e leggere il plugin **dopo** l'`await` (vedi commenti in `src/platform/notify.ts` e `account.ts`).
+- **Impronta Android**: il prompt non va aperto prima che l'app sia in primo piano (fix 1.4.1, `BiometricPlugin.java`).
+- **Sito e Google**: il popup di Google viene bloccato se non nasce da un tocco; sul sito il collegamento a Drive si fa solo da Altro, non alla creazione del profilo. Il token web dura circa un'ora, poi serve un tocco per ricollegare.
+- **iPhone**: i dati creati in una scheda di Safari non passano all'app aggiunta alla Home; niente notifiche programmate senza server.
+- **Archivio più nuovo dell'app**: aprirlo con una versione vecchia è bloccato apposta.
+- Minori lasciati aperti: nessuno noto dopo la revisione 1.12 (Fatto sulle rate annullabile, liquidità libera negativa nel PDF e report coi soli conti scelti sono stati corretti).
+
+## 18. Cose in attesa
+
+- **Google/Drive**: manca l'**ID client web** di Google Cloud (variabile del repository `GOOGLE_WEB_CLIENT_ID`); senza, sul sito e su iPhone il pulsante Google non compare. Su Android serve il client Android con SHA-1 della chiave di prova e poi quello della firma Play. Passi in [google-drive.md](google-drive.md).
+- **AdMob**: ID dell'app e del banner veri (ora annunci di prova).
+- **Google Play**: account sviluppatore, test chiuso di 14 giorni con almeno 12 tester, scheda dello store ([lancio-play.md](lancio-play.md)), email di assistenza.
+- **Impresa** (fatture, IVA, PAC/UMA): tolta nella 1.8.0, tornerà con gli sviluppi futuri (recupero dalla cronologia, vedi [ROADMAP.md](ROADMAP.md)).
+
+## 19. Lista di prova manuale
+
+1. Installa l'APK sopra la versione precedente: i dati restano, compaiono le Novità.
+2. Crea un profilo nuovo con password suggerita; salvala; blocca e rientra con impronta e con password salvata.
+3. Configurazione guidata con due conti; salta la guida; il banner compare solo dopo.
+4. Importa un CSV e un file standard (OFX o CAMT) nei due conti; reimporta lo stesso file: zero nuovi, doppioni saltati.
+5. Aggiungi un movimento col +; cambiagli conto; segnalo come spesa condivisa.
+6. Crea un mutuo e una scadenza; assegna il conto a una sola rata; controlla la barra della liquidità con 1M e 6M.
+7. "Fatto" su una rata e annullalo; aggiungi un affitto simile a una scadenza: deve chiedere del doppione.
+8. Report 1M in PDF ed Excel; backup `.finbak` con password; ripristino in un altro profilo.
+9. Attiva le notifiche e manda la notifica di prova.
+10. Tema scuro, Nascondi saldi, feedback via WhatsApp.

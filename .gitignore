@@ -3,3 +3,5 @@ dist/
 *.finbak
 .DS_Store
 *.tsbuildinfo
+docs/QUADRA.pdf
+docs/.quadra-pdf.html

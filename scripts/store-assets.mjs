@@ -34,7 +34,7 @@ const SERIF = `'Source Serif 4', Georgia, serif`;
 const SHOTS = [
   ['01-cruscotto', 'Tutti i tuoi conti, a colpo d’occhio', async () => {}],
   ['02-movimenti', 'Movimenti in ordine, categorie automatiche', async (p) => tab(p, 'Movimenti')],
-  ['03-statistiche', 'Dove vanno i tuoi soldi, mese per mese', async (p) => { await tab(p, 'Cruscotto'); await p.locator('.pie-card').scrollIntoViewIfNeeded(); }],
+  ['03-statistiche', 'Dove vanno i tuoi soldi, mese per mese', async (p) => { await tab(p, 'Cruscotto'); await p.evaluate(() => document.querySelector('.pie-card')?.scrollIntoView({ block: 'start' })); }],
   ['04-conti', 'Conti, carte, mutui e patrimonio', async (p) => tab(p, 'Conti')],
   ['05-piano', 'Scadenze e rate: niente più sorprese', async (p) => tab(p, 'Piano')],
   ['06-budget', 'Budget del mese che si adatta a te', async (p) => { await tab(p, 'Piano'); await p.click('.page .segmented button:has-text("Budget")'); }],
@@ -56,9 +56,9 @@ await page.addStyleTag({ content: '.banner.demo, .toast, .fab { display: none !i
 
 const raw = {};
 for (const [name, , go] of SHOTS) {
+  await page.evaluate(() => window.scrollTo(0, 0));
   await go(page);
   await page.waitForTimeout(600);
-  await page.evaluate(() => window.scrollTo(0, 0));
   raw[name] = (await page.screenshot({ type: 'png' })).toString('base64');
 }
 

@@ -1,6 +1,6 @@
 # Lancio su Google Play · cosa fare e in che ordine
 
-Preparato il 10/12/2026 per la 1.8.0. Le parti burocratiche (account, AdMob, dati del venditore) sono in [pubblicita-admob.md](pubblicita-admob.md); qui c'è il resto: passaggio dei tester, prove, scheda dello store, sito. Fonti verificate il 10/12/2026, da ricontrollare quando si compila la Console perché Google cambia spesso le schermate.
+Preparato il 10/12/2026 per la 1.8.0, aggiornato il 13/12/2026 alla 1.12.0 (password al posto del PIN, backup su Google Drive, liquidità libera, report unico). Le parti burocratiche (account, AdMob, dati del venditore) sono in [pubblicita-admob.md](pubblicita-admob.md); qui c'è il resto: passaggio dei tester, prove, scheda dello store, sito. Fonti verificate il 10/12/2026, da ricontrollare quando si compila la Console perché Google cambia spesso le schermate.
 
 ## 1. Ordine consigliato
 
@@ -21,10 +21,10 @@ Messaggio pronto da mandare ai tester (WhatsApp o email):
 > 1. Apri Quadra e tocca **Backup** in alto: il file finisce in Download/Quadra. Se vuoi, copialo anche su Google Drive.
 > 2. Disinstalla Quadra (tieni premuta l'icona › Disinstalla).
 > 3. Apri questo link dal telefono, accetta l'invito al test e installa Quadra da Play: [LINK DEL TEST CHIUSO]
-> 4. All'apertura scegli **Ripristina da un file di backup**, prendi il file del punto 1 e inserisci il PIN (o la password dei backup, se l'avevi impostata).
+> 4. All'apertura scegli **Ripristina da un file di backup**, prendi il file del punto 1 e inserisci la password (o la password dei backup, se l'avevi impostata). Se il backup è su Google Drive, scegli **Cerca i backup su Google Drive**.
 > Importante: resta iscritto al test per almeno 14 giorni, altrimenti Google non ci fa pubblicare. Grazie!
 
-Prima di mandarlo: fare la prova completa su un telefono (backup con l'APK 1.8.0 di prova → disinstalla → installa da Play → ripristina) e controllare che saldi e movimenti tornino uguali.
+Prima di mandarlo: fare la prova completa su un telefono (backup con l'APK di prova (oggi 1.12.0) → disinstalla → installa da Play → ripristina) e controllare che saldi e movimenti tornino uguali.
 
 ## 3. Prove durante il test chiuso: abbonamento e banner
 
@@ -63,23 +63,24 @@ Requisiti: [Google, asset della scheda](https://support.google.com/googleplay/an
 - Descrizione completa:
 
 ```
-Quadra mette in ordine i soldi di casa senza mandare i tuoi dati a nessuno: niente account, niente server, tutto resta sul telefono, cifrato con il tuo PIN.
+Quadra mette in ordine i soldi di casa senza mandare i tuoi dati a nessuno: niente account, niente server, tutto resta sul telefono, cifrato con la tua password.
 
 COSA FA
 • Importa gli estratti conto della tua banca (CSV, Excel, CAMT, OFX, QIF, MT940) e li ordina da solo, con categorie automatiche e regole che puoi vedere e cambiare.
 • Riconosce i doppioni tra le spese scritte a mano e quelle della banca.
-• Cruscotto con il saldo di tutti i conti, quanto ti resta da spendere nel mese e gli avvisi importanti.
+• Liquidità di oggi: quanto è davvero libero e quanto è già impegnato da rate, scadenze e abbonamenti.
+• Cruscotto con entrate, spese e totale del periodo in una torta.
 • Budget per categoria con previsione di fine mese e riporto dei mesi precedenti.
-• Scadenze e rate di mutui e prestiti con promemoria, anche nel calendario del telefono.
+• Scadenze e rate di mutui e prestiti con promemoria e notifiche, anche nel calendario del telefono; abbonamenti, affitti e noleggi.
 • Previsione di cassa per i prossimi mesi.
 • Patrimonio nel tempo, investimenti, obiettivi di risparmio, immobili con il calcolo dell'IMU.
 • Spese divise con amici e familiari e prestiti tra persone: chi deve cosa a chi.
-• Statistiche e report da stampare o salvare in PDF; esportazione in Excel, CSV e JSON.
+• Report del periodo in PDF ed Excel; esportazione in CSV e JSON.
 
 PRIVACY PRIMA DI TUTTO
 • I tuoi movimenti non escono mai dal telefono.
-• Archivio cifrato (AES-256) con il PIN, sblocco con l'impronta.
-• Backup cifrato in un file che tieni tu.
+• Archivio cifrato (AES-256) con la tua password, sblocco con l'impronta.
+• Backup cifrato in un file che tieni tu o, se vuoi, su Google Drive (già cifrato: Google non può leggerlo).
 • Funziona anche senza connessione.
 
 GRATIS, CON UN BANNER DISCRETO
@@ -95,10 +96,10 @@ Quadra non è consulenza finanziaria o fiscale: stime e previsioni sono indicati
 
 - **Paesi e regioni**: solo **Italia** per il primo rilascio (le regole e i formati delle banche sono italiani). Si allarga dopo.
 - **Funzioni finanziarie** (obbligatoria per tutte le app): Quadra non offre prestiti, pagamenti né investimenti; la voce giusta è "La mia app non fornisce funzioni finanziarie" oppure, se la Console la propone per le app di gestione del budget, "Altro" ([Google](https://support.google.com/googleplay/android-developer/answer/13849271)). Da scegliere guardando le opzioni del momento.
-- **Accesso all'app**: nessun login; il PIN lo crea l'utente al primo avvio. Per i revisori: "Al primo avvio tocca *Prima dai un'occhiata con dati di esempio* per vedere tutte le funzioni senza creare un archivio".
+- **Accesso all'app**: nessun login sui server; nome utente e password li crea l'utente al primo avvio e restano sul telefono (l'accesso con Google serve solo al backup su Drive, facoltativo). Per i revisori: "Al primo avvio tocca *Prima dai un'occhiata con dati di esempio* per vedere tutte le funzioni senza creare un archivio".
 - **Classificazione dei contenuti**: questionario IARC, categoria "Utilità / produttività", nessun contenuto sensibile.
 - **Pubblico di destinazione**: solo 18+.
-- **Sicurezza dei dati**: solo i dati dell'SDK pubblicitario (tabella in `pubblicita-admob.md`). Dalla 1.8.0 non c'è più l'aiuto AI, quindi nessun dato finanziario esce dal telefono.
+- **Sicurezza dei dati**: solo i dati dell'SDK pubblicitario (tabella in `pubblicita-admob.md`). Dalla 1.8.0 non c'è più l'aiuto AI. Il backup su Google Drive (dalla 1.11) è facoltativo, va nel Drive dell'utente ed è cifrato sul telefono prima di partire: da valutare in Console se dichiararlo come dato trasferito (Google considera esclusi i dati cifrati end-to-end), da ricontrollare quando si compila.
 - **App governativa / sanitaria / notizie**: no.
 
 ## 6. Sito stabile per privacy e app-ads.txt
