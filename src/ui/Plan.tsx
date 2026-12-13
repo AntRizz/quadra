@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery, Help } from './common';
+import { Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
 import * as plan from '../domain/planRepo';
 import { RECURRENCES, SUGGESTED_REMINDERS, daysUntil, type Recurrence, type Reminder } from '../domain/plans';
 import { addDays, addMonths, formatDate, formatMonth, todayIso } from '../domain/dates';
@@ -9,7 +9,7 @@ import { isNative } from '../platform/native';
 import { isIOS } from '../platform/ios';
 import { SubscriptionsView } from './Subscriptions';
 import { RentalsView } from './Rentals';
-import { CompleteSheet, PlannedItemSheet, ReminderEditor, accountLabel, useAccountNames } from './PlannedItem';
+import { CompleteInstallmentSheet, CompleteSheet, PlannedItemSheet, ReminderEditor, accountLabel, useAccountNames } from './PlannedItem';
 
 type View = 'scadenze' | 'abbonamenti' | 'affitti' | 'budget' | 'previsione';
 
@@ -47,6 +47,11 @@ function Deadlines() {
   const [preset, setPreset] = useState<{ title: string; recurrence: Recurrence } | null>(null);
   const [doing, setDoing] = useState<Reminder | null>(null);
   const [open, setOpen] = useState<plan.AgendaItem | null>(null);
+  const [rata, setRata] = useState<plan.AgendaItem | null>(null);
+  // di ogni finanziamento si segna come pagata solo la rata più vicina
+  const nextRate = new Set<string>();
+  const seenLoans = new Set<number>();
+  for (const it of items) if (it.source === 'rata' && it.loan_id != null && !seenLoans.has(it.loan_id)) { seenLoans.add(it.loan_id); nextRate.add(it.key); }
   const names = useAccountNames();
 
   const byMonth: { month: string; items: plan.AgendaItem[] }[] = [];
@@ -91,19 +96,20 @@ function Deadlines() {
               return (
                 <li key={it.key} className={`row agenda ${tone}`}>
                   <button className="agenda-main" onClick={() => setOpen(it)} aria-label={`${it.title}: apri per modificare`}>
-                    <div className="row-title">{it.title}</div>
+                    <div className="row-title wrap">{it.title}</div>
                     <div className="row-sub">
                       {formatDate(it.date)} · {d < 0 ? `scaduta da ${-d} gg` : d === 0 ? 'oggi' : `tra ${d} gg`}
                       {it.reminder && it.reminder.recurrence !== 'nessuna' ? ` · ${RECURRENCES.find((r) => r.value === it.reminder!.recurrence)?.label.toLowerCase()}` : ''}
                       {it.source === 'rata' ? ' · rata automatica' : it.source === 'fattura' ? ' · fattura' : it.source === 'fisco' ? (it.estimated ? ' · importo stimato' : ' · F24') : ''}
                     </div>
-                    {it.amount_cents != null && <div className={`row-sub plan-acc ${it.account_id == null ? 'todo' : ''}`}>{accountLabel(it, names)} <span className="chev" aria-hidden="true">›</span></div>}
+                    {it.amount_cents != null && <div className={`row-sub plan-acc ${it.account_id == null ? 'todo' : ''}`}>{accountLabel(it, names)} </div>}
                   </button>
                   <div className="row-actions">
                     {it.amount_cents != null && <Money cents={it.amount_cents} signed />}
                     {it.reminder && it.date === it.reminder.due_date && (
                       <button className="btn small" onClick={() => setDoing(it.reminder!)}>Fatto</button>
                     )}
+                    {nextRate.has(it.key) && <button className="btn small" onClick={() => setRata(it)}>Fatto</button>}
                   </div>
                 </li>
               );
@@ -111,10 +117,10 @@ function Deadlines() {
           </ul>
         </div>
       ))}
-      <div className="help-inline"><Help>Gli avvisi compaiono nel cruscotto quando apri l&rsquo;app. Per ricevere una notifica sul telefono anche ad app chiusa, esporta le scadenze nel calendario.</Help></div>
       {editing && <ReminderEditor reminder={editing === 'new' ? null : editing} preset={preset} onClose={() => setEditing(null)} />}
       {doing && <CompleteSheet r={doing} onClose={() => setDoing(null)} />}
       {open && <PlannedItemSheet item={open} onClose={() => setOpen(null)} />}
+      {rata && <CompleteInstallmentSheet item={rata} onClose={() => setRata(null)} />}
     </>
   );
 }

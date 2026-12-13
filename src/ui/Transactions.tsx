@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { CircleCheck, X } from 'lucide-react';
+import { CircleCheck, X, ArrowLeftRight } from 'lucide-react';
 import { PERIODS, isPeriod, periodFrom, type Period } from '../domain/periods';
 import { CatIcon } from './icons';
+import { accountColor } from '../domain/overview';
 import { AccountSelect, CategorySelect, Empty, Field, Money, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery, Help } from './common';
 import * as repo from '../domain/repo';
 import * as people from '../domain/peopleRepo';
@@ -642,27 +643,40 @@ function TxTable({ rows, onOpen }: { rows: repo.TxRow[]; onOpen: (t: repo.TxRow)
   );
   const totIn = rows.filter((r) => !r.is_transfer && r.amount_cents > 0).reduce((s, r) => s + r.amount_cents, 0);
   const totOut = rows.filter((r) => !r.is_transfer && r.amount_cents < 0).reduce((s, r) => s + r.amount_cents, 0);
+  const colors = useQuery((db) => new Map(repo.listAccounts(db, true).map((a) => [a.id, accountColor(a)] as const)));
+  const numDate = (iso: string) => iso.split('-').reverse().join('/');
+  const icon = (t: repo.TxRow) => {
+    if (t.is_transfer) return <span className="tx-cat muted" title="Giroconto" aria-label="Giroconto" role="img"><ArrowLeftRight size={18} strokeWidth={1.6} aria-hidden="true" /></span>;
+    const label = t.category_label ?? 'Da categorizzare';
+    const [group, name] = label.split(' › ');
+    return <span className={`tx-cat ${t.category_label ? '' : 'todo'}`} title={label} aria-label={label} role="img"><CatIcon name={t.category_label ? name ?? group : null} group={group} /></span>;
+  };
   return (
     <div className="grid-wrap">
-      <table className="grid">
+      <table className="grid tx-grid">
+        <colgroup><col className="c-date" /><col /><col className="c-kind" /><col className="c-acc" /><col className="c-amt" /></colgroup>
         <thead>
-          <tr>{th('date', 'Data')}{th('description', 'Descrizione')}{th('category', 'Categoria')}{th('account', 'Conto')}{th('amount', 'Importo', true)}</tr>
+          <tr>{th('date', 'Data')}{th('description', 'Descrizione')}{th('category', 'Tipo')}{th('account', 'Conto')}{th('amount', 'Importo', true)}</tr>
         </thead>
         <tbody>
           {sorted.map((t) => (
             <tr key={t.id} className="clickable" onClick={() => onOpen(t)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onOpen(t)}>
-              <td style={{ whiteSpace: 'nowrap' }}>{formatDate(t.date)}</td>
+              <td className="tx-date">{numDate(t.date)}</td>
               <td>{t.att_count ? '📎 ' : ''}{t.description || '(senza descrizione)'}{t.split_of != null ? <span className="split-badge">✂ parte</span> : t.split_count ? <span className="split-badge">✂ diviso</span> : null}{t.review ? <span className="split-badge">da rivedere</span> : null}</td>
-              <td>{t.is_transfer ? <span className="muted">Giroconto{t.peer_account_name ? ` ${t.amount_cents < 0 ? '→' : '←'} ${t.peer_account_name}` : ''}</span> : t.category_label ?? <span className="chip todo">Da categorizzare</span>}</td>
-              <td>{t.account_name}</td>
+              <td className="tx-kind">{icon(t)}</td>
+              <td><span className="tx-acc" style={colors.get(t.account_id) ? { ['--acc' as string]: colors.get(t.account_id)! } : undefined}>{t.account_name}</span></td>
               <td className={`num ${t.amount_cents > 0 && !t.is_transfer ? 'in' : 'out'}`}><Money cents={t.amount_cents} signed /></td>
             </tr>
           ))}
         </tbody>
         <tfoot>
-          <tr>
-            <td colSpan={4} className="muted small">{rows.length} movimenti · entrate {formatCents(totIn)} · uscite {formatCents(-totOut)} (giroconti esclusi)</td>
-            <td className="num"><b><Money cents={totIn + totOut} signed /></b></td>
+          <tr className="tx-total">
+            <th scope="row">Totale<small>{numDate(todayIso())}</small></th>
+            <td colSpan={2}>
+              <span>Entrate <b className="pos">{formatCents(totIn)}</b></span>
+              <span>Uscite <b className="neg">{formatCents(-totOut)}</b></span>
+            </td>
+            <td className="num" colSpan={2}><b><Money cents={totIn + totOut} signed /></b></td>
           </tr>
         </tfoot>
       </table>

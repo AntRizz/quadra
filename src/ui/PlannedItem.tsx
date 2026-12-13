@@ -29,7 +29,7 @@ export function useAccountNames(): Map<number, string> {
 export function accountLabel(it: plan.AgendaItem, names: Map<number, string>): string {
   if (it.amount_cents == null) return '';
   const name = it.account_id != null ? names.get(it.account_id) : null;
-  return name ? `${it.amount_cents < 0 ? 'da' : 'su'} ${name}` : 'conto da scegliere';
+  return name ? `${it.amount_cents < 0 ? 'Da' : 'Su'} ${name}` : 'Conto da scegliere';
 }
 
 function seriesLabels(it: plan.AgendaItem): [string, string] | null {
@@ -75,7 +75,6 @@ export function PlannedItemSheet({ item, onClose }: { item: plan.AgendaItem; onC
             value={account}
             onChange={setAccount}
             income={item.amount_cents > 0}
-            hint={item.source === 'rata' ? 'Serve anche a riconoscere la rata nei movimenti importati.' : item.reminder ? 'Serve per registrare il movimento quando la segni come pagata.' : undefined}
           />
           {series && (
             <Field label="Vale per" group>
@@ -134,6 +133,28 @@ export function CompleteSheet({ r, onClose }: { r: Reminder; onClose: () => void
   );
 }
 
+/** Rata di un finanziamento pagata prima (o senza) l'estratto conto. */
+export function CompleteInstallmentSheet({ item, onClose }: { item: plan.AgendaItem; onClose: () => void }) {
+  const { db, toast } = useApp();
+  const done = (record: boolean) => {
+    plan.completeInstallment(db, item, { record });
+    toast(record ? 'Rata pagata e movimento registrato.' : 'Rata segnata come pagata.');
+    onClose();
+  };
+  const canRecord = item.account_id != null;
+  return (
+    <Sheet title={item.title} onClose={onClose}>
+      <p>Rata del {formatDate(item.date)}{item.amount_cents ? <> · <Money cents={item.amount_cents} signed /></> : null}.</p>
+      <div className="stack">
+        {canRecord && <button className="btn primary wide" onClick={() => done(true)}>Pagata: registra anche il movimento</button>}
+        <button className={`btn wide ${canRecord ? '' : 'primary'}`} onClick={() => done(false)}>
+          {canRecord ? 'Pagata, il movimento arriva con l’import' : 'Fatto'}
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
 export function ReminderEditor({ reminder, preset, onClose }: { reminder: Reminder | null; preset: { title: string; recurrence: Recurrence } | null; onClose: () => void }) {
   const { db } = useApp();
   const [title, setTitle] = useState(reminder?.title ?? preset?.title ?? '');
@@ -179,7 +200,7 @@ export function ReminderEditor({ reminder, preset, onClose }: { reminder: Remind
           <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
         </Field>
       </div>
-      {dir !== 'memo' && <AccountField value={account} onChange={setAccount} income={dir === 'entrata'} hint={rec !== 'nessuna' ? 'Vale per tutte le volte. Per cambiarlo solo a una, tocca quella voce nell’elenco.' : 'Serve per registrare il movimento quando la segni come pagata.'} />}
+      {dir !== 'memo' && <AccountField value={account} onChange={setAccount} income={dir === 'entrata'} />}
       <Field label="Si ripete">
         <Picker value={rec} onChange={setRec} title="Si ripete" options={RECURRENCES.map((r) => ({ value: r.value, label: r.label }))} />
       </Field>

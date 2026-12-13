@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { SystemBars, SystemBarsStyle } from '@capacitor/core';
+import { isNative } from '../platform/native';
 
 // Due soli aspetti, con la palette Pantone: chiaro (crema) e scuro (blu notte). La scelta resta su questo dispositivo.
 // Chi aveva "Notte blu" passa allo scuro.
@@ -9,6 +11,12 @@ const ORDER: Theme[] = ['light', 'dark'];
 const LABEL: Record<Theme, string> = { light: 'Chiaro', dark: 'Scuro' };
 const ICON: Record<Theme, string> = { light: '☀️', dark: '🌙' };
 
+/** App Android: ora e batteria seguono il tema dell'app, non quello del telefono. */
+export function syncSystemBars(t: Theme = currentTheme()) {
+  if (!isNative()) return;
+  void SystemBars.setStyle({ style: t === 'dark' ? SystemBarsStyle.Dark : SystemBarsStyle.Light }).catch(() => {});
+}
+
 export function currentTheme(): Theme {
   const t = document.documentElement.dataset.theme;
   return t === 'dark' || t === 'blu' ? 'dark' : 'light';
@@ -17,6 +25,7 @@ export function currentTheme(): Theme {
 export function applyTheme(t: Theme) {
   document.documentElement.dataset.theme = t;
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', BAR[t]);
+  syncSystemBars(t);
   try {
     localStorage.setItem(KEY, t);
   } catch {

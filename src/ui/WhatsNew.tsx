@@ -11,6 +11,15 @@ const OPEN_EVENT = 'quadra-novita';
 /** Note di ogni versione, scritte per chi usa l'app (le più recenti in alto). */
 export const NOTES: { version: string; items: string[] }[] = [
   {
+    version: '1.12.0',
+    items: [
+      'Un solo report, in Altro: il PDF apre con la panoramica (cifre, torte, conti con i loro colori) e continua con tutte le tabelle. Periodi 1M, 2M, 3M, 5M, 1A o Tutto.',
+      'Movimenti in tabella: data a numeri, simbolo al posto della categoria, conto nel suo colore e riga del totale.',
+      'Piano: “Fatto” anche sulle rate. Dopo un affitto, noleggio o abbonamento ti chiedo se era già tra le Scadenze.',
+      'L’elenco dei conti sta solo in Conti. La pubblicità arriva solo dopo la guida introduttiva.',
+    ],
+  },
+  {
     version: '1.11.0',
     items: [
       'Accesso con nome utente e password al posto del PIN. Quando crei un profilo puoi farti suggerire una password efficace e salvarla nel gestore password del telefono: poi entri con l’impronta o con “Usa la password salvata”. Se avevi già un profilo, la tua password è il PIN di sempre: puoi cambiarla da Altro › Backup e sicurezza.',

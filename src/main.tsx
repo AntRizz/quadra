@@ -7,11 +7,13 @@ import { IosShell } from './ui/IosShell';
 import { watchKeyboard } from './platform/ios';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import { watchErrors } from './platform/support';
+import { syncSystemBars } from './ui/theme';
 import './ui/fonts.css';
 import './ui/styles.css';
 
 watchKeyboard();
 watchErrors();
+syncSystemBars();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

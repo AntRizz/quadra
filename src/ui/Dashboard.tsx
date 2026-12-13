@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AccountDot, Money, useApp, useQuery } from './common';
+import { Money, useApp, useQuery } from './common';
 import { OutlookKpis } from './Outlook';
 import { PieCard } from './PieCard';
 import { buildDashboard } from '../domain/reports';
@@ -93,23 +93,6 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
         return <GoalsMini onOpen={() => go('piano')} />;
       case 'torta':
         return <PieCard accounts={sel} />;
-      case 'conti':
-        return (
-          <div className="card">
-            <h2>Conti</h2>
-            <ul className="list">
-              {d.accounts.map((a) => (
-                <li key={a.id} className="row">
-                  <div>
-                    <div className="row-title"><AccountDot color={a.color} />{a.name}</div>
-                    <div className="row-sub">{a.note || a.institution || a.kind}{a.last_date ? ` · ultimo movimento ${a.last_date.split('-').reverse().join('/')}` : ''}</div>
-                  </div>
-                  <Money cents={a.balance_cents} currency={a.currency} />
-                </li>
-              ))}
-            </ul>
-          </div>
-        );
     }
   }
 }
@@ -119,7 +102,8 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
 // 12/12 (Anto): un solo cruscotto con la torta; tolti i riquadri con gli altri grafici
 // (liquidità prevista, patrimonio nel tempo, ritmo di spesa, flussi per mese, barre delle categorie)
 // e quello con entrate/uscite del mese, che ora sono nella torta.
-type CardId = 'restano' | 'avvisi' | 'torta' | 'patrimonio' | 'previsioni' | 'obiettivi' | 'conti';
+// 13/12 (Anto): via anche l'elenco dei conti, che sta nella pagina Conti.
+type CardId = 'restano' | 'avvisi' | 'torta' | 'patrimonio' | 'previsioni' | 'obiettivi';
 interface Card { id: CardId; on: boolean }
 const CARD_LABEL: Record<CardId, string> = {
   restano: 'Liquidità di oggi (libera e impegnata)',
@@ -128,9 +112,8 @@ const CARD_LABEL: Record<CardId, string> = {
   torta: 'Entrate e spese (torta)',
   previsioni: 'Uscite in arrivo',
   obiettivi: 'Obiettivi',
-  conti: 'Elenco dei conti',
 };
-const DEFAULT_LAYOUT: Card[] = (['restano', 'torta', 'avvisi', 'patrimonio', 'obiettivi', 'previsioni', 'conti'] as CardId[]).map((id) => ({ id, on: true }));
+const DEFAULT_LAYOUT: Card[] = (['restano', 'torta', 'avvisi', 'patrimonio', 'obiettivi', 'previsioni'] as CardId[]).map((id) => ({ id, on: true }));
 
 function loadLayout(db: import('../db/database').Db): Card[] {
   try {

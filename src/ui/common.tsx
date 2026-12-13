@@ -302,3 +302,18 @@ export function AddButton({ label, onClick, text }: { label: string; onClick: ()
     </button>
   );
 }
+
+const REC_SHORT: Record<string, string> = { mensile: '1M', bimestrale: '2M', trimestrale: '3M', semestrale: '6M', annuale: '1A' };
+
+/** "Ogni quanto", con la stessa barra dei periodi usata nel resto dell'app (1M, 2M, 3M, 6M, 1A). */
+export function RecurrenceBar<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[] }) {
+  return (
+    <div className="period-bar" role="radiogroup" aria-label="Ogni quanto">
+      {options.map((o) => (
+        <button key={o.value} type="button" role="radio" aria-checked={value === o.value} aria-label={o.label} className={value === o.value ? 'on' : ''} onClick={() => onChange(o.value)}>
+          {REC_SHORT[o.value] ?? o.label}
+        </button>
+      ))}
+    </div>
+  );
+}

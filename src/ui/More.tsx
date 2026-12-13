@@ -37,7 +37,7 @@ export function More({ initialView = 'menu' }: { initialView?: MoreView }) {
   }
   if (view === 'regole') return <Rules back={() => setView('menu')} />;
   if (view === 'categorie') return <Categories back={() => setView('menu')} />;
-  if (view === 'backup') return <Backup back={() => setView('menu')} />;
+  if (view === 'backup') return <Backup back={() => setView('menu')} onReport={() => setView('report')} />;
   if (view === 'legale') return <Legal back={() => setView('menu')} />;
   if (view === 'feedback') return <Feedback back={() => setView('menu')} />;
   if (view === 'report') return <PeriodReport back={() => setView('menu')} />;
@@ -47,8 +47,8 @@ export function More({ initialView = 'menu' }: { initialView?: MoreView }) {
       <ProfileCard />
       <h3 className="menu-group">Sicurezza e dati</h3>
       <ul className="list card menu">
-        <li><button className="row" onClick={() => setView('report')}><span className="menu-ico"><FileBarChart size={18} strokeWidth={1.6} /></span><div><div className="row-title">Report del periodo</div><div className="row-sub">Entrate, spese e totale in PDF o Excel</div></div><span className="chev">›</span></button></li>
-        <li><button className="row" onClick={() => setView('backup')}><span className="menu-ico"><ShieldCheck size={18} strokeWidth={1.6} /></span><div><div className="row-title">Backup, password e {bioName()}</div><div className="row-sub">Esporta in PDF, Excel, CSV, JSON{notificationsSupported() ? ' · notifiche' : ''}</div></div><span className="chev">›</span></button></li>
+        <li><button className="row" onClick={() => setView('report')}><span className="menu-ico"><FileBarChart size={18} strokeWidth={1.6} /></span><div className="row-title">Report (PDF ed Excel)</div><span className="chev">›</span></button></li>
+        <li><button className="row" onClick={() => setView('backup')}><span className="menu-ico"><ShieldCheck size={18} strokeWidth={1.6} /></span><div className="row-title">Backup, password e {bioName()}</div><span className="chev">›</span></button></li>
         <li><button className="row" onClick={() => setView('legale')}><span className="menu-ico"><FileText size={18} strokeWidth={1.6} /></span><div className="row-title">Privacy e note legali</div><span className="chev">›</span></button></li>
         {adsActive() && <li><button className="row" onClick={() => void privacyOptions()}><span className="menu-ico"><ShieldCheck size={18} strokeWidth={1.6} /></span><div className="row-title">Consenso per la pubblicità</div><span className="chev">›</span></button></li>}
       </ul>
@@ -67,9 +67,9 @@ export function More({ initialView = 'menu' }: { initialView?: MoreView }) {
       <div className="card"><ThemePicker /></div>
       <h3 className="menu-group">Assistenza</h3>
       <ul className="list card menu">
-        <li><button className="row" onClick={startTour}><span className="menu-ico"><Compass size={18} strokeWidth={1.6} /></span><div><div className="row-title">Guida introduttiva</div><div className="row-sub">Rivedi dove sono le cose</div></div><span className="chev">›</span></button></li>
-        <li><button className="row" onClick={openWhatsNew}><span className="menu-ico"><Gift size={18} strokeWidth={1.6} /></span><div><div className="row-title">Novità della versione</div><div className="row-sub">Cosa è cambiato in Quadra {APP_VERSION}</div></div><span className="chev">›</span></button></li>
-        <li><button className="row" onClick={() => setView('feedback')}><span className="menu-ico"><MessageCircle size={18} strokeWidth={1.6} /></span><div><div className="row-title">Manda un feedback</div><div className="row-sub">Idee, problemi, cosa non è chiaro</div></div><span className="chev">›</span></button></li>
+        <li><button className="row" onClick={startTour}><span className="menu-ico"><Compass size={18} strokeWidth={1.6} /></span><div className="row-title">Guida introduttiva</div><span className="chev">›</span></button></li>
+        <li><button className="row" onClick={openWhatsNew}><span className="menu-ico"><Gift size={18} strokeWidth={1.6} /></span><div className="row-title">Novità della versione</div><span className="chev">›</span></button></li>
+        <li><button className="row" onClick={() => setView('feedback')}><span className="menu-ico"><MessageCircle size={18} strokeWidth={1.6} /></span><div className="row-title">Manda un feedback</div><span className="chev">›</span></button></li>
         <li><button className="row" onClick={() => void report()}><span className="menu-ico"><LifeBuoy size={18} strokeWidth={1.6} /></span><div className="row-title">Segnala un problema</div><span className="chev">›</span></button></li>
       </ul>
       <p className="muted small center">Versione {APP_VERSION} · i dati restano su questo dispositivo</p>
@@ -421,7 +421,7 @@ function Categories({ back }: { back: () => void }) {
   );
 }
 
-function Backup({ back }: { back: () => void }) {
+function Backup({ back, onReport }: { back: () => void; onReport: () => void }) {
   const { session, lock, toast } = useApp();
   const last = useQuery((d) => d.getMeta('last_backup_at'));
   const [changing, setChanging] = useState(false);
@@ -459,12 +459,12 @@ function Backup({ back }: { back: () => void }) {
         <button className="btn primary" onClick={() => void backup()}>{isIOS() ? 'Salva backup' : 'Scarica backup'}</button>
       </div>
       <BackupPasswordCard />
-      <ExportCard />
+      <ExportCard onReport={onReport} />
       <div className="card">
         <h2>Sicurezza</h2>
-        <p className="small">
+        {!isNative() && (<p className="small">
           Archiviazione protetta dal browser: {session.persisted ? 'attiva' : isIOS() && isStandalone() ? 'decide iOS (aperta dalla Home i dati non scadono, ma tieni un backup in iCloud Drive)' : 'non concessa (installa l’app sulla schermata Home per ottenerla)'}.
-        </p>
+        </p>)}
         <div className="actions left">
           <button className="btn" onClick={() => setChanging(true)}>Cambia password</button>
           <button className="btn" onClick={lock}>Blocca ora</button>

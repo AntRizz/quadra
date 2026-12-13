@@ -8,6 +8,8 @@ import { markSeen } from './WhatsNew';
 
 const DONE = 'tour_done';
 const START_EVENT = 'quadra-tour';
+/** La guida è finita o saltata: da qui può comparire la pubblicità. */
+export const TOUR_DONE_EVENT = 'quadra-tour-done';
 
 /** Fa ripartire la guida (da Altro). */
 export function startTour() {
@@ -22,15 +24,15 @@ interface Step {
 
 const STEPS: Step[] = [
   { title: 'Benvenuto in Quadra', text: 'In un minuto ti mostro dove trovi le cose. Puoi saltare quando vuoi e rivedere la guida da Altro › Guida introduttiva.' },
-  { target: 'cruscotto', title: 'Cruscotto', text: 'La situazione a colpo d’occhio: quanto hai sui conti, entrate e spese del mese, avvisi e scadenze vicine.' },
+  { target: 'cruscotto', title: 'Cruscotto', text: 'La situazione a colpo d’occhio: liquidità di oggi, la torta di entrate e spese, gli avvisi e il patrimonio.' },
   { target: 'aggiungi', title: 'Aggiungi a mano', text: 'Con il + scrivi una spesa o un’entrata appena la fai: importo, conto e categoria.' },
   { target: 'importa', title: 'Importa l’estratto conto', text: 'Carica il file della banca (CSV, Excel, XML…). Se una spesa l’avevi già scritta a mano, Quadra la segnala come possibile doppione e le unisci con un tocco.' },
-  { target: 'movimenti', title: 'Movimenti', text: 'Tutti i movimenti con ricerca e filtri. In alto trovi quelli da rivedere dopo un import: categorie da confermare e doppioni.' },
-  { target: 'conti', title: 'Conti', text: 'Conti, carte, contanti e investimenti, ognuno con il suo saldo. Toccane uno per i dettagli.' },
-  { target: 'piano', title: 'Piano', text: 'Scadenze, rate di mutui e prestiti, budget del mese e obiettivi di risparmio.' },
+  { target: 'movimenti', title: 'Movimenti', text: 'Tutti i movimenti, in lista, tabella o calendario. Scegli il periodo e la categoria; dopo un import confermi le categorie e unisci i doppioni.' },
+  { target: 'conti', title: 'Conti', text: 'Conti, carte, contanti e investimenti, ognuno con il suo colore e saldo. Qui sotto trovi anche mutui, obiettivi e immobili.' },
+  { target: 'piano', title: 'Piano', text: 'Scadenze e rate, abbonamenti, affitti e noleggi, budget del mese e previsione.' },
   { target: 'occhio', title: 'Nascondi i saldi', text: 'Tocca l’occhio per coprire tutti gli importi, ad esempio se usi Quadra davanti ad altri. Ritoccalo per vederli di nuovo.' },
-  { target: 'backup', title: 'Backup', text: 'I dati restano solo su questo telefono. Il pallino arancione ti ricorda che ci sono modifiche non ancora salvate in un file di backup: toccalo ogni tanto.' },
-  { target: 'altro', title: 'Altro', text: 'Esporta i dati in PDF, Excel, CSV o JSON, attiva le notifiche delle scadenze, cambia la password, collega Google Drive e mandaci un feedback.' },
+  { target: 'backup', title: 'Backup', text: 'I dati stanno su questo telefono (e su Google Drive, se lo colleghi). Il pallino arancione ti ricorda che ci sono modifiche non ancora salvate in un file di backup: toccalo ogni tanto.' },
+  { target: 'altro', title: 'Altro', text: 'Scarica il report in PDF o Excel, attiva le notifiche delle scadenze, cambia la password, collega Google Drive e mandaci un feedback.' },
 ];
 
 export function Tour({ onStart }: { onStart: () => void }) {
@@ -63,6 +65,7 @@ export function Tour({ onStart }: { onStart: () => void }) {
     // prima guida di un archivio nuovo: le novità della versione installata non servono
     if (!done) markSeen(db);
     void session.flush();
+    window.dispatchEvent(new Event(TOUR_DONE_EVENT));
   }, [db, session, done]);
 
   const s = step == null ? null : STEPS[step];

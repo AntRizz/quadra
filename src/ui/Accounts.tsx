@@ -1,3 +1,4 @@
+import { accountColor } from '../domain/overview';
 import { useState } from 'react';
 import { Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery, AddButton } from './common';
 import * as repo from '../domain/repo';
@@ -13,11 +14,11 @@ import { AccountKindIcon } from './icons';
 const INSTITUTIONS = ['Revolut', 'Satispay', 'BBVA', 'Poste Italiane', 'Scalable Capital', 'PayPal', 'Intesa Sanpaolo', 'UniCredit', 'BPER', 'Banco BPM', 'Crédit Agricole', 'Fineco', 'Altra banca'];
 
 // Gruppi semplici: cosa puoi spendere, cosa hai messo da parte, cosa è vincolato.
-const GROUPS: { key: string; label: string; kinds: AccountKind[]; color: string }[] = [
-  { key: 'liquidi', label: 'Da spendere', kinds: ['conto', 'carta', 'prepagata', 'pagamenti', 'contanti'], color: 'var(--s1)' },
-  { key: 'buoni', label: 'Buoni e welfare', kinds: ['buoni'], color: 'var(--s4)' },
-  { key: 'risparmio', label: 'Risparmi e investimenti', kinds: ['risparmio', 'investimenti'], color: 'var(--s3)' },
-  { key: 'previdenza', label: 'Previdenza', kinds: ['previdenza'], color: 'var(--s5)' },
+const GROUPS: { key: string; label: string; kinds: AccountKind[] }[] = [
+  { key: 'liquidi', label: 'Da spendere', kinds: ['conto', 'carta', 'prepagata', 'pagamenti', 'contanti'] },
+  { key: 'buoni', label: 'Buoni e welfare', kinds: ['buoni'] },
+  { key: 'risparmio', label: 'Risparmi e investimenti', kinds: ['risparmio', 'investimenti'] },
+  { key: 'previdenza', label: 'Previdenza', kinds: ['previdenza'] },
 ];
 
 export function Accounts() {
@@ -30,12 +31,13 @@ export function Accounts() {
   const eur = (l: repo.AccountWithBalance[]) => l.filter((a) => a.currency === 'EUR').reduce((t, a) => t + a.balance_cents, 0);
   const total = eur(live);
   const groups = GROUPS.map((g) => ({ ...g, list: live.filter((a) => g.kinds.includes(a.kind)) })).filter((g) => g.list.length);
-  const positive = groups.map((g) => Math.max(0, eur(g.list)));
-  const posSum = positive.reduce((a, b) => a + b, 0) || 1;
+  // barra del totale: una fetta per conto, con il colore scelto per quel conto
+  const bar = live.filter((a) => a.currency === 'EUR' && a.balance_cents > 0).sort((a, b) => b.balance_cents - a.balance_cents);
+  const barSum = bar.reduce((t, a) => t + a.balance_cents, 0) || 1;
   const row = (a: repo.AccountWithBalance) => (
     <li key={a.id}>
       <button className={`row acc-row ${a.archived ? 'archived' : ''}`} onClick={() => setEditing(a)}>
-        <span className="acc-tile" style={{ ['--acc' as string]: a.color ?? 'var(--muted)' }}><AccountKindIcon kind={a.kind} size={18} /></span>
+        <span className="acc-tile own" style={{ ['--acc' as string]: accountColor(a) }}><AccountKindIcon kind={a.kind} size={18} /></span>
         <div>
           <div className="row-title">{a.name}</div>
           {a.note && <div className="row-sub acc-note">{a.note}</div>}
@@ -55,13 +57,13 @@ export function Accounts() {
         <div className="card acc-hero">
           <span className="kpi-label">Totale sui conti</span>
           <div className="acc-hero-value"><Money cents={total} /></div>
-          {groups.length > 1 && (
+          {live.length > 1 && (
             <>
               <div className="nw-bar" aria-hidden="true">
-                {groups.map((g, i) => <span key={g.key} style={{ width: `${(positive[i] / posSum) * 100}%`, background: g.color }} />)}
+                {bar.map((a) => <span key={a.id} style={{ width: `${(a.balance_cents / barSum) * 100}%`, background: accountColor(a) }} />)}
               </div>
               <div className="nw-bar-legend">
-                {groups.map((g) => <span key={g.key}><i style={{ background: g.color }} />{g.label}</span>)}
+                {bar.map((a) => <span key={a.id}><i style={{ background: accountColor(a) }} />{a.name}</span>)}
               </div>
             </>
           )}

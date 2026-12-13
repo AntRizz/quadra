@@ -3,18 +3,23 @@
 import type { Db } from '../db/database';
 import * as st from './stats';
 import { periodFrom, PERIOD_LABEL, type Period } from './periods';
+import { exportSheets } from './exportData';
 import { todayIso } from './dates';
 import type { Column, ColKind, Sheet } from './exportData';
 
 const C = (title: string, kind: ColKind = 'text', width?: number): Column => ({ title, kind, width });
 
-export function reportRange(p: Period, today = todayIso(), accounts?: number[] | null): st.Range {
-  return { from: periodFrom(p, today), to: today, scope: 'tutto', accounts: accounts ?? null };
+/** Il report ha anche "Tutto": dal primo movimento a oggi. */
+export type ReportPeriod = Period | 'TUTTO';
+
+export function reportRange(p: ReportPeriod, today = todayIso(), accounts?: number[] | null, db?: Db): st.Range {
+  const from = p === 'TUTTO' ? (db ? st.firstDate(db) ?? today : today) : periodFrom(p, today);
+  return { from, to: today, scope: 'tutto', accounts: accounts ?? null };
 }
 
 /** Tabelle del report: riepilogo, spese e entrate per categoria, mese per mese, dove spendi, spese più grandi, movimenti. */
-export function reportSheets(db: Db, p: Period, today = todayIso(), accounts?: number[] | null): Sheet[] {
-  const r = reportRange(p, today, accounts);
+export function reportSheets(db: Db, p: ReportPeriod, today = todayIso(), accounts?: number[] | null): Sheet[] {
+  const r = reportRange(p, today, accounts, db);
   const tot = st.totals(db, r);
   const prev = st.totals(db, st.previousRange(r));
   const net = tot.income_cents - tot.expense_cents;
@@ -59,6 +64,13 @@ export function reportSheets(db: Db, p: Period, today = todayIso(), accounts?: n
   return sheets;
 }
 
-export function reportTitle(p: Period): string {
-  return `Report ${PERIOD_LABEL[p]}`;
+/** Il report completo: il periodo più la situazione di oggi (conti, finanziamenti, scadenze, obiettivi). */
+export function fullReportSheets(db: Db, p: ReportPeriod, today = todayIso(), accounts?: number[] | null): Sheet[] {
+  const now = exportSheets(db, { from: null, to: null, label: '' }, today).filter((s) => s.name !== 'Movimenti');
+  const period = reportSheets(db, p, today, accounts);
+  return [...period.slice(0, -1), ...now, period[period.length - 1]];
+}
+
+export function reportTitle(p: ReportPeriod): string {
+  return p === 'TUTTO' ? 'Panoramica, tutti i movimenti' : `Panoramica, ${PERIOD_LABEL[p]}`;
 }

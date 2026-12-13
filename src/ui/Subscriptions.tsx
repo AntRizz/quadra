@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { AccountSelect, Empty, Field, Money, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery, Help } from './common';
+import { AccountSelect, Empty, Field, Money, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery, RecurrenceBar, Help } from './common';
 import * as subs from '../domain/subscriptions';
-import { saveReminder } from '../domain/planRepo';
+import { saveReminder, similarReminders } from '../domain/planRepo';
+import { DuplicatesSheet, type Duplicates } from './Duplicates';
 import { RECURRENCES, type Recurrence, type Reminder } from '../domain/plans';
 import { addMonths, formatDate, todayIso } from '../domain/dates';
 import { formatCents } from './privacy';
@@ -13,6 +14,7 @@ export function SubscriptionsView() {
   const [open, setOpen] = useState<subs.Subscription | null>(null);
   const [showOff, setShowOff] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [dup, setDup] = useState<Duplicates | null>(null);
   const active = list.filter((s) => s.active && s.kind === 'abbonamento');
   const fixed = list.filter((s) => s.active && s.kind === 'fissa');
   const off = list.filter((s) => !s.active);
@@ -34,9 +36,7 @@ export function SubscriptionsView() {
         </div>
       )}
       {!list.length ? (
-        <Empty>
-          Qui compaiono da soli gli abbonamenti e le spese che si ripetono (streaming, palestra, telefono, assicurazioni…): li riconosco quando lo stesso addebito torna a intervalli regolari, dopo circa 3 mesi di movimenti importati. Puoi anche aggiungerli subito a mano con la data di rinnovo: entrano nel piano e, quando l&rsquo;import li ritrova, li collego a quello che hai scritto.
-        </Empty>
+        <Empty>Nessun abbonamento.</Empty>
       ) : (
         <>
         {active.length > 0 && <h3>Abbonamenti e bollette</h3>}
@@ -59,9 +59,9 @@ export function SubscriptionsView() {
         </>
       )}
       {ignored.length > 0 && <IgnoredList items={ignored} />}
-      <div className="help-inline"><Help>Riconosciuti dai movimenti (stesso esercente, importo simile, a intervalli regolari) oppure aggiunti a mano. Quelli a mano entrano subito nel piano; quando l&rsquo;import trova gli stessi addebiti li collego, senza doppioni. Toccane uno per modificarlo, interromperlo o toglierlo.</Help></div>
       {open && <SubSheet s={open} onClose={() => setOpen(null)} />}
-      {adding && <ManualSubSheet onClose={() => setAdding(false)} />}
+      {adding && <ManualSubSheet onClose={() => setAdding(false)} onDuplicates={setDup} />}
+      {dup && <DuplicatesSheet {...dup} onClose={() => setDup(null)} />}
     </>
   );
 }
@@ -168,7 +168,7 @@ function IgnoredList({ items }: { items: subs.Subscription[] }) {
 const SUB_RECURRENCES = RECURRENCES.filter((r) => r.value !== 'nessuna');
 
 /** Abbonamento a mano: nome, importo, ogni quanto, conto e data del prossimo rinnovo. */
-function ManualSubSheet({ edit, onClose }: { edit?: Reminder; onClose: () => void }) {
+function ManualSubSheet({ edit, onClose, onDuplicates }: { edit?: Reminder; onClose: () => void; onDuplicates?: (d: Duplicates) => void }) {
   const { db, toast } = useApp();
   const [title, setTitle] = useState(edit?.title ?? '');
   const [amount, setAmount] = useState(edit?.amount_cents ? centsToInput(Math.abs(edit.amount_cents)) : '');
@@ -181,8 +181,10 @@ function ManualSubSheet({ edit, onClose }: { edit?: Reminder; onClose: () => voi
     const c = inputToCents(amount.replace(/^-/, ''));
     if (c == null || c <= 0) return setError('Importo non valido (es. 9,99).');
     if (!date) return setError('Scegli la data del prossimo rinnovo.');
-    subs.saveManualSubscription(db, { title, amount_cents: c, recurrence: rec, account_id: account, due_date: date }, edit?.id);
-    toast(edit ? 'Abbonamento aggiornato.' : `Aggiunto: rinnovo il ${formatDate(date)}, già nel piano.`);
+    const id = subs.saveManualSubscription(db, { title, amount_cents: c, recurrence: rec, account_id: account, due_date: date }, edit?.id);
+    const items = similarReminders(db, { title, amounts: [c], excludeId: id });
+    if (items.length && onDuplicates) onDuplicates({ items, name: title.trim() });
+    else toast(edit ? 'Abbonamento aggiornato.' : `Aggiunto: rinnovo il ${formatDate(date)}, già nel piano.`);
     onClose();
   }
   return (
@@ -199,9 +201,9 @@ function ManualSubSheet({ edit, onClose }: { edit?: Reminder; onClose: () => voi
         </Field>
       </div>
       <Field label="Ogni quanto" group>
-        <Segmented label="Ogni quanto" value={rec} onChange={setRec} options={SUB_RECURRENCES.map((r) => ({ value: r.value, label: r.label.replace('Ogni ', '') }))} />
+        <RecurrenceBar value={rec} onChange={setRec} options={SUB_RECURRENCES} />
       </Field>
-      <Field label="Da quale conto" hint="Serve a riconoscere gli addebiti all'import e a contarlo nella liquidità di quel conto.">
+      <Field label="Da quale conto">
         <AccountSelect value={account} onChange={setAccount} placeholder="Nessuno" />
       </Field>
       {error && <p className="error">{error}</p>}

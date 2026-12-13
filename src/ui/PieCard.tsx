@@ -88,7 +88,6 @@ export function PieCard({ accounts }: { accounts: number[] | null }) {
           <ShareList items={items} onPick={pick} more={(it) => (!parent && split !== 'totale' && rows.find((x) => (x.id ?? 'none') === it.key)?.hasChildren ? <span className="drill"> ›</span> : null)} />
         </div>
       )}
-      {split !== 'totale' && !parent && items.length > 0 && <p className="muted small">Tocca un gruppo per vedere le sue voci.</p>}
     </div>
   );
 }

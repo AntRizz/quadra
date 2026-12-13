@@ -57,7 +57,8 @@ export function CalendarView({ accountId, onOpen, onNew }: { accountId: number[]
         <div className="cal-sum">
           <span>Entrate <strong className="pos">{formatCents(cal.income_cents)}</strong></span>
           <span>Uscite <strong className="neg">{formatCents(cal.expense_cents)}</strong></span>
-          {cal.planned_cents !== 0 && <span>In arrivo <strong>{formatCents(cal.planned_cents)}</strong></span>}
+          {cal.planned_in_cents > 0 && <span>Da incassare <strong className="pos">{formatCents(cal.planned_in_cents)}</strong></span>}
+          {cal.planned_out_cents > 0 && <span>Da pagare <strong className="neg">{formatCents(cal.planned_out_cents)}</strong></span>}
         </div>
         <div className="cal-grid" role="grid" aria-label="Calendario dei movimenti">
           {GG.map((g, i) => <div key={i} className="cal-dow" aria-hidden="true">{g}</div>)}
@@ -104,7 +105,7 @@ export function CalendarView({ accountId, onOpen, onNew }: { accountId: number[]
                   <div>
                     <div className="row-title">{p.title}</div>
                     <div className="row-sub">{p.source === 'rata' ? 'rata in arrivo' : p.date < today ? `scaduta il ${formatDate(p.date)}` : 'scadenza in arrivo'}</div>
-                    {p.amount_cents != null && <div className={`row-sub plan-acc ${p.account_id == null ? 'todo' : ''}`}>{accountLabel(p, names)} <span className="chev" aria-hidden="true">›</span></div>}
+                    {p.amount_cents != null && <div className={`row-sub plan-acc ${p.account_id == null ? 'todo' : ''}`}>{accountLabel(p, names)}</div>}
                   </div>
                   {p.amount_cents != null ? <Money cents={p.amount_cents} signed /> : <span className="muted small">promemoria</span>}
                 </button>

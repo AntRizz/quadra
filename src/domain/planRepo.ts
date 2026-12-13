@@ -632,7 +632,58 @@ export function matchPlans(db: Db, txIds: number[]): MatchResult {
   return { reminders, installments };
 }
 
-/** Rate già abbinate a un movimento importato (numeri di rata). */
+const PAID_KEY = (loanId: number) => `paid_installments:${loanId}`;
+
+/** Rate segnate a mano come pagate, senza movimento (arriverà con l'import). */
+function markedInstallments(db: Db, loanId: number): number[] {
+  try {
+    return JSON.parse(db.getMeta(PAID_KEY(loanId)) ?? '[]') as number[];
+  } catch {
+    return [];
+  }
+}
+
+/** Rate già pagate: abbinate a un movimento, oppure segnate a mano (numeri di rata). */
 export function paidInstallments(db: Db, loanId: number): Set<number> {
-  return new Set(db.all<{ plan_ref: string }>('SELECT plan_ref FROM transactions WHERE plan_ref LIKE ?', [`l:${loanId}:%`]).map((r) => Number(r.plan_ref.split(':')[2])));
+  const matched = db.all<{ plan_ref: string }>('SELECT plan_ref FROM transactions WHERE plan_ref LIKE ?', [`l:${loanId}:%`]).map((r) => Number(r.plan_ref.split(':')[2]));
+  return new Set([...matched, ...markedInstallments(db, loanId)]);
+}
+
+/** Segna pagata una rata dell'agenda (chiave "l<id>-<n>"); può anche registrare il movimento. */
+export function completeInstallment(db: Db, it: AgendaItem, opts: { record?: boolean; date?: string } = {}) {
+  const loanId = it.loan_id;
+  if (loanId == null) return;
+  const n = Number(it.key.split('-')[1]);
+  const loan = listLoans(db).find((l) => l.id === loanId);
+  if (!loan || paidInstallments(db, loanId).has(n)) return;
+  db.transaction(() => {
+    if (opts.record && it.account_id != null && it.amount_cents) {
+      const label = loanScopeOf(db, loan) === 'impresa' ? IMPRESA_LOAN_CATEGORY : LOAN_CATEGORY[loan.kind] ?? '';
+      const cat = db.get<{ id: number }>(`SELECT c.id FROM categories c JOIN categories p ON p.id = c.parent_id WHERE p.name || ' › ' || c.name = ?`, [label])?.id ?? null;
+      db.run(
+        'INSERT INTO transactions (account_id, date, amount_cents, description, category_id, category_source, plan_ref) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [it.account_id, opts.date ?? todayIso(), it.amount_cents, it.title, cat, cat ? 'regola' : null, `l:${loanId}:${n}`],
+        false,
+      );
+    } else {
+      db.setMeta(PAID_KEY(loanId), JSON.stringify([...markedInstallments(db, loanId), n]));
+    }
+    db.run('DELETE FROM plan_accounts WHERE item_key = ?', [it.key], false);
+  });
+}
+
+/**
+ * Scadenze ricorrenti scritte a mano che sembrano la stessa spesa di un affitto, noleggio o abbonamento
+ * appena salvato (stesso importo, nome simile o, per la casa, "affitto/condominio"): chi usa l'app può eliminarle.
+ */
+export function similarReminders(db: Db, o: { title: string; amounts: number[]; home?: boolean; excludeId: number }): Reminder[] {
+  const words = (s: string) => s.toLowerCase().split(/[^a-zàèéìòù0-9]+/).filter((w) => w.length > 3);
+  const mine = words(o.title);
+  return listReminders(db).filter((r) => {
+    if (r.id === o.excludeId || r.kind || r.recurrence === 'nessuna' || !r.amount_cents || r.amount_cents >= 0) return false;
+    const want = -r.amount_cents;
+    const sameAmount = o.amounts.some((a) => a > 0 && Math.abs(a - want) <= Math.max(100, a * 0.03));
+    const sameName = words(r.title).some((w) => mine.includes(w));
+    return sameAmount || sameName || (!!o.home && /affitt|canone|condomin|pigion/i.test(r.title));
+  });
 }

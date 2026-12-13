@@ -5,7 +5,7 @@ import { todayIso } from '../domain/dates';
 import { LockScreen } from './LockScreen';
 import { ArrowLeftRight, CalendarClock, Ellipsis, Eye, EyeOff, LayoutDashboard, Upload, Wallet, type LucideIcon } from 'lucide-react';
 import { setAmountsHidden, useAmountsHidden } from './privacy';
-import { Tour } from './Tour';
+import { Tour, TOUR_DONE_EVENT } from './Tour';
 import { ErrorBoundary } from './ErrorBoundary';
 import { activeProfile } from '../storage/profiles';
 import { setCurrentProfile } from '../storage/idb';
@@ -95,9 +95,16 @@ export function App() {
   const [subActive, setSubActive] = useState(false);
   // finché Google Play non risponde ('checking') niente banner: un abbonato non deve vederlo nemmeno per un attimo
   useEffect(() => subscribeBilling((st) => setSubActive(st.state === 'active' || st.state === 'checking')), []);
+  // e mai prima che la guida introduttiva sia finita (o saltata)
+  const [tourEnds, setTourEnds] = useState(0);
   useEffect(() => {
-    setBanner(!!session && !session.ephemeral && !subActive && AD_TABS.has(tab));
-  }, [session, subActive, tab]);
+    const on = () => setTourEnds((n) => n + 1);
+    window.addEventListener(TOUR_DONE_EVENT, on);
+    return () => window.removeEventListener(TOUR_DONE_EVENT, on);
+  }, []);
+  useEffect(() => {
+    setBanner(!!session && !session.ephemeral && !subActive && AD_TABS.has(tab) && session.db.getMeta('tour_done') != null);
+  }, [session, subActive, tab, tourEnds]);
 
   // un'altra finestra chiede l'archivio: salvo, chiudo e lo cedo
   useEffect(() => {

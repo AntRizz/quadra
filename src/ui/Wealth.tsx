@@ -36,7 +36,7 @@ export function LoansSection() {
                   <div className="row-sub">
                     {l.status.paid}/{l.status.schedule.length} rate · {l.status.next ? `prossima ${formatDate(l.status.next.date)} ${formatCents(l.status.next.payment_cents)}` : 'estinto'}
                   </div>
-                  {l.status.next && <div className={`row-sub plan-acc ${l.account_id == null ? 'todo' : ''}`}>{l.account_id != null && names.get(l.account_id) ? `rate da ${names.get(l.account_id)}` : 'conto delle rate da scegliere'} <span className="chev" aria-hidden="true">›</span></div>}
+                  {l.status.next && <div className={`row-sub plan-acc ${l.account_id == null ? 'todo' : ''}`}>{l.account_id != null && names.get(l.account_id) ? `Rate da ${names.get(l.account_id)}` : 'Conto delle rate da scegliere'}</div>}
                 </div>
                 <Money cents={-l.status.residual_cents} />
               </button>
