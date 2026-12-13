@@ -183,7 +183,7 @@ function ManualSubSheet({ edit, onClose, onDuplicates }: { edit?: Reminder; onCl
     if (!date) return setError('Scegli la data del prossimo rinnovo.');
     const id = subs.saveManualSubscription(db, { title, amount_cents: c, recurrence: rec, account_id: account, due_date: date }, edit?.id);
     const items = similarReminders(db, { title, amounts: [c], excludeId: id });
-    if (items.length && onDuplicates) onDuplicates({ items, name: title.trim() });
+    if (items.length && onDuplicates) onDuplicates({ items, name: title.trim(), amounts: [c] });
     else toast(edit ? 'Abbonamento aggiornato.' : `Aggiunto: rinnovo il ${formatDate(date)}, già nel piano.`);
     onClose();
   }

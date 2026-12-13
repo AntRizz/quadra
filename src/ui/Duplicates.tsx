@@ -9,11 +9,16 @@ import { formatCents } from './privacy';
 export interface Duplicates {
   items: Reminder[];
   name: string;
+  /** importi della spesa appena salvata: si propongono già spuntate solo le scadenze con lo stesso importo */
+  amounts: number[];
 }
 
-export function DuplicatesSheet({ items, name, onClose }: Duplicates & { onClose: () => void }) {
+const sameAmount = (r: Reminder, amounts: number[]) =>
+  amounts.some((a) => a > 0 && Math.abs(a + (r.amount_cents ?? 0)) <= Math.max(100, a * 0.03));
+
+export function DuplicatesSheet({ items, name, amounts, onClose }: Duplicates & { onClose: () => void }) {
   const { db, toast } = useApp();
-  const [picked, setPicked] = useState(() => new Set(items.map((r) => r.id)));
+  const [picked, setPicked] = useState(() => new Set(items.filter((r) => sameAmount(r, amounts)).map((r) => r.id)));
   const flip = (id: number) => {
     const next = new Set(picked);
     if (!next.delete(id)) next.add(id);

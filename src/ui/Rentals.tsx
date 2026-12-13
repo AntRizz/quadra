@@ -128,8 +128,10 @@ function RentalSheet({ r, onClose, onCloseContract, onDuplicates }: { r: rent.Re
       buyout_cents: nums.buyout, buyout_planned: buyPlan && nums.buyout > 0,
     };
     const id = rent.saveRental(db, { title, amount_cents: c, recurrence: rec, account_id: account, due_date: due, end_date: endDate || null, details }, r?.id);
-    const items = similarReminders(db, { title, amounts: [c, c + nums.extra, nums.extra], home: type === 'casa', excludeId: id });
-    if (items.length) onDuplicates({ items, name: title.trim() });
+    // solo per un contratto nuovo: a ogni modifica la domanda tornerebbe anche dopo "No, tienile"
+    const amounts = [c, c + nums.extra, nums.extra];
+    const items = r ? [] : similarReminders(db, { title, amounts, home: type === 'casa', excludeId: id });
+    if (items.length) onDuplicates({ items, name: title.trim(), amounts });
     else toast(r ? 'Contratto aggiornato.' : 'Contratto aggiunto: i canoni sono nel piano.');
     onClose();
   }
