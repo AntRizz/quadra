@@ -5,7 +5,7 @@ import { appLike, bioWith, isIOS, isStandalone, pickerAccept } from '../platform
 import { ThemeButton } from './theme';
 import { isNative } from '../platform/native';
 import { bioErrorMessage } from './bioMessages';
-import { createVault, finishPasswordRestore, hasVault, openDemo, restoreBackup, unlockVault, wipeDevice, type SaveCb, type Session } from './session';
+import { createVault, finishPasswordRestore, hasVault, openDemo, restoreBackup, unlockVault, verifyPin, wipeDevice, type SaveCb, type Session } from './session';
 import { PROFILE_COLORS, findByUser, initials, listProfiles, newProfileId, profileUser, selectProfile, uniqueUser, type Profile } from '../storage/profiles';
 import { normalizeUser, passwordProblem, suggestPassword, userFromName } from '../crypto/password';
 import { AccountCancelledError, NoSavedPasswordError, googleAtCreate, googleAvailable, googleToken, passwordManagerAvailable, preloadGoogle, savePassword, savedPassword } from '../platform/account';
@@ -17,7 +17,7 @@ import { NotAVaultError, WrongPinError, isPasswordBackup } from '../crypto/vault
 import { readDeviceBackup } from '../platform/deviceBackup';
 import { NoRecoveryError, WrongRecoveryCodeError, hasRecovery, pinFromRecovery } from '../crypto/recovery';
 
-type Mode = 'unlock' | 'create' | 'restore' | 'device' | 'forgot' | 'newpin';
+type Mode = 'unlock' | 'create' | 'restore' | 'device' | 'forgot' | 'newpin' | 'delete';
 
 export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasData: boolean; onOpen: (s: Session) => void; onSave: SaveCb }) {
   // profili del telefono: ognuno con il suo archivio e il suo PIN
@@ -404,6 +404,29 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
       <KeyRound size={14} strokeWidth={1.8} /> Suggerisci una password efficace
     </button>
   );
+  // elimina il profilo scelto, confermando con la sua password (l'ultimo profilo non si elimina da qui)
+  async function deleteProfile(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    if (profiles.length < 2) return setError('È l’unico profilo sul telefono: non si può eliminare.');
+    setBusy(true);
+    try {
+      if (!(await verifyPin(pin))) return setError('Password errata.');
+      await wipeDevice();
+      const rest = await listProfiles();
+      setProfiles(rest);
+      if (rest.length) {
+        await selectProfile(rest[0].id);
+        await pick(rest[0].id);
+      } else setMode('create');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+      setPin('');
+    }
+  }
+  const curName = profiles.find((p) => p.id === cur)?.name ?? 'questo profilo';
 
   return (
     <main className="lock">
@@ -490,12 +513,25 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
             <button className="btn primary wide" disabled={busy}>{busy ? 'Attendi…' : 'Salva la password ed entra'}</button>
           </form>
         )}
+        {mode === 'delete' && (
+          <form onSubmit={(e) => void deleteProfile(e)}>
+            <h2 className="lock-sub">Elimina {curName}</h2>
+            <p className="warn">Il profilo <strong>{curName}</strong> verrà cancellato per sempre da questo telefono: conti, movimenti, piani e impostazioni. Gli altri profili restano.</p>
+            <label className="field">
+              <span className="field-label">Password di {curName}, per confermare</span>
+              <input type="password" autoComplete="current-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={pin} onChange={(e) => setPin(e.target.value)} autoFocus />
+            </label>
+            {error && <p className="error" role="alert">{error}</p>}
+            <button className="btn danger wide" disabled={busy || !pin}>{busy ? 'Attendi…' : 'Elimina per sempre'}</button>
+            <p className="muted small">Password dimenticata? Torna indietro e usa &ldquo;Ho dimenticato la password&rdquo;: da lì puoi eliminarlo anche senza.</p>
+          </form>
+        )}
         {mode === 'unlock' && passwordManagerAvailable() && (
           <button type="button" className="btn wide pw-saved" disabled={busy} onClick={() => void useSaved()}>
             <KeyRound size={16} strokeWidth={1.8} /> Usa la password salvata
           </button>
         )}
-        {mode !== 'forgot' && mode !== 'newpin' && <form onSubmit={submit}>
+        {mode !== 'forgot' && mode !== 'newpin' && mode !== 'delete' && <form onSubmit={submit}>
           {mode === 'restore' && googleAvailable() && (
             <div className="drive-restore">
               <button type="button" className={file ? 'btn wide' : 'btn primary wide'} disabled={busy || driveBusy} onClick={() => void openDrive()}>
@@ -582,7 +618,7 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
         </form>}
         <div className="lock-links">
           {mode === 'create' && !profiles.length && googleAvailable() && <button className="link" onClick={() => { setMode('restore'); void openDrive(); }}>Hai già usato Quadra? Ritrova i tuoi dati con Google</button>}
-          {mode !== 'restore' && mode !== 'newpin' && <button className="link" onClick={() => setMode('restore')}>Ripristina da un backup{googleAvailable() ? ' (Google Drive o file)' : ' (file)'}</button>}
+          {mode !== 'restore' && mode !== 'newpin' && mode !== 'delete' && <button className="link" onClick={() => setMode('restore')}>Ripristina da un backup{googleAvailable() ? ' (Google Drive o file)' : ' (file)'}</button>}
           {mode === 'restore' && <button className="link" onClick={() => setMode(hasData ? 'unlock' : found ? 'device' : 'create')}>Indietro</button>}
           {mode === 'device' && <button className="link" onClick={() => setMode('create')}>Inizia da zero</button>}
           {mode === 'create' && newFrom && <button className="link" onClick={() => void pick(newFrom)}>Annulla</button>}
@@ -590,6 +626,8 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
           {mode === 'create' && found && <button className="link" onClick={() => setMode('device')}>Riapri la copia trovata</button>}
           {hasData && mode === 'unlock' && <button className="link" onClick={() => { setError(null); setMode('forgot'); }}>Ho dimenticato la password</button>}
           {mode === 'forgot' && <button className="link" onClick={() => { setError(null); setMode('unlock'); }}>Indietro</button>}
+          {hasData && mode === 'unlock' && profiles.length > 1 && <button className="link danger" onClick={() => { setError(null); setPin(''); setMode('delete'); }}>Elimina questo profilo</button>}
+          {mode === 'delete' && <button className="link" onClick={() => { setError(null); setPin(''); setMode('unlock'); }}>Indietro</button>}
           {mode === 'forgot' && <button className="link danger" onClick={wipe}>{profiles.length > 1 ? 'Cancella questo profilo' : 'Ricomincia da zero (cancella tutto)'}</button>}
         </div>
         {hasData && mode === 'restore' && <p className="warn">Il ripristino sostituisce i dati attuali di questo telefono.</p>}
