@@ -219,7 +219,7 @@ async function askPin(): Promise<string> {
     } catch (e) {
       if (errCode(e) === 'INVALID') {
         await disableBiometric();
-        throw new BiometricUnsupportedError('Le impronte del telefono sono cambiate: entra con il PIN e riattiva l’impronta.');
+        throw new BiometricUnsupportedError('Le impronte del telefono sono cambiate: entra con la password e riattiva l’impronta.');
       }
       throw nativeBioError(e);
     }

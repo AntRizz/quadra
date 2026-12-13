@@ -1,12 +1,15 @@
-// Profili sullo stesso telefono: nome e colore, niente email e niente server.
+// Profili sullo stesso telefono: nome, nome utente e colore, niente email e niente server.
 // Ogni profilo ha il suo archivio cifrato con il suo PIN (vedi idb.ts). L'elenco qui sotto contiene solo
 // nome e colore, per mostrarli nella schermata di accesso; i dati restano nell'archivio cifrato.
 import { getShared, putShared, setCurrentProfile, vaultExists } from './idb';
+import { normalizeUser, userFromName } from '../crypto/password';
 
 export interface Profile {
   id: string;
   name: string;
   color: string;
+  /** nome utente per l'accesso (dalla 1.11); i profili più vecchi lo ricevono dal nome alla prima apertura */
+  user?: string;
 }
 
 export const PROFILE_COLORS = ['#a9503a', '#296c97', '#2f9a9e', '#d29b41', '#924e87', '#8aa33a', '#782c39', '#5d5d6e'];
@@ -62,6 +65,25 @@ export async function newProfileId(): Promise<string> {
   do id = `p${Math.random().toString(36).slice(2, 8)}`;
   while (list.some((p) => p.id === id));
   return id;
+}
+
+/** Nome utente con cui si entra nel profilo (quello salvato, oppure ricavato dal nome). */
+export function profileUser(p: Pick<Profile, 'name' | 'user'>): string {
+  return p.user || userFromName(p.name);
+}
+
+/** Profilo con questo nome utente (maiuscole e spazi ai lati non contano). */
+export function findByUser(list: Profile[], user: string): Profile | undefined {
+  const u = normalizeUser(user);
+  return u ? list.find((p) => normalizeUser(profileUser(p)) === u) : undefined;
+}
+
+/** Nome utente libero su questo telefono: se è già preso da un altro profilo aggiunge un numero. */
+export function uniqueUser(list: Profile[], wanted: string, selfId?: string): string {
+  const base = normalizeUser(wanted) || 'quadra';
+  let u = base;
+  for (let n = 2; list.some((p) => p.id !== selfId && normalizeUser(profileUser(p)) === u); n++) u = `${base}${n}`;
+  return u;
 }
 
 export function initials(name: string): string {

@@ -18,7 +18,7 @@ export interface VaultKey {
 
 export class WrongPinError extends Error {
   constructor() {
-    super('PIN errato o file danneggiato');
+    super('Password errata o file danneggiato');
   }
 }
 

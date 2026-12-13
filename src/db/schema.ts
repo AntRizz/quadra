@@ -454,6 +454,14 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE reminders ADD COLUMN details TEXT;
   UPDATE reminders SET kind = 'abbonamento' WHERE notes = 'Abbonamento riconosciuto dai movimenti';
   `,
+  // v22: conto di una sola voce pianificata (una rata, una scadenza, l'acconto IMU) diverso da quello della serie;
+  // account_id NULL = per questa voce nessun conto. Cancellando il conto la voce torna al conto della serie.
+  `
+  CREATE TABLE plan_accounts (
+    item_key TEXT PRIMARY KEY,
+    account_id INTEGER REFERENCES accounts(id) ON DELETE CASCADE
+  );
+  `,
 ];
 
 /** SQL per caricare le categorie di partenza (solo al primo avvio). */

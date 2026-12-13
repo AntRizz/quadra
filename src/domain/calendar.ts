@@ -20,6 +20,9 @@ export interface CalendarMonth {
   income_cents: number;
   expense_cents: number;
   planned_cents: number;
+  /** quanto entra e quanto esce tra le voci in arrivo (entrambi positivi) */
+  planned_in_cents: number;
+  planned_out_cents: number;
 }
 
 export function calendarMonth(db: Db, month: string, today = todayIso(), accountId?: number | number[] | null): CalendarMonth {
@@ -48,7 +51,7 @@ export function calendarMonth(db: Db, month: string, today = todayIso(), account
     if (r.amount_cents > 0) { d.income_cents += r.amount_cents; inc += r.amount_cents; }
     else { d.expense_cents -= r.amount_cents; exp -= r.amount_cents; }
   }
-  let planned = 0;
+  let planned = 0, plannedIn = 0, plannedOut = 0;
   if (to >= today) {
     for (const it of agenda(db, from < today ? today : from, to)) {
       // con dei conti scelti in alto: solo scadenze e rate che partono da quei conti
@@ -57,9 +60,12 @@ export function calendarMonth(db: Db, month: string, today = todayIso(), account
       const date = it.date < today ? today : it.date;
       if (date < from || date > to) continue;
       days[Number(date.slice(8, 10)) - 1].planned.push(it);
-      planned += it.amount_cents ?? 0;
+      const c = it.amount_cents ?? 0;
+      planned += c;
+      if (c > 0) plannedIn += c;
+      else plannedOut -= c;
     }
   }
   const offset = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7;
-  return { month, offset, days, income_cents: inc, expense_cents: exp, planned_cents: planned };
+  return { month, offset, days, income_cents: inc, expense_cents: exp, planned_cents: planned, planned_in_cents: plannedIn, planned_out_cents: plannedOut };
 }

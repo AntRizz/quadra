@@ -1,18 +1,13 @@
-import { Suspense, lazy, useState } from 'react';
-import { AccountDot, Empty, Money, Segmented, useApp, useQuery } from './common';
-import { PaceCard } from './Pace';
-import { LiquidityCard, NetWorthHistory, OutlookKpis } from './Outlook';
-// statistiche e grafici: caricati alla prima apertura
-const StatsPage = lazy(() => import('./Stats').then((m) => ({ default: m.StatsPage })));
-import { buildDashboard, type MonthFlow, type CategorySpend } from '../domain/reports';
-import { formatMonth } from '../domain/dates';
+import { useState } from 'react';
+import { Money, useApp, useQuery } from './common';
+import { OutlookKpis } from './Outlook';
+import { PieCard } from './PieCard';
+import { buildDashboard } from '../domain/reports';
 import { formatCents, maskText } from './privacy';
-import { compactEuro } from './charts';
 import type { GoOpts, Tab } from './App';
 import { alerts, netWorth } from '../domain/planRepo';
 import { AccountStrip, useSelectedAccounts } from './Selection';
 import { Help, Sheet, Toggle } from './common';
-import { CatIcon } from './icons';
 import { GoalsMini } from './Goals';
 import { AvailableCard } from './Available';
 import { Onboarding } from './Onboarding';
@@ -20,23 +15,6 @@ import { useEffect } from 'react';
 import { applyGoalPlans } from '../domain/month';
 import { todayIso } from '../domain/dates';
 
-type View = 'home' | 'stat';
-const VKEY = 'quadra-dash-view';
-function loadView(): View {
-  try { return localStorage.getItem(VKEY) === 'stat' ? 'stat' : 'home'; } catch { return 'home'; }
-}
-function ViewSwitch({ view, onChange }: { view: View; onChange: (v: View) => void }) {
-  return (
-    <div className="view-switch">
-      <Segmented
-        label="Vista"
-        value={view}
-        onChange={(v) => { onChange(v); try { localStorage.setItem(VKEY, v); } catch { /* comodità */ } window.scrollTo(0, 0); }}
-        options={[{ value: 'home', label: 'Panoramica' }, { value: 'stat', label: '📊 Statistiche' }]}
-      />
-    </div>
-  );
-}
 
 export function Dashboard({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
   const sel = useSelectedAccounts();
@@ -49,29 +27,16 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
   const [layout, setLayout] = useState<Card[]>(() => loadLayout(db));
   const [custom, setCustom] = useState(false);
   const al = useQuery((db) => alerts(db));
-  const cur = d.months.at(-1)!;
   const { session } = useApp();
   // nei dati di esempio non c'è niente da salvare
   const backupOld = !session.ephemeral && (d.lastBackupDays == null || d.lastBackupDays >= 7);
-  const [view, setView] = useState<View>(loadView);
   const recoveryAck = useQuery((db) => db.getMeta('recovery_ack'));
 
   const anyAccount = useQuery((db) => (db.get<{ n: number }>('SELECT COUNT(*) AS n FROM accounts')?.n ?? 0) > 0);
   if (!anyAccount) return <Onboarding go={go} />;
 
-  if (view === 'stat') {
-    return (
-      <section className="page">
-        <ViewSwitch view={view} onChange={setView} />
-        <AccountStrip />
-        <Suspense fallback={<p className="muted center">Caricamento…</p>}><StatsPage /></Suspense>
-      </section>
-    );
-  }
-
   return (
     <section className="page">
-      <ViewSwitch view={view} onChange={setView} />
       <AccountStrip />
       {backupOld && (
         <button className="banner" onClick={() => go('altro', { moreView: 'backup' })}>
@@ -79,7 +44,7 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
         </button>
       )}
       {!session.ephemeral && !recoveryAck && (
-        <button className="banner" onClick={() => go('altro', { moreView: 'backup' })}>Salva il codice di recupero del PIN →</button>
+        <button className="banner" onClick={() => go('altro', { moreView: 'backup' })}>Salva il codice di recupero della password →</button>
       )}
       {d.uncategorized > 0 && !sel && (
         <button className="banner soft" onClick={() => go('movimenti', { uncategorized: true })}>
@@ -122,100 +87,47 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
             <NetWorthBar nw={nw} />
           </div>
         );
-      case 'kpi':
-        return (
-          <div className="kpis">
-            <div className="kpi">
-              <span className="kpi-label">Liquidità</span>
-              <span className="kpi-value"><Money cents={d.liquidity_cents} /></span>
-            </div>
-            <div className="kpi">
-              <span className="kpi-label">Investimenti</span>
-              <span className="kpi-value"><Money cents={d.investments_cents} /></span>
-            </div>
-            <div className="kpi">
-              <span className="kpi-label">Entrate {formatMonth(cur.month)}</span>
-              <span className="kpi-value"><Money cents={cur.income_cents} /></span>
-              {cur.ext_in_cents > 0 && <span className="kpi-sub">+ {formatCents(cur.ext_in_cents)} da altri tuoi conti</span>}
-            </div>
-            <div className="kpi">
-              <span className="kpi-label">Uscite {formatMonth(cur.month)}</span>
-              <span className="kpi-value"><Money cents={-cur.expense_cents} /></span>
-              {cur.ext_out_cents > 0 && <span className="kpi-sub">+ {formatCents(cur.ext_out_cents)} verso altri tuoi conti</span>}
-            </div>
-          </div>
-        );
       case 'previsioni':
         return <OutlookKpis onOpenPlan={() => go('piano')} />;
       case 'obiettivi':
         return <GoalsMini onOpen={() => go('piano')} />;
-      case 'liquidita':
-        return <LiquidityCard />;
-      case 'storico':
-        return <NetWorthHistory />;
-      case 'ritmo':
-        return <PaceCard />;
-      case 'flussi':
-        return (
-          <div className="card">
-            <h2>Entrate e uscite, ultimi 6 mesi</h2>
-            <FlowChart months={d.months} />
-          </div>
-        );
-      case 'categorie':
-        return (
-          <div className="card">
-            <h2>Dove vanno i soldi in {formatMonth(d.currentMonth)}</h2>
-            {d.topCategories.length ? <SpendBars items={d.topCategories} /> : <Empty>Nessuna spesa questo mese.</Empty>}
-          </div>
-        );
-      case 'conti':
-        return (
-          <div className="card">
-            <h2>Conti</h2>
-            <ul className="list">
-              {d.accounts.map((a) => (
-                <li key={a.id} className="row">
-                  <div>
-                    <div className="row-title"><AccountDot color={a.color} />{a.name}</div>
-                    <div className="row-sub">{a.note || a.institution || a.kind}{a.last_date ? ` · ultimo movimento ${a.last_date.split('-').reverse().join('/')}` : ''}</div>
-                  </div>
-                  <Money cents={a.balance_cents} currency={a.currency} />
-                </li>
-              ))}
-            </ul>
-          </div>
-        );
+      case 'torta':
+        return <PieCard accounts={sel} />;
     }
   }
 }
 
 // ---------- Panoramica a riquadri: accendi, spegni, riordina ----------
 
-type CardId = 'restano' | 'avvisi' | 'patrimonio' | 'kpi' | 'previsioni' | 'obiettivi' | 'liquidita' | 'storico' | 'ritmo' | 'flussi' | 'categorie' | 'conti';
+// 12/12 (Anto): un solo cruscotto con la torta; tolti i riquadri con gli altri grafici
+// (liquidità prevista, patrimonio nel tempo, ritmo di spesa, flussi per mese, barre delle categorie)
+// e quello con entrate/uscite del mese, che ora sono nella torta.
+// 13/12 (Anto): via anche l'elenco dei conti, che sta nella pagina Conti.
+type CardId = 'restano' | 'avvisi' | 'torta' | 'patrimonio' | 'previsioni' | 'obiettivi';
 interface Card { id: CardId; on: boolean }
 const CARD_LABEL: Record<CardId, string> = {
   restano: 'Liquidità di oggi (libera e impegnata)',
   avvisi: 'Avvisi',
   patrimonio: 'Patrimonio netto',
-  kpi: 'Liquidità, investimenti, entrate e uscite',
+  torta: 'Entrate e spese (torta)',
   previsioni: 'Uscite in arrivo',
   obiettivi: 'Obiettivi',
-  liquidita: 'Liquidità prevista',
-  storico: 'Patrimonio nel tempo',
-  ritmo: 'Ritmo di spesa del mese',
-  flussi: 'Entrate e uscite per mese',
-  categorie: 'Dove vanno i soldi',
-  conti: 'Elenco dei conti',
 };
-const DEFAULT_LAYOUT: Card[] = (['restano', 'avvisi', 'patrimonio', 'kpi', 'obiettivi', 'previsioni', 'liquidita', 'storico', 'ritmo', 'flussi', 'categorie', 'conti'] as CardId[]).map((id) => ({ id, on: true }));
+const DEFAULT_LAYOUT: Card[] = (['restano', 'torta', 'avvisi', 'patrimonio', 'obiettivi', 'previsioni'] as CardId[]).map((id) => ({ id, on: true }));
 
 function loadLayout(db: import('../db/database').Db): Card[] {
   try {
     const saved = JSON.parse(db.getMeta('dash_layout') ?? '[]') as Card[];
     const known = saved.filter((c) => c.id in CARD_LABEL);
-    // riquadri nuovi (arrivati con un aggiornamento) in fondo, accesi
-    return [...known, ...DEFAULT_LAYOUT.filter((c) => !known.some((k) => k.id === c.id))];
+    // riquadri nuovi (arrivati con un aggiornamento) accesi, al loro posto: dopo quello che li precede di solito
+    const out = [...known];
+    DEFAULT_LAYOUT.forEach((c, i) => {
+      if (out.some((k) => k.id === c.id)) return;
+      const before = DEFAULT_LAYOUT.slice(0, i).map((x) => x.id);
+      const at = Math.max(-1, ...before.map((id) => out.findIndex((k) => k.id === id)));
+      out.splice(at + 1, 0, c);
+    });
+    return out;
   } catch {
     return DEFAULT_LAYOUT;
   }
@@ -272,76 +184,5 @@ function NetWorthBar({ nw }: { nw: ReturnType<typeof netWorth> }) {
         {nw.debts_cents > 0 && <span className="neg">− debiti {formatCents(nw.debts_cents)}</span>}
       </div>
     </div>
-  );
-}
-
-function FlowChart({ months }: { months: MonthFlow[] }) {
-  const max = Math.max(1, ...months.flatMap((m) => [m.income_cents + m.ext_in_cents, m.expense_cents + m.ext_out_cents]));
-  const hasExt = months.some((m) => m.ext_in_cents || m.ext_out_cents);
-  const W = 340, H = 170, base = 140, colW = W / months.length, bw = Math.min(18, colW / 3);
-  return (
-    <figure className="chart">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Entrate e uscite per mese">
-        <line x1="0" x2={W} y1={base} y2={base} className="axis" />
-        {months.map((m, i) => {
-          const cx = colW * i + colW / 2;
-          const hi = (m.income_cents / max) * 110;
-          const he = (m.expense_cents / max) * 110;
-          const hxi = (m.ext_in_cents / max) * 110;
-          const hxo = (m.ext_out_cents / max) * 110;
-          return (
-            <g key={m.month} className={i === months.length - 1 ? 'flow-now' : 'flow-past'}>
-              {hxi > 0 && (
-                <rect x={cx - bw - 1} y={base - hi - hxi} width={bw} height={hxi} rx="3" className="bar-in ext">
-                  <title>{`Ricariche dai tuoi conti ${formatMonth(m.month)}: ${formatCents(m.ext_in_cents)}`}</title>
-                </rect>
-              )}
-              {hxo > 0 && (
-                <rect x={cx + 1} y={base - he - hxo} width={bw} height={hxo} rx="3" className="bar-out ext">
-                  <title>{`Verso i tuoi conti ${formatMonth(m.month)}: ${formatCents(m.ext_out_cents)}`}</title>
-                </rect>
-              )}
-              <rect x={cx - bw - 1} y={base - hi} width={bw} height={hi} rx="3" className="bar-in">
-                <title>{`Entrate ${formatMonth(m.month)}: ${formatCents(m.income_cents)}`}</title>
-              </rect>
-              <rect x={cx + 1} y={base - he} width={bw} height={he} rx="3" className="bar-out">
-                <title>{`Uscite ${formatMonth(m.month)}: ${formatCents(m.expense_cents)}`}</title>
-              </rect>
-              <text x={cx} y={base + 18} textAnchor="middle" className={`tick ${i === months.length - 1 ? 'mark-text' : ''}`}>{formatMonth(m.month)}</text>
-              {(m.income_cents || m.expense_cents) ? (
-                <text x={cx} y={Math.max(10, base - Math.max(hi + hxi, he + hxo) - 5)} textAnchor="middle" className={`tick mark-text ${m.income_cents - m.expense_cents >= 0 ? 'pos' : 'neg'}`}>
-                  {m.income_cents - m.expense_cents >= 0 ? '+' : '−'}{compactEuro(Math.abs(m.income_cents - m.expense_cents))}
-                </text>
-              ) : null}
-            </g>
-          );
-        })}
-      </svg>
-      <figcaption className="legend">
-        <span><i className="dot in" /> Entrate</span>
-        <span><i className="dot out" /> Uscite</span>
-        {hasExt ? <span><i className="dot ext" /> Da/verso altri tuoi conti</span> : null}
-        <span className="muted">sopra: risparmio del mese</span>
-      </figcaption>
-    </figure>
-  );
-}
-
-function SpendBars({ items }: { items: CategorySpend[] }) {
-  const max = Math.max(...items.map((i) => i.cents));
-  const tot = items.reduce((s, i) => s + i.cents, 0);
-  // la voce più grande in evidenza, le altre più tenui (stile "mostra il punto")
-  return (
-    <ul className="hbars focus">
-      {items.slice(0, 8).map((i, k) => (
-        <li key={i.category_id ?? 'none'} className={k === 0 ? 'top' : ''}>
-          <div className="hbar-top">
-            <span className={i.category_id == null ? 'muted' : ''}><CatIcon name={i.label} size={15} />{i.label}</span>
-            <span><span className="hbar-pct">{Math.round((i.cents / tot) * 100)}%</span> <Money cents={i.cents} /></span>
-          </div>
-          <div className="hbar-track"><div className={`hbar ${i.category_id == null ? 'none' : ''}`} style={{ width: `${(i.cents / max) * 100}%` }} /></div>
-        </li>
-      ))}
-    </ul>
   );
 }

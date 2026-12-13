@@ -5,7 +5,7 @@ import { todayIso } from '../domain/dates';
 import { LockScreen } from './LockScreen';
 import { ArrowLeftRight, CalendarClock, Ellipsis, Eye, EyeOff, LayoutDashboard, Upload, Wallet, type LucideIcon } from 'lucide-react';
 import { setAmountsHidden, useAmountsHidden } from './privacy';
-import { Tour } from './Tour';
+import { Tour, TOUR_DONE_EVENT } from './Tour';
 import { ErrorBoundary } from './ErrorBoundary';
 import { activeProfile } from '../storage/profiles';
 import { setCurrentProfile } from '../storage/idb';
@@ -17,10 +17,12 @@ import { ImportPage } from './Import';
 import { Accounts } from './Accounts';
 import { More, type MoreView } from './More';
 import { PlanPage } from './Plan';
-import { SelectionProvider } from './Selection';
+import { SelectionProvider, useSelectedAccounts } from './Selection';
 import { onTakeOverRequest, takeOver, tryAcquire } from './singleTab';
 import { flushDeviceBackup } from '../platform/deviceBackup';
 import { syncNotifications } from '../platform/notify';
+import { attachDrive, currentDrive, detachDrive } from './driveSync';
+import { NotifyAsk } from './NotifyAsk';
 import { anchorTrial, subscribe as subscribeBilling } from '../platform/billing';
 import { AD_TABS, setBanner } from '../platform/ads';
 import { onFileShared, takeSharedFile } from '../platform/shareIn';
@@ -93,9 +95,16 @@ export function App() {
   const [subActive, setSubActive] = useState(false);
   // finché Google Play non risponde ('checking') niente banner: un abbonato non deve vederlo nemmeno per un attimo
   useEffect(() => subscribeBilling((st) => setSubActive(st.state === 'active' || st.state === 'checking')), []);
+  // e mai prima che la guida introduttiva sia finita (o saltata)
+  const [tourEnds, setTourEnds] = useState(0);
   useEffect(() => {
-    setBanner(!!session && !session.ephemeral && !subActive && AD_TABS.has(tab));
-  }, [session, subActive, tab]);
+    const on = () => setTourEnds((n) => n + 1);
+    window.addEventListener(TOUR_DONE_EVENT, on);
+    return () => window.removeEventListener(TOUR_DONE_EVENT, on);
+  }, []);
+  useEffect(() => {
+    setBanner(!!session && !session.ephemeral && !subActive && AD_TABS.has(tab) && session.db.getMeta('tour_done') != null);
+  }, [session, subActive, tab, tourEnds]);
 
   // un'altra finestra chiede l'archivio: salvo, chiudo e lo cedo
   useEffect(() => {
@@ -104,7 +113,7 @@ export function App() {
       const s = sessionRef.current;
       setSession(null);
       setOwner('altrove');
-      void (s ? s.close(true) : Promise.resolve()).finally(() => {
+      void (s ? detachDrive().then(() => s.close(true)) : Promise.resolve()).finally(() => {
         release.current?.();
         release.current = null;
       });
@@ -124,7 +133,8 @@ export function App() {
   const lock = useCallback(() => {
     const s = sessionRef.current;
     setSession(null);
-    void s?.close();
+    // prima l'ultimo file per Drive (se servono modifiche da caricare), poi si chiude il database
+    void detachDrive().finally(() => s?.close());
     setHasData(true);
     setTab('cruscotto');
   }, []);
@@ -155,6 +165,7 @@ export function App() {
     const onVis = () => {
       if (document.visibilityState === 'hidden') {
         hiddenAt.current = Date.now();
+        currentDrive()?.flushSoon();
         void session.flush().then(flushDeviceBackup);
         void session.remember();
       } else if (hiddenAt.current && Date.now() - hiddenAt.current > AUTO_LOCK_MS) {
@@ -162,6 +173,7 @@ export function App() {
       }
     };
     const onUnload = () => {
+      currentDrive()?.flushSoon();
       void session.flush().then(flushDeviceBackup);
       void session.remember();
     };
@@ -175,6 +187,11 @@ export function App() {
       window.clearInterval(keepAlive);
     };
   }, [session, lock]);
+
+  // backup su Google Drive del profilo aperto (se collegato)
+  useEffect(() => {
+    attachDrive(session && !session.ephemeral ? session : null);
+  }, [session]);
 
   // notifiche delle scadenze: all'apertura e, dopo le modifiche, al massimo ogni 15 secondi
   useEffect(() => {
@@ -318,7 +335,7 @@ export function App() {
       {(tab === 'cruscotto' || tab === 'movimenti') && (
         <QuickAddButton onAdd={() => setQuickAdd({ date: calendarDay() })} onNoAccounts={() => { toast('Prima crea un conto, anche solo "Contanti".'); go('conti'); }} />
       )}
-      {quickAdd && <ErrorBoundary where="nuovo movimento" onHome={() => { setQuickAdd(false); goHome(); }}><TxEditor tx={null} defaultAccount={null} defaultDate={quickAdd.date} onClose={() => setQuickAdd(false)} /></ErrorBoundary>}
+      {quickAdd && <ErrorBoundary where="nuovo movimento" onHome={() => { setQuickAdd(false); goHome(); }}><QuickTxEditor date={quickAdd.date} onClose={() => setQuickAdd(false)} /></ErrorBoundary>}
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
       {exiting && (
         <div className="modal-backdrop" role="presentation">
@@ -335,6 +352,7 @@ export function App() {
       <TabBar tab={tab} go={go} />
       <Tour onStart={goHome} />
       <WhatsNew />
+      <NotifyAsk />
       </SelectionProvider>
     </AppProvider>
   );
@@ -357,6 +375,12 @@ function TabBar({ tab, go }: { tab: Tab; go: (t: Tab) => void }) {
         ))}
       </nav>
   );
+}
+
+/** Movimento nuovo dal + in basso: se è scelto un solo conto in alto, parte da quello. */
+function QuickTxEditor({ date, onClose }: { date: string | null; onClose: () => void }) {
+  const chosen = useSelectedAccounts();
+  return <TxEditor tx={null} defaultAccount={chosen?.length === 1 ? chosen[0] : null} defaultDate={date} onClose={onClose} />;
 }
 
 function QuickAddButton({ onAdd, onNoAccounts }: { onAdd: () => void; onNoAccounts: () => void }) {

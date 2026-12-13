@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { AccountSelect, Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery, Help } from './common';
+import { AccountSelect, AddButton, Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery, Help } from './common';
 import * as plan from '../domain/planRepo';
+import { listAccounts } from '../domain/repo';
 import { LOAN_FREQS, LOAN_KINDS, amortization, earlyRepayment, type AmortMethod, type LoanKind } from '../domain/plans';
 import { addMonths, formatDate, formatMonth, todayIso } from '../domain/dates';
 import { formatCents } from './privacy';
@@ -14,12 +15,13 @@ export function LoansSection() {
   const loans = useQuery((d) => plan.loansWithStatus(d));
   const [editing, setEditing] = useState<plan.LoanWithStatus | 'new' | null>(null);
   const [detail, setDetail] = useState<plan.LoanWithStatus | null>(null);
+  const names = useQuery((d) => new Map(listAccounts(d).map((a) => [a.id, a.name] as const)));
   const total = loans.reduce((s, l) => s + l.status.residual_cents, 0);
   return (
     <>
       <div className="page-head">
         <h2>Mutui e prestiti</h2>
-        <button className="btn small" onClick={() => setEditing('new')}>+ Aggiungi</button>
+        <AddButton label="Aggiungi un mutuo o prestito" text="Aggiungi" onClick={() => setEditing('new')} />
       </div>
       {!loans.length ? (
         <Empty>Inserisci mutuo, prestiti o finanziamenti: calcolo il piano di ammortamento, il debito residuo e le prossime rate.</Empty>
@@ -34,6 +36,7 @@ export function LoansSection() {
                   <div className="row-sub">
                     {l.status.paid}/{l.status.schedule.length} rate · {l.status.next ? `prossima ${formatDate(l.status.next.date)} ${formatCents(l.status.next.payment_cents)}` : 'estinto'}
                   </div>
+                  {l.status.next && <div className={`row-sub plan-acc ${l.account_id == null ? 'todo' : ''}`}>{l.account_id != null && names.get(l.account_id) ? `Rate da ${names.get(l.account_id)}` : 'Conto delle rate da scegliere'}</div>}
                 </div>
                 <Money cents={-l.status.residual_cents} />
               </button>
@@ -47,6 +50,26 @@ export function LoansSection() {
       {detail && <LoanDetail loan={detail} onClose={() => setDetail(null)} onEdit={() => { setEditing(detail); setDetail(null); }} />}
       {editing && <LoanEditor loan={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
     </>
+  );
+}
+
+/** Conto da cui escono le rate, subito in cima alla scheda: si cambia con un tocco e vale per tutte le rate. */
+function LoanAccount({ loan }: { loan: plan.LoanWithStatus }) {
+  const { db, toast } = useApp();
+  const current = useQuery((d) => d.get<{ account_id: number | null }>('SELECT account_id FROM loans WHERE id = ?', [loan.id])?.account_id ?? null, [loan.id]);
+  const own = useQuery((d) => d.get<{ n: number }>("SELECT COUNT(*) AS n FROM plan_accounts WHERE item_key LIKE ?", [`l${loan.id}-%`])?.n ?? 0, [loan.id]);
+  const set = (id: number | null) => {
+    db.transaction(() => {
+      db.run('UPDATE loans SET account_id = ? WHERE id = ?', [id, loan.id], false);
+      db.run('DELETE FROM plan_accounts WHERE item_key LIKE ?', [`l${loan.id}-%`], false);
+    });
+    toast(id ? 'Conto delle rate cambiato.' : 'Tolto il conto delle rate.');
+  };
+  return (
+    <Field label="Da quale conto escono le rate" hint={own ? `${own === 1 ? 'Una rata ha' : `${own} rate hanno`} un conto scelto a parte (da Piano › Scadenze): scegliendo qui tornano su questo.` : 'Vale per tutte le rate. Per cambiarlo a una sola rata, toccala in Piano › Scadenze.'} group>
+      <AccountSelect value={current} onChange={set} buttons />
+      {current != null && <button type="button" className="link small" onClick={() => set(null)}>Nessun conto</button>}
+    </Field>
   );
 }
 
@@ -91,11 +114,15 @@ function Prepay({ loan }: { loan: plan.LoanWithStatus }) {
 
 function LoanDetail({ loan, onClose, onEdit }: { loan: plan.LoanWithStatus; onClose: () => void; onEdit: () => void }) {
   const s = loan.status;
+  const { db, toast } = useApp();
   const matched = useQuery((d) => plan.paidInstallments(d, loan.id), [loan.id]);
+  // rate segnate "Fatto" a mano, senza movimento: si possono annullare
+  const marked = useQuery((d) => plan.markedInstallments(d, loan.id).filter((n) => !d.get('SELECT 1 FROM transactions WHERE plan_ref = ?', [`l:${loan.id}:${n}`])), [loan.id]);
   const [all, setAll] = useState(false);
   const rows = all ? s.schedule : s.schedule.slice(Math.max(0, s.paid - 2), s.paid + 12);
   return (
     <Sheet title={loan.name} onClose={onClose}>
+      <LoanAccount loan={loan} />
       <div className="kpis">
         <div className="kpi"><span className="kpi-label">Debito residuo</span><span className="kpi-value"><Money cents={s.residual_cents} /></span></div>
         <div className="kpi"><span className="kpi-label">Rata</span><span className="kpi-value"><Money cents={(s.next ?? s.schedule[s.schedule.length - 1]).payment_cents} /></span></div>
@@ -114,7 +141,7 @@ function LoanDetail({ loan, onClose, onEdit }: { loan: plan.LoanWithStatus; onCl
           <tbody>
             {rows.map((r) => (
               <tr key={r.n} className={r.n <= s.paid ? 'paid' : r.n === s.paid + 1 ? 'next' : ''}>
-                <td>{r.n}{matched.has(r.n) ? <span className="paid-mark" title="Pagamento trovato nei movimenti"> ✓</span> : null}</td>
+                <td>{r.n}{matched.has(r.n) ? <span className="paid-mark" title="Rata pagata"> ✓</span> : null}</td>
                 <td>{formatDate(r.date)}</td>
                 <td>{formatCents(r.payment_cents)}</td>
                 <td>{formatCents(r.principal_cents)}</td>
@@ -125,7 +152,20 @@ function LoanDetail({ loan, onClose, onEdit }: { loan: plan.LoanWithStatus; onCl
           </tbody>
         </table>
       </div>
-      {matched.size > 0 && <p className="muted small">✓ = pagamento trovato tra i movimenti importati ({matched.size} rate).</p>}
+      {matched.size > 0 && <p className="muted small">✓ = rata pagata: trovata tra i movimenti o segnata con &ldquo;Fatto&rdquo; ({matched.size} rate).</p>}
+      {marked.length > 0 && (
+        <ul className="list">
+          {marked.map((n) => (
+            <li key={n} className="row">
+              <div>
+                <div className="row-title">Rata {n}/{s.schedule.length} segnata pagata a mano</div>
+                <div className="row-sub">{s.schedule[n - 1] ? formatDate(s.schedule[n - 1].date) : ''} · il movimento non è ancora arrivato</div>
+              </div>
+              <button className="btn small" onClick={() => { plan.unmarkInstallment(db, loan.id, n); toast(`Rata ${n} di nuovo da pagare.`); }}>Annulla</button>
+            </li>
+          ))}
+        </ul>
+      )}
       {!all && s.schedule.length > rows.length && <button className="btn small" onClick={() => setAll(true)}>Mostra tutte le {s.schedule.length} rate</button>}
       {s.residual_cents > 0 && <Prepay loan={loan} />}
       <div className="actions">
@@ -214,7 +254,7 @@ export function GoalsSection() {
     <>
       <div className="page-head">
         <h2>Obiettivi</h2>
-        <button className="btn small" onClick={() => setEditing('new')}>+ Aggiungi</button>
+        <AddButton label="Aggiungi un obiettivo" text="Aggiungi" onClick={() => setEditing('new')} />
       </div>
       {!goals.length ? (
         <GoalQuickStart onPick={(n) => setEditing({ id: 0, name: n, target_cents: 0, target_date: null, archived: 0, saved_cents: 0, scope: 'casa' })} />

@@ -6,9 +6,13 @@ import * as repo from '../domain/repo';
 import { ExportCard } from './ExportData';
 import { startTour } from './Tour';
 import { openWhatsNew } from './WhatsNew';
-import { backupPasswordProblem, downloadBytes, openOrDownload, renameProfile, verifyPin } from './session';
+import { backupPasswordProblem, currentUser, deleteOpenProfile, downloadBytes, openOrDownload, renameProfile, verifyPin } from './session';
+import { currentDrive, onDriveChange, type DriveStatus } from './driveSync';
+import { AccountCancelledError, googleAvailable, openNotificationSettings, passwordManagerAvailable, preloadGoogle, savePassword } from '../platform/account';
+import { normalizeUser, passwordProblem, suggestPassword } from '../crypto/password';
 import { calendarIcs } from '../domain/planRepo';
-import { PROFILE_COLORS, initials } from '../storage/profiles';
+import { PROFILE_COLORS, findByUser, initials, listProfiles } from '../storage/profiles';
+import { currentProfile } from '../storage/idb';
 import { todayIso } from '../domain/dates';
 import type { Direction, MatchType } from '../domain/types';
 import { isNative } from '../platform/native';
@@ -19,9 +23,10 @@ import { feedbackText, openWhatsApp, reportProblem, shareFeedback } from '../pla
 import { askNotificationPermission, notificationPermission, notificationsSupported, notificationsWanted, setNotificationsWanted, syncNotifications, testNotification } from '../platform/notify';
 import { APP_VERSION } from '../version';
 import { CatIcon } from './icons';
-import { Compass, FileText, Gift, LifeBuoy, MessageCircle, Send, Share2, ShieldCheck, Tags, Wand2 } from 'lucide-react';
+import { PeriodReport } from './PeriodReport';
+import { Cloud, Compass, FileBarChart, FileText, Gift, KeyRound, LifeBuoy, MessageCircle, Send, Share2, ShieldCheck, Tags, Trash2, Wand2 } from 'lucide-react';
 
-export type MoreView = 'menu' | 'regole' | 'categorie' | 'backup' | 'legale' | 'feedback';
+export type MoreView = 'menu' | 'regole' | 'categorie' | 'backup' | 'legale' | 'feedback' | 'report';
 
 export function More({ initialView = 'menu' }: { initialView?: MoreView }) {
   const [view, setView] = useState<MoreView>(initialView);
@@ -32,16 +37,18 @@ export function More({ initialView = 'menu' }: { initialView?: MoreView }) {
   }
   if (view === 'regole') return <Rules back={() => setView('menu')} />;
   if (view === 'categorie') return <Categories back={() => setView('menu')} />;
-  if (view === 'backup') return <Backup back={() => setView('menu')} />;
+  if (view === 'backup') return <Backup back={() => setView('menu')} onReport={() => setView('report')} />;
   if (view === 'legale') return <Legal back={() => setView('menu')} />;
   if (view === 'feedback') return <Feedback back={() => setView('menu')} />;
+  if (view === 'report') return <PeriodReport back={() => setView('menu')} />;
   return (
     <section className="page">
       <h1>Altro</h1>
       <ProfileCard />
       <h3 className="menu-group">Sicurezza e dati</h3>
       <ul className="list card menu">
-        <li><button className="row" onClick={() => setView('backup')}><span className="menu-ico"><ShieldCheck size={18} strokeWidth={1.6} /></span><div><div className="row-title">Backup, PIN e {bioName()}</div><div className="row-sub">Esporta in PDF, Excel, CSV, JSON{notificationsSupported() ? ' · notifiche' : ''}</div></div><span className="chev">›</span></button></li>
+        <li><button className="row" onClick={() => setView('report')}><span className="menu-ico"><FileBarChart size={18} strokeWidth={1.6} /></span><div className="row-title">Report (PDF ed Excel)</div><span className="chev">›</span></button></li>
+        <li><button className="row" onClick={() => setView('backup')}><span className="menu-ico"><ShieldCheck size={18} strokeWidth={1.6} /></span><div className="row-title">Backup, password e {bioName()}</div><span className="chev">›</span></button></li>
         <li><button className="row" onClick={() => setView('legale')}><span className="menu-ico"><FileText size={18} strokeWidth={1.6} /></span><div className="row-title">Privacy e note legali</div><span className="chev">›</span></button></li>
         {adsActive() && <li><button className="row" onClick={() => void privacyOptions()}><span className="menu-ico"><ShieldCheck size={18} strokeWidth={1.6} /></span><div className="row-title">Consenso per la pubblicità</div><span className="chev">›</span></button></li>}
       </ul>
@@ -60,9 +67,9 @@ export function More({ initialView = 'menu' }: { initialView?: MoreView }) {
       <div className="card"><ThemePicker /></div>
       <h3 className="menu-group">Assistenza</h3>
       <ul className="list card menu">
-        <li><button className="row" onClick={startTour}><span className="menu-ico"><Compass size={18} strokeWidth={1.6} /></span><div><div className="row-title">Guida introduttiva</div><div className="row-sub">Rivedi dove sono le cose</div></div><span className="chev">›</span></button></li>
-        <li><button className="row" onClick={openWhatsNew}><span className="menu-ico"><Gift size={18} strokeWidth={1.6} /></span><div><div className="row-title">Novità della versione</div><div className="row-sub">Cosa è cambiato in Quadra {APP_VERSION}</div></div><span className="chev">›</span></button></li>
-        <li><button className="row" onClick={() => setView('feedback')}><span className="menu-ico"><MessageCircle size={18} strokeWidth={1.6} /></span><div><div className="row-title">Manda un feedback</div><div className="row-sub">Idee, problemi, cosa non è chiaro</div></div><span className="chev">›</span></button></li>
+        <li><button className="row" onClick={startTour}><span className="menu-ico"><Compass size={18} strokeWidth={1.6} /></span><div className="row-title">Guida introduttiva</div><span className="chev">›</span></button></li>
+        <li><button className="row" onClick={openWhatsNew}><span className="menu-ico"><Gift size={18} strokeWidth={1.6} /></span><div className="row-title">Novità della versione</div><span className="chev">›</span></button></li>
+        <li><button className="row" onClick={() => setView('feedback')}><span className="menu-ico"><MessageCircle size={18} strokeWidth={1.6} /></span><div className="row-title">Manda un feedback</div><span className="chev">›</span></button></li>
         <li><button className="row" onClick={() => void report()}><span className="menu-ico"><LifeBuoy size={18} strokeWidth={1.6} /></span><div className="row-title">Segnala un problema</div><span className="chev">›</span></button></li>
       </ul>
       <p className="muted small center">Versione {APP_VERSION} · i dati restano su questo dispositivo</p>
@@ -115,7 +122,30 @@ function ProfileCard() {
   });
   const [edit, setEdit] = useState(false);
   const [name, setName] = useState('');
+  const [user, setUser] = useState('');
   const [color, setColor] = useState(PROFILE_COLORS[0]);
+  // profili sul telefono: si può eliminare quello aperto solo se ce n'è almeno un altro
+  const [count, setCount] = useState(0);
+  useEffect(() => { void listProfiles().then((l) => setCount(l.length)).catch(() => undefined); }, [edit]);
+  const [del, setDel] = useState(false);
+  const [pin, setPin] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function remove(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      if (!(await verifyPin(pin))) return setError('Password non corretta.');
+      await deleteOpenProfile(session);
+      lock();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+      setPin('');
+    }
+  }
   if (session.ephemeral || !info) return null;
   return (
     <>
@@ -123,13 +153,18 @@ function ProfileCard() {
         <span className="avatar big" style={{ background: info.color }}>{initials(info.name)}</span>
         <div className="profile-card-text">
           <div className="row-title">{info.name}</div>
+          <div className="row-sub">{currentUser(session)}</div>
         </div>
-        <button className="btn small ghost" onClick={() => { setName(info.name); setColor(info.color); setEdit(true); }}>Modifica</button>
+        <button className="btn small ghost" onClick={() => { setName(info.name); setUser(currentUser(session)); setColor(info.color); setError(null); setEdit(true); }}>Modifica</button>
         <button className="btn small" onClick={lock}>Cambia</button>
       </div>
       {edit && (
         <Sheet title="Il tuo profilo" onClose={() => setEdit(false)}>
           <Field label="Nome"><input value={name} onChange={(e) => setName(e.target.value)} maxLength={30} /></Field>
+          <Field label="Nome utente" hint="Con questo entri e lo trova il gestore password. Se lo cambi, aggiorna anche la password salvata nel telefono.">
+            <input value={user} onChange={(e) => setUser(e.target.value)} autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={40} />
+          </Field>
+          {error && !del && <p className="error">{error}</p>}
           <Field label="Colore" group>
             <div className="color-row">
               {PROFILE_COLORS.map((c) => (
@@ -137,14 +172,42 @@ function ProfileCard() {
               ))}
             </div>
           </Field>
-          <button className="btn primary wide" onClick={() => void renameProfile(session, { name, color }).then(() => { setEdit(false); toast('Profilo aggiornato.'); })}>Salva</button>
+          <button className="btn primary wide" onClick={() => void (async () => {
+            const u = normalizeUser(user);
+            if (!u) return setError('Scegli un nome utente.');
+            const others = (await listProfiles()).filter((p) => p.id !== currentProfile());
+            if (findByUser(others, u)) return setError('Questo nome utente c’è già su questo telefono.');
+            await renameProfile(session, { name, color, user: u });
+            setEdit(false);
+            toast('Profilo aggiornato.');
+          })()}>Salva</button>
+          {count > 1 ? (
+            <button className="btn danger wide" style={{ marginTop: 8 }} onClick={() => { setEdit(false); setError(null); setPin(''); setDel(true); }}><Trash2 size={15} strokeWidth={1.8} /> Elimina questo profilo</button>
+          ) : (
+            <p className="small muted">È l&rsquo;unico profilo sul telefono: per eliminarlo creane prima un altro.</p>
+          )}
+        </Sheet>
+      )}
+      {del && (
+        <Sheet title="Elimina profilo" onClose={() => setDel(false)}>
+          <form onSubmit={(e) => void remove(e)}>
+            <p className="warn">Il profilo <strong>{info.name}</strong> verrà cancellato per sempre da questo telefono: conti, movimenti, piani e impostazioni. Gli altri profili restano. Se vuoi tenerne una copia, fai prima un backup.</p>
+            <Field label="Password di questo profilo, per confermare">
+              <input type="password" inputMode="text" autoComplete="current-password" value={pin} onChange={(e) => setPin(e.target.value)} autoFocus />
+            </Field>
+            {error && <p className="error">{error}</p>}
+            <div className="row-actions">
+              <button type="button" className="btn ghost" onClick={() => setDel(false)}>Annulla</button>
+              <button type="submit" className="btn danger" disabled={busy || !pin}>Elimina per sempre</button>
+            </div>
+          </form>
         </Sheet>
       )}
     </>
   );
 }
 
-function Back({ onClick, title }: { onClick: () => void; title: string }) {
+export function Back({ onClick, title }: { onClick: () => void; title: string }) {
   return (
     <div className="page-head">
       <button className="icon-btn" onClick={onClick} aria-label="Indietro">‹</button>
@@ -162,7 +225,7 @@ function Legal({ back }: { back: () => void }) {
       <Back onClick={back} title="Privacy e note legali" />
       <div className="card">
         <h2>I tuoi dati</h2>
-        <p className="small">Tutto quello che inserisci resta su questo dispositivo, cifrato con il tuo PIN (AES-GCM 256). L&rsquo;app non invia i tuoi dati a nessun server e non usa statistiche d&rsquo;uso. Unica eccezione: nell&rsquo;app Android gratuita il banner pubblicitario di Google raccoglie dati tecnici del telefono (come l&rsquo;ID pubblicità), mai i tuoi dati finanziari; con l&rsquo;abbonamento sparisce. Nessuno, nemmeno chi ha creato l&rsquo;app, può leggerli o recuperarli: fai backup regolari. Il file di backup è protetto dal PIN oppure, se la imposti in Backup e sicurezza, da una password dei backup più lunga: è la scelta più sicura se il file finisce in mani sbagliate.</p>
+        <p className="small">Tutto quello che inserisci resta su questo dispositivo, cifrato con la tua password (AES-GCM 256). L&rsquo;app non invia i tuoi dati a nessun server e non usa statistiche d&rsquo;uso. Se colleghi Google Drive, Quadra vi salva il backup già cifrato, nel tuo account: né Google né chi ha creato l&rsquo;app può leggerlo. Unica eccezione: nell&rsquo;app Android gratuita il banner pubblicitario di Google raccoglie dati tecnici del telefono (come l&rsquo;ID pubblicità), mai i tuoi dati finanziari; con l&rsquo;abbonamento sparisce. Nessuno, nemmeno chi ha creato l&rsquo;app, può leggerli o recuperarli: fai backup regolari. Il file di backup è protetto dal PIN oppure, se la imposti in Backup e sicurezza, da una password dei backup più lunga: è la scelta più sicura se il file finisce in mani sbagliate.</p>
       </div>
       <div className="card">
         <h2>Stime fiscali</h2>
@@ -358,7 +421,7 @@ function Categories({ back }: { back: () => void }) {
   );
 }
 
-function Backup({ back }: { back: () => void }) {
+function Backup({ back, onReport }: { back: () => void; onReport: () => void }) {
   const { session, lock, toast } = useApp();
   const last = useQuery((d) => d.getMeta('last_backup_at'));
   const [changing, setChanging] = useState(false);
@@ -378,31 +441,32 @@ function Backup({ back }: { back: () => void }) {
   return (
     <section className="page">
       <Back onClick={back} title="Backup e sicurezza" />
+      <DriveCard />
       <RecoveryCard />
       <div className="card">
         <h2>Backup cifrato</h2>
         {isNative() && (
           <p className="ok-note">
-            <strong>Copia automatica attiva.</strong> Ogni modifica viene copiata, cifrata con il tuo PIN, nel backup del telefono (Impostazioni › Google › Backup, se attivo). Se reinstalli l&rsquo;app o passi a un telefono nuovo, Quadra la ritrova e ti chiede il PIN.
+            <strong>Copia nel backup del telefono attiva.</strong> Ogni modifica viene copiata, cifrata con la tua password, nel backup di Android (Impostazioni › Google › Backup, se attivo). Se reinstalli l&rsquo;app, Quadra la ritrova e ti chiede la password.
           </p>
         )}
         {isIOS() ? (
-          <p>Su iPhone non c&rsquo;è la copia automatica nel backup del telefono: ogni tanto salva qui il backup in <strong>File › iCloud Drive</strong> (cifrato con il tuo PIN). Se cambi o ripristini l&rsquo;iPhone, lo riapri da &laquo;Ripristina da un file di backup&raquo;.</p>
+          <p>Su iPhone non c&rsquo;è la copia automatica nel backup del telefono: ogni tanto salva qui il backup in <strong>File › iCloud Drive</strong> (cifrato con la tua password). Se cambi o ripristini l&rsquo;iPhone, lo riapri da &laquo;Ripristina da un backup&raquo;.</p>
         ) : (
-          <p>{isNative() ? 'Per una copia in più, fuori da Google, scarica il file di backup.' : `Scarica una copia completa dei tuoi dati, cifrata con ${session.hasBackupPassword() ? 'la password dei backup' : 'il tuo PIN'}.`} Tienila fuori dal telefono (PC, chiavetta, Google Drive): se perdi il telefono, la ripristini da qui.</p>
+          <p>{isNative() ? 'Per una copia in più, fuori da Google, scarica il file di backup.' : `Scarica una copia completa dei tuoi dati, cifrata con ${session.hasBackupPassword() ? 'la password dei backup' : 'la tua password'}.`} Tienila fuori dal telefono (PC, chiavetta, Google Drive): se perdi il telefono, la ripristini da qui.</p>
         )}
         <p className="small muted">Ultimo backup: {last ? new Date(last).toLocaleString('it-IT') : 'mai'}</p>
         <button className="btn primary" onClick={() => void backup()}>{isIOS() ? 'Salva backup' : 'Scarica backup'}</button>
       </div>
       <BackupPasswordCard />
-      <ExportCard />
+      <ExportCard onReport={onReport} />
       <div className="card">
         <h2>Sicurezza</h2>
-        <p className="small">
+        {!isNative() && (<p className="small">
           Archiviazione protetta dal browser: {session.persisted ? 'attiva' : isIOS() && isStandalone() ? 'decide iOS (aperta dalla Home i dati non scadono, ma tieni un backup in iCloud Drive)' : 'non concessa (installa l’app sulla schermata Home per ottenerla)'}.
-        </p>
+        </p>)}
         <div className="actions left">
-          <button className="btn" onClick={() => setChanging(true)}>Cambia PIN</button>
+          <button className="btn" onClick={() => setChanging(true)}>Cambia password</button>
           <button className="btn" onClick={lock}>Blocca ora</button>
         </div>
       </div>
@@ -420,6 +484,10 @@ function NotificationsCard() {
   const [perm, setPerm] = useState<string | null>(null);
   useEffect(() => {
     void notificationPermission().then(setPerm);
+    // tornando dalle impostazioni di Android si rilegge il permesso
+    const onVis = () => document.visibilityState === 'visible' && void notificationPermission().then(setPerm);
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
   }, [wanted]);
 
   async function toggle(on: boolean) {
@@ -427,7 +495,10 @@ function NotificationsCard() {
       if (on && perm !== 'granted') {
         const ok = await askNotificationPermission();
         setPerm(ok ? 'granted' : 'denied');
-        if (!ok) return toast('Notifiche bloccate: consentile da Impostazioni › App › Quadra › Notifiche.');
+        if (!ok) {
+          toast('Notifiche bloccate da Android: ti apro le impostazioni di Quadra.');
+          return void openNotificationSettings();
+        }
       }
       setNotificationsWanted(db, on);
       const n = await syncNotifications(db);
@@ -442,7 +513,11 @@ function NotificationsCard() {
       if (await testNotification()) {
         setPerm('granted');
         toast('Notifica di prova inviata: guarda in alto sul telefono.');
-      } else toast('Notifiche bloccate: consentile da Impostazioni › App › Quadra › Notifiche.');
+      } else {
+        setPerm('denied');
+        toast('Notifiche bloccate da Android: ti apro le impostazioni di Quadra.');
+        void openNotificationSettings();
+      }
     } catch (e) {
       toast(`Notifica non inviata: ${(e as Error)?.message ?? e}`);
     }
@@ -454,9 +529,13 @@ function NotificationsCard() {
       <h2>Notifiche delle scadenze</h2>
       <p className="small">Scadenze, rate, F24 e IMU: un avviso 3 giorni prima alle 9 e uno la mattina stessa. Le programma il telefono, senza internet; il testo non mostra importi.</p>
       <p className="small">Stato: <strong>{active ? 'attive' : perm === 'denied' && wanted ? 'bloccate da Android' : 'spente'}</strong></p>
-      {wanted && perm === 'denied' && <p className="warn">Android le sta bloccando: consentile da Impostazioni › App › Quadra › Notifiche.</p>}
+      {wanted && perm === 'denied' && <p className="warn">Android le sta bloccando: consentile nelle impostazioni di Quadra.</p>}
       <div className="actions left">
-        <button className="btn" onClick={() => void toggle(!active)}>{active ? 'Disattiva' : 'Attiva'}</button>
+        {wanted && perm === 'denied' ? (
+          <button className="btn primary" onClick={() => void openNotificationSettings()}>Apri le impostazioni</button>
+        ) : (
+          <button className="btn" onClick={() => void toggle(!active)}>{active ? 'Disattiva' : 'Attiva'}</button>
+        )}
         <button className="btn" onClick={() => void test()}>Manda una prova</button>
       </div>
     </div>
@@ -490,7 +569,7 @@ function BiometricCard() {
 
   async function enable() {
     setError(null);
-    if (!(await verifyPin(pin))) return setError('PIN non corretto.');
+    if (!(await verifyPin(pin))) return setError('Password non corretta.');
     setBusy(true);
     try {
       await enableBiometric(pin);
@@ -511,23 +590,23 @@ function BiometricCard() {
     <div className="card">
       <h2>Sblocco {bioWith()}</h2>
       {available === false ? (
-        <div className="help-inline"><Help>{isIOS() ? 'Su iPhone lo sblocco con Face ID o Touch ID richiede iOS 18 o successivo. Fino ad allora si entra con il PIN.' : 'Questo dispositivo o browser non offre un sensore di impronta o volto utilizzabile.'}</Help></div>
+        <div className="help-inline"><Help>{isIOS() ? 'Su iPhone lo sblocco con Face ID o Touch ID richiede iOS 18 o successivo. Fino ad allora si entra con la password.' : 'Questo dispositivo o browser non offre un sensore di impronta o volto utilizzabile.'}</Help></div>
       ) : enabled ? (
         <>
-          <p className="small">Attivo: all&rsquo;apertura puoi usare {bioThe()} al posto del PIN. Il PIN resta valido e serve per i backup.</p>
+          <p className="small">Attivo: all&rsquo;apertura puoi usare {bioThe()} al posto della password. La password resta valida e serve per i backup.</p>
           <button className="btn" onClick={() => void disableBiometric().then(() => { setEnabled(false); toast(`Sblocco ${bioWith()} disattivato.`); })}>Disattiva</button>
         </>
       ) : (
         <>
           {isIOS() ? (
-            <p className="small">Apri l&rsquo;app con Face ID (o Touch ID) invece del PIN. Il PIN viene cifrato con una chiave che l&rsquo;iPhone rilascia solo dopo Face ID, tramite una passkey &laquo;Quadra&raquo; nel Portachiavi iCloud: senza, resta illeggibile. Il PIN resta valido.</p>
-          ) : <p className="small">Apri l&rsquo;app con l&rsquo;impronta invece del PIN. Il PIN viene cifrato con una chiave che il telefono usa solo dopo l&rsquo;impronta: senza, resta illeggibile. Se aggiungi una nuova impronta nelle impostazioni, Quadra ti chiederà di nuovo il PIN.</p>}
+            <p className="small">Apri l&rsquo;app con Face ID (o Touch ID) invece della password. La password viene cifrata con una chiave che l&rsquo;iPhone rilascia solo dopo Face ID, tramite una passkey &laquo;Quadra&raquo; nel Portachiavi iCloud: senza, resta illeggibile. La password resta valida.</p>
+          ) : <p className="small">Apri l&rsquo;app con l&rsquo;impronta invece della password. La password viene cifrata con una chiave che il telefono usa solo dopo l&rsquo;impronta: senza, resta illeggibile. Se aggiungi una nuova impronta nelle impostazioni, Quadra ti chiederà di nuovo la password.</p>}
           <button className="btn" onClick={() => setAsking(true)}>Attiva</button>
         </>
       )}
       {asking && (
         <Sheet title={isIOS() ? 'Attiva Face ID' : 'Attiva l’impronta'} onClose={() => setAsking(false)}>
-          <Field label="Conferma il PIN"><input type="password" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} /></Field>
+          <Field label="Conferma la password"><input type="password" autoComplete="current-password" value={pin} onChange={(e) => setPin(e.target.value)} /></Field>
           {error && <p className="error">{error}</p>}
           <div className="actions"><button className="btn primary" disabled={busy} onClick={() => void enable()}>{busy ? (isIOS() ? 'Guarda l’iPhone…' : 'Appoggia il dito…') : 'Continua'}</button></div>
         </Sheet>
@@ -565,27 +644,27 @@ function BackupPasswordCard() {
     toast('Password dei backup impostata: i prossimi backup si aprono solo con questa.');
   }
   function remove() {
-    if (!window.confirm('Togliere la password? I prossimi backup saranno protetti solo dal PIN.')) return;
+    if (!window.confirm('Togliere la password? I prossimi backup saranno protetti dalla password del profilo.')) return;
     session.setBackupPassword(null);
     setOn(false);
-    toast('Password tolta: i prossimi backup si aprono con il PIN.');
+    toast('Password tolta: i prossimi backup si aprono con la password del profilo.');
   }
   return (
     <div className="card">
-      <h2>Password dei backup<Help text="Il PIN protegge Quadra sul telefono. Un file di backup però può finire ovunque (Drive, email, chiavetta) e chi lo trova può provare tutti i PIN da 6 cifre con un computer. Con una password lunga non ci riesce." /></h2>
+      <h2>Password dei backup<Help text="Se entri ancora con un PIN corto: un file di backup può finire ovunque (email, chiavetta) e chi lo trova può provare tutti i PIN da 6 cifre con un computer. Con una password lunga non ci riesce." /></h2>
       {on ? (
-        <p className="ok-note small"><strong>Attiva.</strong> I file di backup scaricati da qui o dal tasto in alto si aprono solo con la password dei backup. I backup fatti prima si aprono ancora con il PIN di allora.</p>
+        <p className="ok-note small"><strong>Attiva.</strong> I file di backup scaricati da qui o dal tasto in alto si aprono solo con la password dei backup. I backup fatti prima si aprono ancora con la password (o il PIN) di allora.</p>
       ) : (
-        <p className="small">Consigliata: i file di backup sono protetti solo dal PIN. Scegli una password di almeno 10 caratteri, per esempio tre parole a caso.</p>
+        <p className="small">Utile se entri ancora con un PIN corto: ora i file di backup sono protetti dalla password del profilo. Scegli una password di almeno 10 caratteri, per esempio tre parole a caso.</p>
       )}
-      {isNative() && <p className="small muted">La copia automatica nel backup del telefono resta protetta dal PIN.</p>}
+      {isNative() && <p className="small muted">La copia nel backup del telefono resta protetta dalla password del profilo.</p>}
       <div className="actions left">
         <button className="btn" onClick={() => { setEditing(true); setError(null); }}>{on ? 'Cambia password' : 'Imposta una password'}</button>
         {on && <button className="btn" onClick={remove}>Togli</button>}
       </div>
       {editing && (
         <Sheet title="Password dei backup" onClose={() => setEditing(false)}>
-          <p className="warn small">Scrivila su carta o in un gestore di password: senza questa password i nuovi backup non si aprono, nemmeno con il PIN o il codice di recupero.</p>
+          <p className="warn small">Scrivila su carta o in un gestore di password: senza questa password i nuovi backup non si aprono, nemmeno con la password del profilo o il codice di recupero.</p>
           <Field label="Password"><input type={show ? 'text' : 'password'} autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} autoFocus /></Field>
           <Field label="Ripeti la password"><input type={show ? 'text' : 'password'} autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} /></Field>
           <label className="check"><input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} /> Mostra</label>
@@ -602,27 +681,92 @@ function ChangePin({ onClose }: { onClose: () => void }) {
   const [oldPin, setOldPin] = useState('');
   const [pin, setPin] = useState('');
   const [pin2, setPin2] = useState('');
+  const [show, setShow] = useState(false);
+  const [savePw, setSavePw] = useState(true);
   const [error, setError] = useState<string | null>(null);
   async function save() {
-    if (!(await verifyPin(oldPin))) return setError('Il PIN attuale non è corretto.');
-    if (pin.length < 6) return setError('Il nuovo PIN deve avere almeno 6 caratteri.');
-    if (pin !== pin2) return setError('I due PIN non coincidono.');
+    if (!(await verifyPin(oldPin))) return setError('La password attuale non è corretta.');
+    const problem = passwordProblem(pin);
+    if (problem) return setError(problem);
+    if (pin !== pin2) return setError('Le due password non coincidono.');
     try {
       await session.changePin(pin);
     } catch (e) {
-      return setError(`PIN non cambiato: ${e instanceof Error ? e.message : String(e)}`);
+      return setError(`Password non cambiata: ${e instanceof Error ? e.message : String(e)}`);
     }
-    toast('PIN cambiato. I backup vecchi si aprono ancora con il PIN vecchio. Se usavi l’impronta, riattivala.'.replace('l’impronta, riattivala', isIOS() ? 'Face ID, riattivalo' : 'l’impronta, riattivala'));
+    if (savePw && passwordManagerAvailable()) await savePassword(currentUser(session), pin);
+    toast(`Password cambiata. I backup vecchi si aprono ancora con quella vecchia. Se usavi ${isIOS() ? 'Face ID, riattivalo' : 'l’impronta, riattivala'}.`);
     onClose();
   }
+  const type = show ? 'text' : 'password';
   return (
-    <Sheet title="Cambia PIN" onClose={onClose}>
-      <Field label="PIN attuale"><input type="password" inputMode="numeric" value={oldPin} onChange={(e) => setOldPin(e.target.value)} /></Field>
-      <Field label="Nuovo PIN"><input type="password" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} /></Field>
-      <Field label="Ripeti il nuovo PIN"><input type="password" inputMode="numeric" value={pin2} onChange={(e) => setPin2(e.target.value)} /></Field>
-      {error && <p className="error">{error}</p>}
-      <div className="actions"><button className="btn primary" onClick={() => void save()}>Salva</button></div>
+    <Sheet title="Cambia password" onClose={onClose}>
+      <form onSubmit={(e) => { e.preventDefault(); void save(); }}>
+        <input type="text" name="username" autoComplete="username" value={currentUser(session)} readOnly hidden />
+        <Field label="Password attuale (o PIN)"><input type={type} autoComplete="current-password" value={oldPin} onChange={(e) => setOldPin(e.target.value)} /></Field>
+        <Field label="Nuova password"><input type={type} autoComplete="new-password" autoCapitalize="none" value={pin} onChange={(e) => setPin(e.target.value)} /></Field>
+        <button type="button" className="link small pw-suggest" onClick={() => { const p = suggestPassword(); setPin(p); setPin2(p); setShow(true); }}><KeyRound size={14} strokeWidth={1.8} /> Suggerisci una password efficace</button>
+        <Field label="Ripeti la nuova password"><input type={type} autoComplete="new-password" autoCapitalize="none" value={pin2} onChange={(e) => setPin2(e.target.value)} /></Field>
+        <label className="check"><input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} /> Mostra</label>
+        {passwordManagerAvailable() && <label className="check"><input type="checkbox" checked={savePw} onChange={(e) => setSavePw(e.target.checked)} /> Salvala nel gestore password</label>}
+        {error && <p className="error">{error}</p>}
+        <div className="actions"><button className="btn primary" type="submit">Salva</button></div>
+      </form>
     </Sheet>
+  );
+}
+
+/** Google Drive: accesso con Google (nessuna registrazione) e backup automatico nello spazio nascosto dell'app. */
+function DriveCard() {
+  const { session, toast } = useApp();
+  const [drive, setDrive] = useState(() => currentDrive());
+  const [st, setSt] = useState<DriveStatus | null>(() => drive?.status() ?? null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => onDriveChange(setDrive), []);
+  useEffect(() => preloadGoogle(), []);
+  useEffect(() => {
+    if (!drive) return setSt(null);
+    setSt(drive.status());
+    return drive.onStatus(setSt);
+  }, [drive]);
+  if (session.ephemeral || !googleAvailable() || !drive || !st) return null;
+
+  async function run(fn: () => Promise<unknown>, ok?: string) {
+    setBusy(true);
+    try {
+      await fn();
+      if (ok) toast(ok);
+    } catch (e) {
+      if (!(e instanceof AccountCancelledError)) toast(`Google Drive: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const when = st.last ? new Date(st.last).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) : null;
+  return (
+    <div className="card">
+      <h2><Cloud size={18} strokeWidth={1.7} style={{ verticalAlign: '-3px' }} /> Google Drive<Help text="Accedi con Google, senza registrarti a Quadra. Il backup va in uno spazio nascosto del tuo Drive che vede solo Quadra, già cifrato sul telefono: Google non può leggerlo. Su Drive restano l'ultimo salvataggio e una copia al giorno per 7 giorni. Su un telefono nuovo: Ripristina da un backup › Cerca i backup su Google Drive." /></h2>
+      {st.state === 'off' ? (
+        <>
+          <p className="small">Collega il tuo account Google: i backup si salvano da soli su Drive e su un telefono nuovo li ritrovi con un tocco.</p>
+          <button className="btn primary" disabled={busy} onClick={() => void run(() => drive.link(), 'Google Drive collegato: backup salvato.')}>{busy ? 'Attendi…' : 'Accedi con Google'}</button>
+        </>
+      ) : (
+        <>
+          <p className="small">Collegato a <strong>{st.email}</strong>.</p>
+          <p className="small muted">
+            {st.state === 'saving' ? 'Salvataggio su Drive in corso…' : when ? `Ultimo salvataggio su Drive: ${when}.` : 'Nessun salvataggio su Drive ancora.'}
+            {st.auto ? ' Si aggiorna da solo dopo ogni modifica.' : ' Salvataggio automatico spento.'}
+          </p>
+          {(st.state === 'error' || st.state === 'consent') && st.message && <p className="warn small">{st.message}</p>}
+          <label className="check"><input type="checkbox" checked={st.auto} onChange={(e) => void drive.setAuto(e.target.checked)} /> Salva su Drive in automatico</label>
+          <div className="actions left">
+            <button className="btn" disabled={busy || st.state === 'saving'} onClick={() => void run(() => drive.saveNow(true), 'Backup salvato su Google Drive.')}>{st.state === 'consent' ? 'Ricollega' : 'Salva ora'}</button>
+            <button className="btn ghost" disabled={busy} onClick={() => { if (window.confirm('Scollegare Google? I backup già su Drive restano; Quadra smette di aggiornarli.')) void run(() => drive.unlink(), 'Google scollegato.'); }}>Scollega</button>
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -659,7 +803,7 @@ export function RecoveryCard() {
   const code = show ? session.recoveryCode() : null;
   return (
     <div className={`card ${ack ? '' : 'attention'}`}>
-      <h2>Codice di recupero<Help text="Se dimentichi il PIN, con questo codice ne scegli uno nuovo senza perdere i dati. Scrivilo su carta o salvalo in un gestore di password, non in una foto sul telefono. È dentro anche ai tuoi backup." /></h2>
+      <h2>Codice di recupero<Help text="Se dimentichi la password, con questo codice ne scegli una nuova senza perdere i dati. Scrivilo su carta o salvalo in un gestore di password, non in una foto sul telefono. È dentro anche ai tuoi backup." /></h2>
       {code ? (
         <>
           <p className="recovery-code" aria-label="Codice di recupero">{code}</p>

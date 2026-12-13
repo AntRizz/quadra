@@ -1,12 +1,14 @@
 // Affitti e noleggi: contratti con canone (casa, auto a lungo termine, altro). I canoni entrano nel
 // piano e nella liquidità impegnata; disdetta, riscatto e cauzione diventano scadenze collegate.
 import { useState } from 'react';
-import { AccountSelect, Empty, Field, Help, Money, Segmented, Sheet, Toggle, centsToInput, inputToCents, useApp, useQuery } from './common';
+import { AccountSelect, Empty, Field, Money, Segmented, Sheet, Toggle, centsToInput, inputToCents, useApp, useQuery, RecurrenceBar } from './common';
 import * as rent from '../domain/rentals';
 import { RECURRENCES, type Recurrence, type Reminder } from '../domain/plans';
 import { addMonths, formatDate, todayIso } from '../domain/dates';
 import { formatCents } from './privacy';
 import { StopSheet } from './Subscriptions';
+import { similarReminders } from '../domain/planRepo';
+import { DuplicatesSheet, type Duplicates } from './Duplicates';
 
 const REC = RECURRENCES.filter((r) => r.value !== 'nessuna');
 
@@ -14,6 +16,7 @@ export function RentalsView() {
   const list = useQuery((db) => rent.listRentals(db));
   const [open, setOpen] = useState<rent.Rental | 'new' | null>(null);
   const [closing, setClosing] = useState<rent.Rental | null>(null);
+  const [dup, setDup] = useState<Duplicates | null>(null);
   const active = list.filter((r) => !r.done);
   const closed = list.filter((r) => r.done);
   const monthly = active.reduce((s, r) => s + rent.monthlyCost(r), 0);
@@ -33,7 +36,7 @@ export function RentalsView() {
         </div>
       )}
       {!list.length ? (
-        <Empty>Affitto di casa, noleggio auto a lungo termine, attrezzature o macchinari: scrivi canone, durata e condizioni. I canoni entrano nel piano e nella liquidità impegnata, e ti avviso in tempo per disdetta, riscatto e restituzione della cauzione. Mutui e finanziamenti stanno in Patrimonio › Finanziamenti e contano già nel piano.</Empty>
+        <Empty>Nessun affitto o noleggio.</Empty>
       ) : (
         <ul className="list card">
           {active.map((r) => <RentalRow key={r.id} r={r} onOpen={() => setOpen(r)} />)}
@@ -41,9 +44,9 @@ export function RentalsView() {
           {closed.map((r) => <RentalRow key={r.id} r={r} onOpen={() => setOpen(r)} />)}
         </ul>
       )}
-      <div className="help-inline"><Help>Se il canone è già tra i movimenti importati, lo riconosco e lo collego al contratto: non lo conto due volte. Con il rinnovo tacito il canone resta nel piano anche dopo la fine del contratto, finché non lo chiudi.</Help></div>
-      {open && <RentalSheet r={open === 'new' ? null : open} onClose={() => setOpen(null)} onCloseContract={(r) => { setOpen(null); setClosing(r); }} />}
+      {open && <RentalSheet r={open === 'new' ? null : open} onDuplicates={setDup} onClose={() => setOpen(null)} onCloseContract={(r) => { setOpen(null); setClosing(r); }} />}
       {closing && <CloseRental r={closing} onClose={() => setClosing(null)} />}
+      {dup && <DuplicatesSheet {...dup} onClose={() => setDup(null)} />}
     </>
   );
 }
@@ -77,7 +80,7 @@ function euroField(v: string): number {
   return v.trim() ? inputToCents(v.replace(/^-/, '')) ?? -1 : 0;
 }
 
-function RentalSheet({ r, onClose, onCloseContract }: { r: rent.Rental | null; onClose: () => void; onCloseContract: (r: rent.Rental) => void }) {
+function RentalSheet({ r, onClose, onCloseContract, onDuplicates }: { r: rent.Rental | null; onClose: () => void; onCloseContract: (r: rent.Rental) => void; onDuplicates: (d: Duplicates) => void }) {
   const { db, toast } = useApp();
   const d0 = r?.d ?? rent.emptyDetails('casa');
   const [type, setType] = useState<rent.RentalType>(d0.type);
@@ -124,8 +127,12 @@ function RentalSheet({ r, onClose, onCloseContract }: { r: rent.Rental | null; o
       extra_cents: nums.extra, istat, km_year: Math.max(0, Number(km.replace(/\D/g, '')) || 0), extra_km_cents: nums.extraKm,
       buyout_cents: nums.buyout, buyout_planned: buyPlan && nums.buyout > 0,
     };
-    rent.saveRental(db, { title, amount_cents: c, recurrence: rec, account_id: account, due_date: due, end_date: endDate || null, details }, r?.id);
-    toast(r ? 'Contratto aggiornato.' : 'Contratto aggiunto: i canoni sono nel piano.');
+    const id = rent.saveRental(db, { title, amount_cents: c, recurrence: rec, account_id: account, due_date: due, end_date: endDate || null, details }, r?.id);
+    // solo per un contratto nuovo: a ogni modifica la domanda tornerebbe anche dopo "No, tienile"
+    const amounts = [c, c + nums.extra, nums.extra];
+    const items = r ? [] : similarReminders(db, { title, amounts, home: type === 'casa', excludeId: id });
+    if (items.length) onDuplicates({ items, name: title.trim(), amounts });
+    else toast(r ? 'Contratto aggiornato.' : 'Contratto aggiunto: i canoni sono nel piano.');
     onClose();
   }
 
@@ -144,14 +151,14 @@ function RentalSheet({ r, onClose, onCloseContract }: { r: rent.Rental | null; o
         <Field label="Prossimo canone"><input type="date" value={due} onChange={(e) => e.target.value && setDue(e.target.value)} /></Field>
       </div>
       <Field label="Ogni quanto" group>
-        <Segmented label="Ogni quanto" value={rec} onChange={setRec} options={REC.map((x) => ({ value: x.value, label: x.label.replace('Ogni ', '') }))} />
+        <RecurrenceBar value={rec} onChange={setRec} options={REC} />
       </Field>
       {isHome && (
-        <Field label="Spese in più per rata (€)" hint="Condominio, acconto utenze o altre spese che paghi insieme al canone. Si sommano al canone nel piano.">
+        <Field label="Spese in più per rata (€)">
           <input inputMode="decimal" value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="0,00" />
         </Field>
       )}
-      <Field label="Da quale conto" hint="Serve a riconoscere il canone all'import e a contarlo nella liquidità di quel conto.">
+      <Field label="Da quale conto">
         <AccountSelect value={account} onChange={setAccount} placeholder="Nessuno" />
       </Field>
       <div className="grid2">
@@ -160,13 +167,13 @@ function RentalSheet({ r, onClose, onCloseContract }: { r: rent.Rental | null; o
       </div>
       <Toggle label="Rinnovo tacito" sub={isHome ? 'Es. 4+4 o 3+2: se non disdici, continua' : 'Se non disdici, il contratto continua'} checked={tacit} onChange={setTacit} />
       <div className="grid2">
-        <Field label="Preavviso disdetta (mesi)" hint="Ti avviso prima della data entro cui mandare la disdetta.">
+        <Field label="Preavviso disdetta (mesi)">
           <input inputMode="numeric" value={notice} onChange={(e) => setNotice(e.target.value.replace(/\D/g, ''))} />
         </Field>
         {tacit && <Field label="Durata rinnovo (mesi)"><input inputMode="numeric" value={renewal} onChange={(e) => setRenewal(e.target.value.replace(/\D/g, ''))} /></Field>}
       </div>
       <div className="grid2">
-        <Field label="Deposito cauzionale (€)" hint="Da riavere a fine contratto: lo metto tra le entrate attese alla scadenza.">
+        <Field label="Deposito cauzionale (€)">
           <input inputMode="decimal" value={deposit} onChange={(e) => setDeposit(e.target.value)} placeholder="0,00" />
         </Field>
         {!isHome && <Field label="Anticipo iniziale (€)"><input inputMode="decimal" value={upfront} onChange={(e) => setUpfront(e.target.value)} placeholder="0,00" /></Field>}
@@ -180,7 +187,7 @@ function RentalSheet({ r, onClose, onCloseContract }: { r: rent.Rental | null; o
       )}
       {!isHome && (
         <>
-          <Field label="Riscatto finale (€)" hint="Maxi rata per tenere il bene a fine contratto, se prevista.">
+          <Field label="Riscatto finale (€)">
             <input inputMode="decimal" value={buyout} onChange={(e) => setBuyout(e.target.value)} placeholder="0,00" />
           </Field>
           <Toggle label="Prevedo di riscattare" sub="Il riscatto entra nel piano alla fine del contratto" checked={buyPlan} onChange={setBuyPlan} />

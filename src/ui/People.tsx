@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Empty, Field, Money, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery, Help } from './common';
+import { Empty, Field, Money, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery, Help, AddButton } from './common';
 import * as people from '../domain/peopleRepo';
 import { daysUntil } from '../domain/plans';
 import { formatDate, todayIso } from '../domain/dates';
@@ -25,7 +25,7 @@ export function PeopleSection() {
     <>
       <div className="page-head">
         <h2>Prestiti tra persone</h2>
-        <button className="btn small" onClick={() => setEditing('new')}>+ Aggiungi</button>
+        <AddButton label="Aggiungi un prestito tra persone" text="Aggiungi" onClick={() => setEditing('new')} />
       </div>
       {!loans.length ? (
         <Empty>Soldi prestati ad amici o parenti, o che ti hanno prestato: tieni il conto di quanto manca. Le restituzioni con il nome della persona vengono riconosciute all&rsquo;import.</Empty>

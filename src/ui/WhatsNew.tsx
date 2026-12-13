@@ -11,6 +11,39 @@ const OPEN_EVENT = 'quadra-novita';
 /** Note di ogni versione, scritte per chi usa l'app (le più recenti in alto). */
 export const NOTES: { version: string; items: string[] }[] = [
   {
+    version: '1.12.0',
+    items: [
+      'Un solo report, in Altro: il PDF apre con la panoramica (cifre, torte, conti con i loro colori) e continua con tutte le tabelle. Periodi 1M, 2M, 3M, 5M, 1A o Tutto.',
+      'Movimenti in tabella: data a numeri, simbolo al posto della categoria, conto nel suo colore e riga del totale.',
+      'Piano: “Fatto” anche sulle rate. Dopo un affitto, noleggio o abbonamento ti chiedo se era già tra le Scadenze.',
+      'L’elenco dei conti sta solo in Conti. La pubblicità arriva solo dopo la guida introduttiva.',
+    ],
+  },
+  {
+    version: '1.11.0',
+    items: [
+      'Accesso con nome utente e password al posto del PIN. Quando crei un profilo puoi farti suggerire una password efficace e salvarla nel gestore password del telefono: poi entri con l’impronta o con “Usa la password salvata”. Se avevi già un profilo, la tua password è il PIN di sempre: puoi cambiarla da Altro › Backup e sicurezza.',
+      'Accedi con Google, senza registrarti: il backup si salva da solo su Google Drive, in uno spazio nascosto che vede solo Quadra, già cifrato (Google non può leggerlo). Parte mezzo minuto dopo l’ultima modifica e subito quando esci dall’app. Su Drive restano l’ultimo salvataggio e una copia al giorno per 7 giorni.',
+      'Telefono nuovo o app reinstallata: in “Ripristina da un backup” ti propongo per primi i backup su Google Drive.',
+      'Notifiche: Quadra ora ti chiede subito se vuoi gli avvisi delle scadenze. Se Android le blocca, il pulsante ti porta dritto alle impostazioni giuste.',
+    ],
+  },
+  {
+    version: '1.10.0',
+    items: [
+      'Ogni voce pianificata ora si apre con un tocco: scadenze, singole rate di mutui e finanziamenti, F24 dell’IMU. Lo trovi in Piano › Scadenze, nel calendario e nell’elenco “Cosa c’è nel rosso” della liquidità.',
+      'Sotto ogni voce vedi da quale conto usciranno i soldi, oppure “conto da scegliere”. Tocca la voce e scegli il conto: per tutte le rate o solo per quella.',
+      'Movimenti: tolto il pulsante “Nuovo”, c’è già il + in basso che resta lì mentre scorri (e parte dal conto scelto in alto).',
+      'Selezione come nelle altre app: tieni premuto un movimento per selezionarlo e scegline altri con un tocco, oppure usa il simbolo ✓ in alto. Il + si nasconde finché selezioni.',
+      'Movimenti più semplici: sotto i conti scegli il periodo (Tutto, 1M, 2M, 3M, 5M, 1A) e tocchi una categoria per vedere solo quella. Tolti ricerca, mesi, etichette e filtri salvati.',
+      'Mutui e prestiti: in cima alla scheda scegli da quale conto escono le rate, e nell’elenco vedi “rate da…”. Al posto dei pulsanti “+ Aggiungi” e “+ Nuovo conto” c’è un + tondo accanto al titolo.',
+      'Import recenti raggruppati per mese; i saldi scritti a mano sono raccolti in fondo.',
+      'Un solo cruscotto: al posto di Statistiche e degli altri grafici c’è una torta con entrate, spese e totale, per 1M, 2M, 3M, 5M o 1A. Tocca una fetta per vedere le voci.',
+      'Nuovo in Altro › Report del periodo: entrate, spese e totale di 1M, 2M, 3M, 5M o 1A, da salvare in PDF o in Excel (con categorie, mese per mese, dove spendi, spese più grandi e movimenti).',
+      'Profili: se sul telefono ne hai più di uno, puoi eliminarne uno dalla schermata di accesso (scegli il profilo, poi “Elimina questo profilo”) oppure da Altro › il tuo profilo › Modifica. Chiede la password di quel profilo per conferma; l’ultimo profilo rimasto non si può eliminare.',
+    ],
+  },
+  {
     version: '1.9.0',
     items: [
       'Nuova scheda in apertura, al posto di “Ti restano da spendere”: la liquidità di oggi (senza conti deposito, investimenti e fondi pensione) e sotto una barra in proporzioni esatte. Il verde è la parte libera, il rosso quella già impegnata da scadenze, rate, F24, abbonamenti e canoni.',

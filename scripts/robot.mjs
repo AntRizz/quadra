@@ -55,10 +55,10 @@ async function skipTour(page) {
   if (await page.waitForSelector('.tour', { timeout: 3_000 }).catch(() => null)) await page.click('.tour button:has-text("Salta")');
 }
 
-async function createArchive(page, pin = '246810') {
+async function createArchive(page, pin = 'prova-2468') {
   await page.goto(BASE);
   await page.waitForSelector('.lock-card');
-  await page.fill('input[autocomplete="given-name"]', 'Robot');
+  await page.fill('input[autocomplete="nickname"]', 'Robot');
   const pins = page.locator('input[type="password"]');
   await pins.nth(0).fill(pin);
   await pins.nth(1).fill(pin);
@@ -117,7 +117,7 @@ async function goTab(page, label) {
     // un pulsante ha riportato alla schermata del PIN (es. cambio profilo): si rientra
     console.log(`(schermata del PIN dopo «${lastWhere}»: rientro)`);
     if (await page.isVisible('text=Sblocca')) {
-      await page.fill('.lock-card input[type=password]', '246810');
+      await page.fill('.lock-card input[type=password]', 'prova-2468');
       await page.click('button:has-text("Sblocca")');
     } else await page.click('text=dati di esempio');
     await page.waitForSelector('.tabbar', { timeout: 30_000 });
@@ -265,7 +265,7 @@ async function flows() {
   // due conti di prova
   for (const [nome, saldo] of [['Conto robot', '1000'], ['Carta robot', '0']]) {
     await goTab(page, 'Conti');
-    await page.click('button:has-text("+ Nuovo conto")');
+    await page.click('button[aria-label="Nuovo conto"]');
     await page.fill('.sheet input[placeholder^="es. Conto"]', nome);
     const bal = page.locator('.sheet input[inputmode="decimal"]').first();
     if (await bal.count()) await bal.fill(saldo);
@@ -278,7 +278,7 @@ async function flows() {
   const manual = [['Spesa robot', '42,50'], ['Benzina robot', '18,00']];
   for (const [desc, amt] of manual) {
     await goTab(page, 'Movimenti');
-    await page.click('button:has-text("+ Nuovo")');
+    await page.click('button.fab');
     await page.waitForSelector('.sheet');
     const sheet = page.locator('.sheet');
     await sheet.locator('input[inputmode="decimal"]').first().fill(amt);
@@ -294,6 +294,25 @@ async function flows() {
     await closeSheets(page);
   }
   await screenIssues(page, 'spese a mano', errors);
+
+  // 1.10.0: pressione lunga su un movimento = selezione multipla, il + in basso si nasconde
+  await goTab(page, 'Movimenti');
+  const firstTx = page.locator('.row.tx').first();
+  const box = await firstTx.boundingBox();
+  if (box) {
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(700);
+    await page.mouse.up();
+    await page.waitForTimeout(200);
+    check(await page.locator('.bulk-bar').isVisible().catch(() => false), 'pressione lunga: si apre la selezione');
+    check((await page.locator('.bulk-bar b').textContent().catch(() => ''))?.includes('1 selezionato'), 'pressione lunga: il movimento è selezionato');
+    check(!(await page.locator('.sheet').count()), 'pressione lunga: non apre il movimento');
+    check(!(await page.locator('button.fab').isVisible().catch(() => false)), 'selezione: il + in basso è nascosto');
+    await page.click('button.select-btn');
+    await page.waitForTimeout(200);
+    check(await page.locator('button.fab').isVisible().catch(() => false), 'fine selezione: torna il +');
+  }
   const it = (daysAgo) => { const d = new Date(Date.now() - daysAgo * 864e5); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`; };
   const f1 = join(tmp, 'estratto-robot-1.csv');
   await writeFile(f1, csv([
@@ -341,7 +360,7 @@ async function flows() {
 
   // password dei backup: impostala, scarica, ripristina in un altro telefono
   await goTab(page, 'Altro');
-  await page.click('button.row:has-text("Backup, PIN")');
+  await page.click('button.row:has-text("Backup, password")');
   await page.click('button:has-text("Imposta una password")');
   const pw = page.locator('.sheet input[type=password]');
   await pw.nth(0).fill('123456789012');
@@ -367,21 +386,21 @@ async function flows() {
   const b = await newPage();
   await b.page.goto(BASE);
   await b.page.waitForSelector('.lock-card');
-  await b.page.click('text=Ripristina da un file di backup');
+  await b.page.click('text=Ripristina da un backup');
   await b.page.setInputFiles('.lock-card input[type=file]', file);
-  await b.page.waitForSelector('text=Password del backup');
-  check((await b.page.getAttribute('.lock-card input[type=password]', 'inputmode')) === 'text', 'ripristino: tastiera con le lettere per la password');
-  await b.page.fill('.lock-card input[type=password]', '246810');
+  await b.page.waitForSelector('text=Password dei backup');
+  check((await b.page.getAttribute('.lock-card input[type=password]', 'inputmode')) !== 'numeric', 'ripristino: tastiera con le lettere per la password');
+  await b.page.fill('.lock-card input[type=password]', 'prova-2468');
   await b.page.click('button:has-text("Ripristina")');
   await b.page.waitForSelector('.lock-card .error');
-  check(/Password errata/.test(await b.page.innerText('.lock-card .error')), 'ripristino: il PIN non apre il backup con password');
+  check(/errata/.test(await b.page.innerText('.lock-card .error')), 'ripristino: la password del profilo non apre il backup con password');
   await b.page.fill('.lock-card input[type=password]', 'cavallo batteria robot');
   await b.page.click('button:has-text("Ripristina")');
-  await b.page.waitForSelector('text=Scegli il PIN di questo telefono', { timeout: 30_000 });
+  await b.page.waitForSelector('text=Scegli la password di questo telefono', { timeout: 30_000 });
   const p2 = b.page.locator('.lock-card input[type=password]');
-  await p2.nth(0).fill('135790');
-  await p2.nth(1).fill('135790');
-  await b.page.click('button:has-text("Salva il PIN e entra")');
+  await p2.nth(0).fill('prova-1357');
+  await p2.nth(1).fill('prova-1357');
+  await b.page.click('button:has-text("Salva la password ed entra")');
   await b.page.waitForSelector('.tabbar', { timeout: 30_000 });
   await skipTour(b.page);
   await goTab(b.page, 'Conti');
@@ -395,7 +414,7 @@ async function flows() {
   await b.page.reload();
   await b.page.waitForSelector('.lock-card');
   if (await b.page.isVisible('text=Sblocca')) {
-    await b.page.fill('.lock-card input[type=password]', '135790');
+    await b.page.fill('.lock-card input[type=password]', 'prova-1357');
     await b.page.click('button:has-text("Sblocca")');
     await b.page.waitForSelector('.tabbar', { timeout: 30_000 });
     check(true, 'riaperto col PIN nuovo');

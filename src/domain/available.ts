@@ -2,7 +2,7 @@
 // fino all'orizzonte scelto (scadenze, rate, F24, abbonamenti, canoni) e la parte che resta davvero libera.
 import type { Db } from '../db/database';
 import { addDays, addMonths, todayIso } from './dates';
-import { agenda, loansWithStatus, netWorth } from './planRepo';
+import { agenda, netWorth, type AgendaItem } from './planRepo';
 import { detectSubscriptions } from './subscriptions';
 
 export type Horizon = '1D' | '5D' | '1M' | '3M' | '6M' | '1Y';
@@ -27,6 +27,8 @@ export interface CommittedItem {
   source: 'scadenza' | 'rata' | 'fisco' | 'abbonamento' | 'canone';
   /** scaduta e non ancora pagata: si conta subito */
   late: boolean;
+  /** la voce dell'agenda, per aprirla e cambiarne il conto */
+  item: AgendaItem;
 }
 
 export interface Available {
@@ -43,16 +45,15 @@ export interface Available {
 export function available(db: Db, h: Horizon, today = todayIso(), selected?: number[] | null): Available {
   const end = horizonEnd(today, h);
   const sel = selected && selected.length ? selected : null;
-  const loanAcc = new Map(loansWithStatus(db, today).map((l) => [l.id, l.account_id] as const));
   const inSel = (acc: number | null | undefined) => !sel || (acc != null && sel.includes(acc));
   const items: CommittedItem[] = [];
   for (const i of agenda(db, today, end)) {
     if (i.amount_cents == null || i.amount_cents >= 0) continue;
-    const acc = i.reminder?.account_id ?? (i.loan_id != null ? loanAcc.get(i.loan_id) : null) ?? null;
+    const acc = i.account_id ?? null;
     if (!inSel(acc)) continue;
     const k = i.reminder?.kind;
     const source: CommittedItem['source'] = k === 'abbonamento' ? 'abbonamento' : k === 'affitto' || k === 'noleggio' ? 'canone' : i.source === 'fattura' ? 'scadenza' : i.source;
-    items.push({ date: i.date, title: i.title, cents: -i.amount_cents, source, late: i.date < today });
+    items.push({ date: i.date, title: i.title, cents: -i.amount_cents, source, late: i.date < today, item: i });
   }
   // addebiti che si ripetono riconosciuti ma non confermati: non entrano nel rosso (sarebbero stime,
   // e una rata di mutuo non ancora abbinata si conterebbe due volte); si dice solo quanti sono

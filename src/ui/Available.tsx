@@ -5,9 +5,10 @@ import { Help, Money, Segmented, useQuery } from './common';
 import { available, HORIZONS, type Horizon } from '../domain/available';
 import { formatDate, todayIso } from '../domain/dates';
 import { formatCents, maskText } from './privacy';
+import type { AgendaItem } from '../domain/planRepo';
+import { PlannedItemSheet, accountLabel, useAccountNames } from './PlannedItem';
 
 const HKEY = 'quadra-free-horizon';
-const H_LABEL: Record<Horizon, string> = { '1D': 'domani', '5D': '5 giorni', '1M': '1 mese', '3M': '3 mesi', '6M': '6 mesi', '1Y': '1 anno' };
 function loadHorizon(): Horizon {
   try {
     const v = localStorage.getItem(HKEY) as Horizon | null;
@@ -22,6 +23,8 @@ export function AvailableCard({ accounts, onSubs }: { accounts: number[] | null;
   const today = todayIso();
   const a = useQuery((db) => available(db, h, today, accounts), [h, today, accounts?.join()]);
   const [showList, setShowList] = useState(false);
+  const [open, setOpen] = useState<AgendaItem | null>(null);
+  const names = useAccountNames();
   const liq = Math.max(0, a.liquidity_cents);
   const over = a.committed_cents >= liq && a.committed_cents > 0;
   // proporzioni esatte sulla liquidità; se gli impegni la superano la barra è tutta rossa
@@ -49,10 +52,9 @@ export function AvailableCard({ accounts, onSubs }: { accounts: number[] | null;
         label="Uscite pianificate fino a"
         value={h}
         onChange={(v) => { setH(v); try { localStorage.setItem(HKEY, v); } catch { /* solo comodità */ } }}
-        options={HORIZONS.map((x) => ({ value: x, label: x }))}
+        options={HORIZONS.map((x) => ({ value: x, label: x.replace('D', 'G').replace('Y', 'A') }))}
       />
       <p className="muted small free-note">
-        Uscite pianificate da oggi a {H_LABEL[h]} ({until}).
         {a.unconfirmed > 0 && <> Ci sono {a.unconfirmed === 1 ? '1 addebito che si ripete' : `${a.unconfirmed} addebiti che si ripetono`} non ancora confermati: {onSubs ? <button className="link small" onClick={onSubs}>guardali negli Abbonamenti</button> : 'confermali in Piano › Abbonamenti'} per contarli.</>}
       </p>
       {a.items.length > 0 && (
@@ -63,14 +65,17 @@ export function AvailableCard({ accounts, onSubs }: { accounts: number[] | null;
           {showList && (
             <ul className="list free-list">
               {a.items.slice(0, 60).map((i, k) => (
-                <li key={k} className="row">
-                  <div>
-                    <div className="row-title">{maskText(i.title)}</div>
-                    <div className="row-sub">
-                      {i.late ? 'scaduta, da pagare' : formatDate(i.date)} · {i.source === 'rata' ? 'rata' : i.source === 'fisco' ? 'F24' : i.source === 'abbonamento' ? 'abbonamento' : i.source === 'canone' ? 'affitto/noleggio' : 'scadenza'}
+                <li key={k}>
+                  <button className="row free-row" onClick={() => setOpen(i.item)} aria-label={`${i.title}: apri per cambiare il conto`}>
+                    <div>
+                      <div className="row-title">{maskText(i.title)}</div>
+                      <div className="row-sub">
+                        {i.late ? 'scaduta, da pagare' : formatDate(i.date)} · {i.source === 'rata' ? 'rata' : i.source === 'fisco' ? 'F24' : i.source === 'abbonamento' ? 'abbonamento' : i.source === 'canone' ? 'affitto/noleggio' : 'scadenza'}
+                      </div>
+                      <div className={`row-sub plan-acc ${i.item.account_id == null ? 'todo' : ''}`}>{accountLabel(i.item, names)}</div>
                     </div>
-                  </div>
-                  <span className="free-amt">{formatCents(i.cents)}</span>
+                    <span className="free-amt">{formatCents(i.cents)}</span>
+                  </button>
                 </li>
               ))}
               {a.items.length > 60 && <li className="row"><span className="muted small">…e altre {a.items.length - 60}</span></li>}
@@ -78,6 +83,7 @@ export function AvailableCard({ accounts, onSubs }: { accounts: number[] | null;
           )}
         </>
       )}
+      {open && <PlannedItemSheet item={open} onClose={() => setOpen(null)} />}
     </div>
   );
 }

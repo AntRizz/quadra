@@ -1,6 +1,6 @@
 // Prova dell'app su iPhone (WebKit, il motore di Safari) alle misure di alcuni iPhone.
 // Serve la build in dist/ (npm run build) e Playwright: in CI "npx playwright install --with-deps webkit".
-// Solo dati inventati: archivio nuovo con PIN di prova e dati di esempio. Nessun dato reale.
+// Solo dati inventati: archivio nuovo con password di prova e dati di esempio. Nessun dato reale.
 // Uso: node scripts/iphone-check.mjs [cartella-schermate]   (BROWSER=chromium per provarla senza WebKit)
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
@@ -68,11 +68,11 @@ for (const name of process.env.DEMO_ONLY ? [] : PHONES) {
   check(fs.every((f) => f >= 16), `campi a 16 px o più (niente zoom): ${[...new Set(fs)].join(', ')}`);
   await shot('2-blocco');
 
-  // 3. Archivio nuovo con PIN di prova
-  await page.fill('input[autocomplete="given-name"]', 'Prova');
+  // 3. Archivio nuovo con password di prova
+  await page.fill('input[autocomplete="nickname"]', 'Prova');
   const pins = page.locator('input[type="password"]');
-  await pins.nth(0).fill('246810');
-  await pins.nth(1).fill('246810');
+  await pins.nth(0).fill('prova-2468');
+  await pins.nth(1).fill('prova-2468');
   await page.click('button.btn.primary.wide');
   await page.waitForSelector('.tabbar, .ob, .onboarding, main:not(.lock)', { timeout: 30_000 });
   await shot('3-dopo-pin');
@@ -131,7 +131,7 @@ for (const name of process.env.DEMO_ONLY ? [] : PHONES) {
 
   // 6. Scadenze nel Calendario (.ics) da Altro › Backup
   await page.click('.tabbar button:has-text("Altro")');
-  await page.click('button.row:has-text("Backup, PIN")');
+  await page.click('button.row:has-text("Backup, password")');
   check(await page.isVisible('text=Avvisi delle scadenze'), 'avvisi delle scadenze via Calendario');
   check(await page.isVisible('text=Salva backup'), 'pulsante "Salva backup"');
   await page.click('button:has-text("Aggiungi al Calendario")');
@@ -140,12 +140,18 @@ for (const name of process.env.DEMO_ONLY ? [] : PHONES) {
   await shot('7-calendario');
   await page.click('.file-ready button[aria-label="Chiudi"]');
   // esportazione dei dati: anche su iPhone passa da "Salva in File"
-  for (const [btn, ext] of [['CSV', 'csv'], ['Excel', 'xlsx'], ['JSON', 'json'], ['PDF', 'pdf']]) {
-    await page.click(`.export-actions button:has-text("${btn}")`);
+  // (1.12: in Backup restano CSV e JSON; PDF ed Excel escono solo da Altro › Report)
+  const exportOne = async (sel, label, ext) => {
+    await page.click(sel);
     await page.waitForSelector('.file-ready', { timeout: 30_000 });
-    check(new RegExp(`\\.${ext}$`).test((await page.textContent('.file-ready .file-name')) ?? ''), `esporta ${btn} pronto`);
+    check(new RegExp(`\\.${ext}$`).test((await page.textContent('.file-ready .file-name')) ?? ''), `esporta ${label} pronto`);
     await page.click('.file-ready button[aria-label="Chiudi"]');
-  }
+  };
+  await exportOne('.export-actions button:has-text("CSV")', 'CSV', 'csv');
+  await exportOne('.export-actions button:has-text("JSON")', 'JSON', 'json');
+  await page.click('.export-actions button:has-text("Report")');
+  await exportOne('button:has-text("Salva in PDF")', 'PDF', 'pdf');
+  await exportOne('button:has-text("Salva in Excel")', 'Excel', 'xlsx');
 
   // 7. Tema scuro
   await page.click('.theme-btn');
@@ -190,7 +196,7 @@ for (const name of process.env.DEMO_ONLY ? [] : PHONES) {
   // due conti in più: con più di 4 conti la scelta del conto diventa un pulsante che apre il pannello (come su Android)
   for (const nome of ['Conto prova A', 'Conto prova B']) {
     await page.click('.tabbar button:has-text("Conti")');
-    await page.click('button:has-text("+ Nuovo conto")');
+    await page.click('button[aria-label="Nuovo conto"]');
     await page.fill('.sheet input[placeholder^="es. Conto"]', nome);
     await page.click('.sheet button.btn.primary:has-text("Salva")');
     await page.waitForTimeout(300);

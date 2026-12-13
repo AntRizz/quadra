@@ -7,7 +7,7 @@ import { linkManualSubscriptions } from '../domain/subscriptions';
 import { type ParsedRow, applyMapping, detectMapping, fileBalance, fixZeroAmountColumn, refineMapping, headerLabels, headerSignature, zeroAmountCheck, type ColumnMapping, type Grid } from '../import/mapping';
 import { readBankFile } from '../import/readers';
 import type { StructuredResult } from '../import/structured';
-import { formatDate } from '../domain/dates';
+import { formatDate, formatMonth } from '../domain/dates';
 import type { Tab } from './App';
 import { SafeDuplicatesButton } from './Transactions';
 import { pickerAccept } from '../platform/ios';
@@ -255,23 +255,60 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
 
       <div className="card">
         <h2>Import recenti</h2>
-        {!batches.length ? (
-          <Empty>Nessun import ancora.</Empty>
-        ) : (
-          <ul className="list">
-            {batches.map((b) => (
-              <li key={b.id} className="row">
-                <div>
-                  <div className="row-title">{b.file_name}</div>
-                  <div className="row-sub">{b.account_name} · {b.imported_at.slice(0, 16).replace('T', ' ')} · {b.rows_new} nuovi, {b.rows_duplicate} doppioni</div>
-                </div>
-                <button className="btn small" onClick={() => { if (window.confirm('Annullare questo import? I movimenti aggiunti verranno cancellati.')) repo.undoImport(db, b.id); }}>Annulla</button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <RecentImports batches={batches} />
       </div>
     </section>
+  );
+}
+
+/**
+ * Import recenti: i file importati raggruppati per mese (gli ultimi 3 mesi, poi "Mostra tutti"). I saldi scritti a mano non
+ * portano movimenti: restano nascosti in fondo, da aprire solo se serve annullarne uno.
+ */
+function RecentImports({ batches }: { batches: ReturnType<typeof repo.listImportBatches> }) {
+  const { db } = useApp();
+  const [all, setAll] = useState(false);
+  const [manual, setManual] = useState(false);
+  const isManual = (b: (typeof batches)[number]) => b.file_name === 'Saldo inserito a mano' && !b.rows_new;
+  const files = batches.filter((b) => !isManual(b));
+  const hand = batches.filter(isManual);
+  // raggruppati per mese, i più recenti in alto
+  const months: { month: string; items: typeof files }[] = [];
+  for (const b of files) {
+    const m = b.imported_at.slice(0, 7);
+    const g = months.find((x) => x.month === m);
+    if (g) g.items.push(b);
+    else months.push({ month: m, items: [b] });
+  }
+  const when = (iso: string) => `${formatDate(iso.slice(0, 10))} ${iso.slice(11, 16)}`;
+  const row = (b: (typeof batches)[number]) => (
+    <li key={b.id} className="row">
+      <div>
+        <div className="row-title">{isManual(b) ? `Saldo scritto a mano · ${b.account_name}` : b.file_name}</div>
+        <div className="row-sub">{isManual(b) ? when(b.imported_at) : `${b.account_name} · ${when(b.imported_at)} · ${b.rows_new} nuovi, ${b.rows_duplicate} doppioni`}</div>
+      </div>
+      <button className="btn small" onClick={() => { if (window.confirm(isManual(b) ? 'Annullare questo saldo scritto a mano?' : 'Annullare questo import? I movimenti aggiunti verranno cancellati.')) repo.undoImport(db, b.id); }}>Annulla</button>
+    </li>
+  );
+  if (!batches.length) return <Empty>Nessun import ancora.</Empty>;
+  return (
+    <>
+      {files.length ? months.slice(0, all ? undefined : 3).map((g) => (
+        <div key={g.month} className="day">
+          <div className="day-head">{formatMonth(g.month)} · {g.items.length === 1 ? '1 file' : `${g.items.length} file`}</div>
+          <ul className="list">{g.items.map(row)}</ul>
+        </div>
+      )) : <p className="muted small">Nessun file importato ancora.</p>}
+      {months.length > 3 && <button className="link small" onClick={() => setAll(!all)}>{all ? 'Mostra solo gli ultimi mesi' : `Mostra tutti i mesi (${months.length})`}</button>}
+      {hand.length > 0 && (
+        <>
+          <button className="link small" onClick={() => setManual(!manual)} aria-expanded={manual}>
+            {manual ? 'Nascondi i saldi scritti a mano' : `Saldi scritti a mano (${hand.length})`}
+          </button>
+          {manual && <ul className="list">{hand.map(row)}</ul>}
+        </>
+      )}
+    </>
   );
 }
 

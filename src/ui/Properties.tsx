@@ -1,6 +1,6 @@
 // Immobili e IMU (in Conti): calcolo dell'IMU dai dati della visura e scadenze in agenda.
 import { useState } from 'react';
-import { Empty, Field, Money, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
+import { Empty, Field, Money, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery, AddButton } from './common';
 import * as fisco from '../domain/fisco';
 import { todayIso } from '../domain/dates';
 import { formatCents } from './privacy';
@@ -16,7 +16,7 @@ export function PropertiesSection({ scope }: { scope?: Scope }) {
   const total = list.reduce((s, p) => s + p.imu.yearly, 0);
   return (
     <>
-      <div className="page-head"><h3>Immobili e IMU</h3><button className="btn small" onClick={() => setEditing('new')}>+ Immobile</button></div>
+      <div className="page-head"><h3>Immobili e IMU</h3><AddButton label="Aggiungi un immobile" text="Immobile" onClick={() => setEditing('new')} /></div>
       {!list.length ? (
         <Empty>Case, magazzini, fabbricati rurali e terreni: inserisci i dati della visura e l&rsquo;app calcola l&rsquo;IMU e mette in agenda acconto (16 giugno) e saldo (16 dicembre).</Empty>
       ) : (

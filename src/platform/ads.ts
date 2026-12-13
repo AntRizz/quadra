@@ -56,15 +56,19 @@ function init(): Promise<boolean> {
   return ready;
 }
 
+/** Finestre che il banner (disegnato sopra la pagina) coprirebbe: guida compresa. */
+const OVERLAYS = '.sheet-backdrop, .modal-backdrop, .lock, .tour';
+
 function watchOverlays() {
   if (observer || typeof MutationObserver === 'undefined') return;
   observer = new MutationObserver(() => {
-    const b = !!document.querySelector('.sheet-backdrop, .modal-backdrop, .lock');
+    const b = !!document.querySelector(OVERLAYS);
     if (b === blocked) return;
     blocked = b;
     void apply();
   });
   observer.observe(document.body, { childList: true, subtree: true });
+  blocked = !!document.querySelector(OVERLAYS); // una finestra già aperta quando parte il controllo
 }
 
 async function apply() {
