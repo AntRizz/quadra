@@ -32,9 +32,12 @@ const KIND_LABEL: Record<string, string> = {
 const C = (title: string, kind: ColKind = 'text', width?: number): Column => ({ title, kind, width });
 
 /** Le tabelle da esportare. I movimenti seguono il periodo scelto; conti, finanziamenti e obiettivi sono la situazione di oggi. */
-export function exportSheets(db: Db, period: Period, today = todayIso()): Sheet[] {
+/** Con `accounts` (conti scelti): solo i loro movimenti, saldi, finanziamenti e scadenze. */
+export function exportSheets(db: Db, period: Period, today = todayIso(), accounts?: number[] | null): Sheet[] {
+  const sel = accounts?.length ? new Set(accounts) : null;
   const where: string[] = [];
-  const params: string[] = [];
+  const params: (string | number)[] = [];
+  if (sel) { where.push(`t.account_id IN (${[...sel].map(() => '?').join(',')})`); params.push(...sel); }
   if (period.from) { where.push('t.date >= ?'); params.push(period.from); }
   if (period.to) { where.push('t.date <= ?'); params.push(period.to); }
   const tx = db.all<{ date: string; account: string; description: string; amount_cents: number; category: string | null; is_transfer: number; notes: string | null; tags: string | null }>(
@@ -58,14 +61,14 @@ export function exportSheets(db: Db, period: Period, today = todayIso()): Sheet[
     },
   ];
 
-  const accounts = listAccounts(db, true);
+  const accs = listAccounts(db, true).filter((a) => !sel || sel.has(a.id));
   sheets.push({
     name: 'Conti',
     columns: [C('Conto', 'text', 22), C('Tipo', 'text', 16), C('Banca', 'text', 18), C('Valuta'), C('Saldo', 'eur', 14), C('Archiviato'), C('Note', 'text', 30)],
-    rows: accounts.map((a) => [a.name, KIND_LABEL[a.kind] ?? a.kind, a.institution ?? '', a.currency, a.balance_cents, a.archived ? 'sì' : '', a.note ?? '']),
+    rows: accs.map((a) => [a.name, KIND_LABEL[a.kind] ?? a.kind, a.institution ?? '', a.currency, a.balance_cents, a.archived ? 'sì' : '', a.note ?? '']),
   });
 
-  const loans = loansWithStatus(db, today);
+  const loans = loansWithStatus(db, today).filter((l) => !sel || (l.account_id != null && sel.has(l.account_id)));
   if (loans.length) {
     sheets.push({
       name: 'Finanziamenti',
@@ -74,7 +77,7 @@ export function exportSheets(db: Db, period: Period, today = todayIso()): Sheet[
     });
   }
 
-  const due = agenda(db, today, addDays(today, 365));
+  const due = agenda(db, today, addDays(today, 365)).filter((d) => !sel || (d.account_id != null && sel.has(d.account_id)));
   if (due.length) {
     sheets.push({
       name: 'Scadenze',

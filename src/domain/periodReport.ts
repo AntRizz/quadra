@@ -66,7 +66,7 @@ export function reportSheets(db: Db, p: ReportPeriod, today = todayIso(), accoun
 
 /** Il report completo: il periodo più la situazione di oggi (conti, finanziamenti, scadenze, obiettivi). */
 export function fullReportSheets(db: Db, p: ReportPeriod, today = todayIso(), accounts?: number[] | null): Sheet[] {
-  const now = exportSheets(db, { from: null, to: null, label: '' }, today).filter((s) => s.name !== 'Movimenti');
+  const now = exportSheets(db, { from: null, to: null, label: '' }, today, accounts).filter((s) => s.name !== 'Movimenti');
   const period = reportSheets(db, p, today, accounts);
   return [...period.slice(0, -1), ...now, period[period.length - 1]];
 }

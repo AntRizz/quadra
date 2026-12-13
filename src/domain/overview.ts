@@ -47,7 +47,7 @@ export function overview(db: Db, p: ReportPeriod, today = todayIso(), accounts?:
   return {
     net_worth_cents: netWorth(db, today, null, accounts).net_cents,
     liquidity_cents: free.liquidity_cents,
-    free_cents: Math.max(0, free.free_cents),
+    free_cents: free.free_cents, // sotto zero: le uscite in arrivo superano la liquidità
     committed_cents: free.committed_cents,
     committed_until: free.end,
     income_cents: tot.income_cents,

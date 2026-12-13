@@ -114,7 +114,10 @@ function Prepay({ loan }: { loan: plan.LoanWithStatus }) {
 
 function LoanDetail({ loan, onClose, onEdit }: { loan: plan.LoanWithStatus; onClose: () => void; onEdit: () => void }) {
   const s = loan.status;
+  const { db, toast } = useApp();
   const matched = useQuery((d) => plan.paidInstallments(d, loan.id), [loan.id]);
+  // rate segnate "Fatto" a mano, senza movimento: si possono annullare
+  const marked = useQuery((d) => plan.markedInstallments(d, loan.id).filter((n) => !d.get('SELECT 1 FROM transactions WHERE plan_ref = ?', [`l:${loan.id}:${n}`])), [loan.id]);
   const [all, setAll] = useState(false);
   const rows = all ? s.schedule : s.schedule.slice(Math.max(0, s.paid - 2), s.paid + 12);
   return (
@@ -138,7 +141,7 @@ function LoanDetail({ loan, onClose, onEdit }: { loan: plan.LoanWithStatus; onCl
           <tbody>
             {rows.map((r) => (
               <tr key={r.n} className={r.n <= s.paid ? 'paid' : r.n === s.paid + 1 ? 'next' : ''}>
-                <td>{r.n}{matched.has(r.n) ? <span className="paid-mark" title="Pagamento trovato nei movimenti"> ✓</span> : null}</td>
+                <td>{r.n}{matched.has(r.n) ? <span className="paid-mark" title="Rata pagata"> ✓</span> : null}</td>
                 <td>{formatDate(r.date)}</td>
                 <td>{formatCents(r.payment_cents)}</td>
                 <td>{formatCents(r.principal_cents)}</td>
@@ -149,7 +152,20 @@ function LoanDetail({ loan, onClose, onEdit }: { loan: plan.LoanWithStatus; onCl
           </tbody>
         </table>
       </div>
-      {matched.size > 0 && <p className="muted small">✓ = pagamento trovato tra i movimenti importati ({matched.size} rate).</p>}
+      {matched.size > 0 && <p className="muted small">✓ = rata pagata: trovata tra i movimenti o segnata con &ldquo;Fatto&rdquo; ({matched.size} rate).</p>}
+      {marked.length > 0 && (
+        <ul className="list">
+          {marked.map((n) => (
+            <li key={n} className="row">
+              <div>
+                <div className="row-title">Rata {n}/{s.schedule.length} segnata pagata a mano</div>
+                <div className="row-sub">{s.schedule[n - 1] ? formatDate(s.schedule[n - 1].date) : ''} · il movimento non è ancora arrivato</div>
+              </div>
+              <button className="btn small" onClick={() => { plan.unmarkInstallment(db, loan.id, n); toast(`Rata ${n} di nuovo da pagare.`); }}>Annulla</button>
+            </li>
+          ))}
+        </ul>
+      )}
       {!all && s.schedule.length > rows.length && <button className="btn small" onClick={() => setAll(true)}>Mostra tutte le {s.schedule.length} rate</button>}
       {s.residual_cents > 0 && <Prepay loan={loan} />}
       <div className="actions">

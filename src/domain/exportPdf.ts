@@ -61,7 +61,7 @@ export async function sheetsToPdf(sheets: Sheet[], opts: { title: string; period
     };
     figure('Patrimonio netto', formatCents(o.net_worth_cents), 0, 49);
     figure('Liquidità di oggi', formatCents(o.liquidity_cents), 1, 49);
-    figure('Libera', formatCents(o.free_cents), 2, 49);
+    figure(o.free_cents < 0 ? 'Libera: mancano' : 'Libera', formatCents(o.free_cents), 2, 49);
     figure(`Impegnata fino al ${formatDate(o.committed_until)}`, formatCents(o.committed_cents), 3, 49);
     const net = o.income_cents - o.expense_cents;
     figure('Entrate del periodo', formatCents(o.income_cents), 0, 65);

@@ -138,7 +138,7 @@ export function CompleteInstallmentSheet({ item, onClose }: { item: plan.AgendaI
   const { db, toast } = useApp();
   const done = (record: boolean) => {
     plan.completeInstallment(db, item, { record });
-    toast(record ? 'Rata pagata e movimento registrato.' : 'Rata segnata come pagata.');
+    toast(record ? 'Rata pagata e movimento registrato.' : 'Rata segnata come pagata. Si annulla dal finanziamento, in Conti.');
     onClose();
   };
   const canRecord = item.account_id != null;

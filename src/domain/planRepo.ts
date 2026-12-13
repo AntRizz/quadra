@@ -635,7 +635,7 @@ export function matchPlans(db: Db, txIds: number[]): MatchResult {
 const PAID_KEY = (loanId: number) => `paid_installments:${loanId}`;
 
 /** Rate segnate a mano come pagate, senza movimento (arriverà con l'import). */
-function markedInstallments(db: Db, loanId: number): number[] {
+export function markedInstallments(db: Db, loanId: number): number[] {
   try {
     return JSON.parse(db.getMeta(PAID_KEY(loanId)) ?? '[]') as number[];
   } catch {
@@ -670,6 +670,11 @@ export function completeInstallment(db: Db, it: AgendaItem, opts: { record?: boo
     }
     db.run('DELETE FROM plan_accounts WHERE item_key = ?', [it.key], false);
   });
+}
+
+/** Annulla "Fatto" su una rata segnata a mano: torna nell'agenda e nella liquidità impegnata. */
+export function unmarkInstallment(db: Db, loanId: number, n: number) {
+  db.setMeta(PAID_KEY(loanId), JSON.stringify(markedInstallments(db, loanId).filter((x) => x !== n)));
 }
 
 /**

@@ -70,3 +70,35 @@ describe('report completo', () => {
     expect(pdf.length).toBeGreaterThan(2000);
   });
 });
+
+describe('correzioni della revisione', () => {
+  it('"Fatto" su una rata si annulla: la rata torna da pagare', () => {
+    const { db } = setup();
+    const id = loan(db, null);
+    plan.completeInstallment(db, rates(db)[0]);
+    expect(plan.markedInstallments(db, id)).toEqual([1]);
+    plan.unmarkInstallment(db, id, 1);
+    expect(plan.paidInstallments(db, id).size).toBe(0);
+    expect(rates(db)).toHaveLength(2);
+  });
+
+  it('report con dei conti scelti: le tabelle di oggi mostrano solo quei conti', async () => {
+    const { fullReportSheets } = await import('../src/domain/periodReport');
+    const { db, a } = setup();
+    const b = repo.createAccount(db, { name: 'Altro conto prova', kind: 'conto', opening_balance_cents: 1000, opening_date: '2026-01-01' });
+    loan(db, b);
+    const sheets = fullReportSheets(db, 'TUTTO', TODAY, [a]);
+    const conti = sheets.find((s) => s.name === 'Conti')!;
+    expect(conti.rows.map((r) => r[0])).toEqual(['Conto prova']);
+    expect(sheets.find((s) => s.name === 'Finanziamenti')).toBeUndefined();
+    expect(sheets.find((s) => s.name === 'Scadenze')).toBeUndefined();
+  });
+
+  it('nel PDF la liquidità libera può scendere sotto zero', async () => {
+    const { overview } = await import('../src/domain/overview');
+    const db = Db.create(SQL);
+    const a = repo.createAccount(db, { name: 'Conto prova', kind: 'conto', opening_balance_cents: 10000, opening_date: '2026-01-01' });
+    plan.saveLoan(db, { name: 'Rata grande prova', kind: 'prestito', lender: null, principal_cents: 50000, annual_rate: 0, first_date: '2026-12-20', months: 1, method: 'francese', account_id: a, notes: null });
+    expect(overview(db, '1M', TODAY).free_cents).toBeLessThan(0);
+  });
+});
