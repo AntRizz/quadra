@@ -11,6 +11,14 @@ const OPEN_EVENT = 'quadra-novita';
 /** Note di ogni versione, scritte per chi usa l'app (le più recenti in alto). */
 export const NOTES: { version: string; items: string[] }[] = [
   {
+    version: '1.13.0',
+    items: [
+      'Abbonamenti e scadenze riconosciuti meglio quando importi l’estratto conto: se hai scritto 22 € e la banca addebita 21,97 €, o il nome non è identico (es. “ESEMPIO* SUBSCRIPTION” invece di “Esempio”), lo abbino lo stesso.',
+      'Una spesa qualsiasi dello stesso importo (una cena da 22 €) non viene più scambiata per l’abbonamento, e due abbonamenti dello stesso prezzo prendono ognuno il suo addebito.',
+      'Quando non sono sicuro te lo chiedo: “Sono indeciso: questo movimento è l’abbonamento X?”. Rispondi Sì o No dopo l’import o in Piano. Se confermi, la volta dopo lo riconosco da solo; se il prezzo è cambiato aggiorno l’abbonamento.',
+    ],
+  },
+  {
     version: '1.12.0',
     items: [
       'Un solo report, in Altro: il PDF apre con la panoramica (cifre, torte, conti con i loro colori) e continua con tutte le tabelle. Periodi 1M, 2M, 3M, 5M, 1A o Tutto.',

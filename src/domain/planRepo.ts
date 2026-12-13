@@ -9,6 +9,7 @@ import { lastMonths, monthlyFlows } from './reports';
 import { imuSchedule } from './fisco';
 import { listWarranties } from './extras';
 import { isLiquid, isValued, LIQUID_KINDS, type Scope } from './types';
+import { addDoubts, fit, listDoubts, pairKey, rejectedPairs, type Candidate, type Fit, type MatchDoubt } from './matching';
 import {
   buildIcs,
   daysUntil,
@@ -510,6 +511,8 @@ export function alerts(db: Db, today = todayIso()): Alert[] {
     else if (b.spent_cents >= b.budget_cents) out.push({ level: 'rosso', text: `Budget ${b.label} superato: ${Math.round((b.spent_cents / b.budget_cents) * 100)}%`, target: 'piano' });
     else if (b.level !== 'verde') out.push({ level: b.level === 'rosso' ? 'rosso' : 'arancio', text: `Budget ${b.label}${b.spent_cents >= b.budget_cents * 0.9 ? ` quasi finito (${Math.round((b.spent_cents / b.budget_cents) * 100)}%)` : ''}: a questo ritmo arrivi a ${eur(b.projected_cents)} su ${eur(b.budget_cents)}`, target: 'piano' });
   }
+  const doubts = new Set(listDoubts(db).map((d) => d.tx_id)).size;
+  if (doubts) out.push({ level: 'arancio', text: `Sono indeciso su ${doubts === 1 ? 'un movimento' : `${doubts} movimenti`}: ${doubts === 1 ? 'è il pagamento' : 'sono pagamenti'} di un abbonamento o di una scadenza? Confermalo in Piano`, target: 'piano' });
   for (const a of peopleAlerts(db, today)) out.push({ ...a, target: 'conti', scope: 'casa' });
   for (const w of listWarranties(db, today)) {
     if (w.days_left > 30) break;
@@ -557,20 +560,28 @@ const LOAN_CATEGORY: Record<string, string> = {
   cessione: 'Debiti e finanziamenti › Cessione del quinto',
 };
 
+const DIRECT_DEBIT = /\b(sdd|rid|addebito diretto|addebito sepa|direct debit|domiciliazione|domiciliata)\b/i;
+
 export const IMPRESA_LOAN_CATEGORY = 'Impresa: costi › Rate dei finanziamenti';
 
 export interface MatchResult {
   reminders: number;
   installments: number;
+  /** movimenti su cui l'app è indecisa: li fa confermare (vedi matching.ts) */
+  doubts?: number;
 }
 
 /**
- * Riconosce tra i movimenti nuovi i pagamenti di scadenze e rate (stesso segno, importo entro il 3%
- * o 1 € e data entro 10 giorni; per le rate entro 7 giorni e 1 €). La scadenza ricorrente passa alla
- * successiva; il movimento senza categoria prende quella della scadenza o del finanziamento.
+ * Riconosce tra i movimenti nuovi i pagamenti di scadenze, abbonamenti e rate.
+ * Rate: stesso segno, importo entro 1 € e data entro 7 giorni.
+ * Scadenze e abbonamenti (regole in matching.ts):
+ *  1. nome simile + importo entro il 3% o 1 € + data entro 10 giorni → abbinato da solo;
+ *  2. nome diverso ma importo e data vicini → da solo solo se è l'unico candidato (non per gli abbonamenti);
+ *  3. il resto plausibile (più candidati, nome simile ma prezzo cambiato o data lontana) → "dubbio" da confermare.
+ * La scadenza ricorrente passa alla successiva; il movimento senza categoria prende quella della scadenza.
  */
 export function matchPlans(db: Db, txIds: number[]): MatchResult {
-  if (!txIds.length) return { reminders: 0, installments: 0 };
+  if (!txIds.length) return { reminders: 0, installments: 0, doubts: 0 };
   const txs = db.all<{ id: number; account_id: number; date: string; amount_cents: number; category_id: number | null }>(
     `SELECT id, account_id, date, amount_cents, category_id FROM transactions
       WHERE id IN (${txIds.map(() => '?').join(',')}) AND is_transfer = 0 AND plan_ref IS NULL ORDER BY date`,
@@ -582,6 +593,7 @@ export function matchPlans(db: Db, txIds: number[]): MatchResult {
   ).map((c) => [c.label, c.id]));
   let reminders = 0;
   let installments = 0;
+  let doubtCount = 0;
   const near = (a: number, b: number, tol: number) => Math.abs(Math.abs(a) - Math.abs(b)) <= tol && Math.sign(a) === Math.sign(b);
   const dist = (a: string, b: string) => Math.abs((Date.parse(a) - Date.parse(b)) / 86400000);
 
@@ -606,30 +618,79 @@ export function matchPlans(db: Db, txIds: number[]): MatchResult {
         db.run("UPDATE transactions SET plan_ref = ?, category_id = ?, category_source = CASE WHEN category_id IS NULL AND ? IS NOT NULL THEN 'regola' ELSE category_source END WHERE id = ?", [ref, cat, cat, tx.id], false);
       }
     }
-    // scadenze: si scorre finché il movimento paga la prossima scadenza (anche più rate arretrate)
-    for (const r0 of listReminders(db)) {
-      if (!r0.amount_cents) continue;
+    // scadenze e abbonamenti: tolleranza su importo e data, nome simile; nel dubbio si chiede
+    const txFull = db.all<Candidate>(
+      `SELECT id, account_id, date, amount_cents, description FROM transactions WHERE id IN (${txs.map(() => '?').join(',') || 'NULL'})`,
+      txs.map((t) => t.id),
+    );
+    const byId = new Map(txFull.map((t) => [t.id, t]));
+    const rejected = rejectedPairs(db);
+    const pay = (r: Reminder, tx: { id: number; category_id: number | null }) => {
+      used.add(tx.id);
+      reminders++;
+      const cat = tx.category_id ?? r.category_id;
+      db.run("UPDATE transactions SET plan_ref = ?, category_id = ?, category_source = CASE WHEN category_id IS NULL AND ? IS NOT NULL THEN 'regola' ELSE category_source END WHERE id = ?", [`r:${r.id}:${r.due_date}`, cat, cat, tx.id], false);
+      const next = nextDue(r);
+      if (next) db.run('UPDATE reminders SET due_date = ? WHERE id = ?', [next, r.id], false);
+      else db.run('UPDATE reminders SET done = 1 WHERE id = ?', [r.id], false);
+      return next;
+    };
+    const fits = (r: Reminder) => {
+      const ra = accOf(`r${r.id}-${r.due_date}`, r.account_id);
+      return txs
+        .filter((t) => !used.has(t.id) && !rejected.has(pairKey(t.id, r.id)))
+        .map((t) => ({ t, f: fit(r, r.due_date, byId.get(t.id)!, ra) }))
+        .filter((x): x is { t: typeof txs[number]; f: Fit } => !!x.f)
+        .sort((a, b) => a.f.score - b.f.score);
+    };
+    const sure = (f: Fit) => f.amount === 'vicino' && f.date === 'vicino';
+    // si scorre finché il movimento paga la prossima scadenza (anche più rate arretrate)
+    const run = (r0: Reminder, accept: (r: Reminder, c: { t: typeof txs[number]; f: Fit }[]) => typeof txs[number] | null) => {
       let r = r0;
       for (let guard = 0; guard < 24; guard++) {
-        const tol = Math.max(100, Math.round(Math.abs(r.amount_cents!) * 0.03));
-        const ra = accOf(`r${r.id}-${r.due_date}`, r.account_id);
-        const tx = txs.find((t) => !used.has(t.id) && (!ra || t.account_id === ra) && near(t.amount_cents, r.amount_cents!, tol) && dist(t.date, r.due_date) <= 10);
-        if (!tx) break;
-        used.add(tx.id);
-        reminders++;
-        const cat = tx.category_id ?? r.category_id;
-        db.run("UPDATE transactions SET plan_ref = ?, category_id = ?, category_source = CASE WHEN category_id IS NULL AND ? IS NOT NULL THEN 'regola' ELSE category_source END WHERE id = ?", [`r:${r.id}:${r.due_date}`, cat, cat, tx.id], false);
-        const next = nextDue(r);
-        if (next) db.run('UPDATE reminders SET due_date = ? WHERE id = ?', [next, r.id], false);
-        else {
-          db.run('UPDATE reminders SET done = 1 WHERE id = ?', [r.id], false);
-          break;
-        }
+        const tx = accept(r, fits(r));
+        if (!tx) return r;
+        const next = pay(r, tx);
+        if (!next) return null;
         r = { ...r, due_date: next };
       }
+      return r;
+    };
+    const open = new Map<number, Reminder>(listReminders(db).filter((r) => r.amount_cents).map((r) => [r.id, r]));
+    // 1. nome simile, importo e data vicini: sicuro (fra più movimenti vince il più somigliante)
+    for (const [id, r0] of open) {
+      const r = run(r0, (_r, c) => c.find((x) => x.f.name === 'forte' && sure(x.f))?.t ?? null);
+      if (r) open.set(id, r); else open.delete(id);
     }
+    // 2. nome diverso ma importo e data vicini: sicuro solo se non ci sono alternative.
+    //    Per un abbonamento il nome conta: senza nome simile si chiede.
+    const closeFor = (t: typeof txs[number], except: number) =>
+      [...open.values()].some((o) => o.id !== except && fits(o).some((x) => x.t.id === t.id && sure(x.f)));
+    for (const [id, r0] of open) {
+      if (r0.kind === 'abbonamento' || r0.sub_key) continue;
+      const r = run(r0, (rr, c) => {
+        let ok = c.filter((x) => sure(x.f));
+        // tra più movimenti uguali, una bolletta si paga di solito con addebito diretto (SDD/RID)
+        if (ok.length > 1) ok = ok.filter((x) => DIRECT_DEBIT.test(byId.get(x.t.id)!.description));
+        return ok.length === 1 && !closeFor(ok[0].t, rr.id) ? ok[0].t : null;
+      });
+      if (r) open.set(id, r); else open.delete(id);
+    }
+    // 3. il resto plausibile diventa una domanda: "Sono indeciso: questo movimento è X?"
+    const doubts: MatchDoubt[] = [];
+    for (const r of open.values()) {
+      for (const { t, f } of fits(r)) {
+        if (!sure(f) && f.name !== 'forte') continue; // importo o data lontani e nome diverso: non è lui
+        const why = f.name === 'forte'
+          ? f.amount === 'largo' ? 'il nome somiglia ma l\'importo è diverso' : 'il nome somiglia ma la data è lontana'
+          : 'importo e data tornano ma il nome è diverso';
+        doubts.push({ tx_id: t.id, reminder_id: r.id, due_date: r.due_date, reason: why });
+      }
+    }
+    addDoubts(db, doubts);
+    doubtCount = new Set(doubts.map((d) => d.tx_id)).size;
   });
-  return { reminders, installments };
+  return { reminders, installments, doubts: doubtCount };
 }
 
 const PAID_KEY = (loanId: number) => `paid_installments:${loanId}`;

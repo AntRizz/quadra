@@ -1,6 +1,6 @@
 # Quadra · roadmap
 
-Aggiornata al **10 dicembre 2026**. Stato: **1.8.0** in main; **1.8.1** (correzione notifiche su Android) in revisione.
+Aggiornata al **13 dicembre 2026**. Stato: **1.12.0** in main; **1.13.0** (abbinamento con tolleranza, "Sono indeciso", metodo di lavoro) in revisione.
 
 Legenda: ✅ fatto · 🔄 in corso · ⏭️ prossimo · 🗓️ in programma · 🧭 in parallelo
 
@@ -33,7 +33,8 @@ Legenda: ✅ fatto · 🔄 in corso · ⏭️ prossimo · 🗓️ in programma �
 | 1.9.0 | 11/12/2026 | Liquidità di oggi al posto di "Ti restano da spendere": barra in proporzioni esatte tra parte libera (verde) e impegnata (rosso) dalle uscite pianificate da oggi a 1D/5D/1M/3M/6M/1Y (scadenze, rate di mutui e finanziamenti, F24, abbonamenti, canoni, addebiti ricorrenti stimati; senza doppioni con le rate). Abbonamenti a mano con data di rinnovo, collegati agli addebiti trovati dall'import, interruzione con ultimo pagamento e conguaglio. Nuova sezione Piano › Affitti e noleggi (casa, auto a lungo termine, altro: canone, spese, durata, rinnovo tacito, preavviso disdetta, cauzione, anticipo, km, riscatto). Migrazione v21 su `reminders`. |
 | 1.10.0 | 12/12/2026 | Ogni voce pianificata si apre con un tocco (Piano › Scadenze, calendario, "Cosa c'è nel rosso"): rate dei finanziamenti, scadenze e F24 IMU mostrano il conto da cui escono i soldi e lo fanno cambiare per tutta la serie o solo per quella voce (tabella `plan_accounts`, migrazione v22). Movimenti: tolto "+ Nuovo" (resta il + fisso in basso), selezione con icona ✓ e pressione lunga sul movimento, pallini bianchi. Movimenti filtrati solo per conto, periodo (Tutto/1M/2M/3M/5M/1A) e categoria principale (tolti ricerca, mese, etichette, filtri salvati). Conto delle rate in cima alla scheda del finanziamento; + tondi al posto di "+ Aggiungi"/"+ Nuovo conto". Import recenti per mese, saldi a mano raggruppati. Cruscotto unico con torta entrate/spese/totale (periodi 1M…1A): **tolti** Statistiche (andamento, classifiche, report PDF del periodo) e i riquadri grafici (liquidità prevista, patrimonio nel tempo, ritmo, flussi, barre categorie); il report del periodo torna in Altro › Report del periodo, in PDF ed Excel; per recuperare gli altri: `src/ui/Stats.tsx`, `Report.tsx`, `Pace.tsx` nel commit b712524. Profili: Elimina questo profilo dalla schermata di accesso o da Altro › profilo › Modifica (solo se ce n'è più di uno, conferma con la password; cancella archivio, copia sul telefono, impronta e codice di recupero). |
 | 1.11.0 | 13/12/2026 | Accesso con **nome utente e password** locali al posto del PIN (i profili vecchi entrano col PIN come password e ricevono un nome utente dal nome): password efficace suggerita, salvataggio e lettura nel gestore password del telefono (Credential Manager, `AccountPlugin.java`) o del browser, poi impronta. **Accedi con Google** senza registrazione: backup cifrato nello spazio nascosto di Google Drive (`drive.appdata`), automatico 30 s dopo l'ultima modifica e subito all'uscita, copia corrente + una al giorno per 7 giorni (`domain/driveFiles.ts`, `ui/driveSync.ts`); al ripristino Drive per primo. Notifiche: richiesta spiegata del permesso dopo la guida, pulsante per le impostazioni di Android se bloccate. Configurazione Google: `docs/google-drive.md` |
-| 1.12.0 | 13/12/2026 | Fatta in una chat esterna e integrata qui (vedi `LEGGIMI-MODIFICHE-CHAT.md`): un solo Report in Altro (PDF ed Excel, periodi 1M…1A e Tutto, panoramica con patrimonio, liquidità e torte); conti nei loro colori e tolti dal Cruscotto; "Ogni quanto" con la barra comune in abbonamenti e affitti; "Fatto" sulle rate dei finanziamenti; domanda sui doppioni in Scadenze; movimenti in tabella con icone e riga di totale; pubblicità solo dopo la guida; barra di stato col tema; calendario Da incassare/Da pagare; Liquidità 1G…1A. Ripresa dalla 1.10: Elimina questo profilo anche dalla schermata di accesso. |
+| 1.12.0 | 13/12/2026 | Fatta in una chat esterna e integrata qui (allineata con la PR #37, commit 400a552; il vecchio `LEGGIMI-MODIFICHE-CHAT.md` è nella cronologia): un solo Report in Altro (PDF ed Excel, periodi 1M…1A e Tutto, panoramica con patrimonio, liquidità e torte); conti nei loro colori e tolti dal Cruscotto; "Ogni quanto" con la barra comune in abbonamenti e affitti; "Fatto" sulle rate dei finanziamenti; domanda sui doppioni in Scadenze; movimenti in tabella con icone e riga di totale; pubblicità solo dopo la guida; barra di stato col tema; calendario Da incassare/Da pagare; Liquidità 1G…1A. Ripresa dalla 1.10: Elimina questo profilo anche dalla schermata di accesso. |
+| 1.13.0 | 13/12/2026 | Abbinamento movimento ↔ abbonamento o scadenza con tolleranza (importo 3% o 1 €, data 10 giorni), nomi simili (`src/domain/matching.ts`) e scheda **Sono indeciso** (Sì impara l'esercente e aggiorna il prezzo, No non richiede più). Metodo di lavoro in [COME-LAVORIAMO.md](COME-LAVORIAMO.md) (issue con etichette e milestone, un ramo e una PR per richiesta, versione solo nel rilascio), [mappa dei moduli](MAPPA-MODULI.md), modelli di issue e di PR. |
 
 ## 2. Cosa stiamo facendo e cosa faremo
 
@@ -102,9 +103,12 @@ I riquadri con il bordo terracotta sono il **percorso critico**: un ritardo lì 
 
 ## 4. Flusso di lavoro per ogni funzione
 
+Dal 13/12 il metodo completo (issue, etichette, lavori in parallelo, chi decide cosa, definizione di "fatto") è in [COME-LAVORIAMO.md](COME-LAVORIAMO.md).
+
 ```mermaid
 flowchart TD
-  R["Richiesta di Anto"] --> P["Proposta o piano<br/>(documento quando serve)"]
+  R["Richiesta di Anto"] --> I["Issue su GitHub<br/>etichette e milestone"]
+  I --> P["Proposta o piano<br/>(per le richieste grandi)"]
   P --> K["Codice su un ramo e test<br/>solo dati di fantasia"]
   K --> PR["Pull request<br/>APK di prova nel ramo apk-pr"]
   PR --> T["Anto prova sito e APK"]

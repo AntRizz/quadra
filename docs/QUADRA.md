@@ -1,11 +1,13 @@
-# Quadra 1.12 · il documento completo
+# Quadra 1.13 · il documento completo
 
 Tutto quello che fa l'app, in un posto solo: la prima parte serve a **presentarla**, la seconda a **provarla e correggerla**.
-Le schermate sono della versione 1.12.0 con i **dati di esempio** dell'app (famiglia inventata "Mario Rossi"), mai dati reali.
+Le schermate sono della versione 1.12.0 (la 1.13 aggiunge solo la scheda "Sono indeciso") con i **dati di esempio** dell'app (famiglia inventata "Mario Rossi"), mai dati reali.
 
 | | |
 | --- | --- |
-| Versione | **1.12.0** (`src/version.ts`), in `main` dal 13/12/2026 |
+| Versione | **1.13.0** (`src/version.ts`) |
+| Come lavoriamo | [COME-LAVORIAMO.md](COME-LAVORIAMO.md): richieste, issue, rami e PR, chi decide cosa |
+| Mappa dei moduli | [MAPPA-MODULI.md](MAPPA-MODULI.md): cosa tocca cosa, rischio, test |
 | Sito (PWA, anche iPhone) | https://antrizz.github.io/quadra/ |
 | App Android | APK di prova nella pre-release `apk-di-prova` di GitHub; Google Play in preparazione ([lancio-play.md](lancio-play.md)) |
 | Codice | repository `AntRizz/quadra`, ramo `main` |
@@ -39,6 +41,8 @@ Le schermate sono della versione 1.12.0 con i **dati di esempio** dell'app (fami
 17. [Problemi noti e trappole](#17-problemi-noti-e-trappole)
 18. [Cose in attesa](#18-cose-in-attesa)
 19. [Lista di prova manuale (prima di ogni rilascio)](#19-lista-di-prova-manuale)
+
+Documenti collegati: [Mappa dei moduli](MAPPA-MODULI.md) · [Come lavoriamo](COME-LAVORIAMO.md) · [Roadmap](ROADMAP.md)
 
 ---
 
@@ -97,7 +101,8 @@ Punti di forza da dire a chi la prova:
 1. **In quale conto?** (bottoni dei conti).
 2. **Scegli il file**: CSV (UTF-8 o Windows-1252, separatore riconosciuto), Excel `.xlsx`, CAMT.053, OFX/QFX, QIF, MT940. Su Android anche "Condividi → Quadra" da un'altra app.
 3. **Controlla le colonne / l'anteprima**: colonne riconosciute da sole e ricordate per quel conto.
-4. **Fatto**: riepilogo con nuovi, **doppioni sicuri** saltati, giroconti tra i propri conti riconosciuti, movimenti più vecchi del "saldo fissato" messi solo nello storico, saldo finale del file confrontato con quello del conto.
+4. **Fatto**: riepilogo con nuovi, **doppioni sicuri** saltati, giroconti tra i propri conti riconosciuti, movimenti più vecchi del "saldo fissato" messi solo nello storico, saldo finale del file confrontato con quello del conto, scadenze e abbonamenti riconosciuti come pagati.
+5. **Sono indeciso** (1.13): se un movimento potrebbe essere un abbonamento o una scadenza ma l'app non è sicura, lo chiede ("È l'abbonamento X?" Sì / No). Le stesse domande restano in Piano e negli avvisi finché non rispondi.
 
 Provati: Revolut, Satispay, BancoPosta/Postepay, BBVA, PayPal, Scalable Capital, banche tradizionali. Non legge PDF né `.xls` vecchio.
 **Import recenti** raggruppati per mese (si annullano); i saldi scritti a mano sono in fondo.
@@ -120,6 +125,7 @@ Provati: Revolut, Satispay, BancoPosta/Postepay, BBVA, PayPal, Scalable Capital,
 
 - **Scadenze**: promemoria ricorrenti, rate di mutui e prestiti, F24 IMU, raggruppati per mese, con "Fatto" (anche sulle rate, annullabile) ed **Esporta nel calendario** (`.ics`). Ogni voce si apre: **da quale conto escono i soldi**, per tutte le volte o solo questa; segna come pagata; modifica importo, data e ripetizione.
 - **Abbonamenti**: riconosciuti dai movimenti (stesso esercente, importo simile) o aggiunti a mano con data di rinnovo; segnala aumenti e diminuzioni; totale al mese e all'anno.
+- **Abbinamento all'import** (1.13): importo entro il 3% o 1 € (22 € scritti, 21,97 € addebitati), data entro 10 giorni, nome simile anche se non identico ("ESEMPIO* SUBSCRIPTION" ↔ "Esempio", lettere scambiate, parole attaccate). Un abbonamento si abbina da solo solo se anche il nome somiglia; una bolletta anche con nome diverso se è l'unico candidato (fra più candidati vince l'addebito diretto SDD/RID). Il resto plausibile (prezzo cambiato fino al 25%, data fino a 20 giorni, più candidati) diventa una domanda **Sono indeciso**: con Sì l'app impara l'esercente e aggiorna il prezzo dell'abbonamento, con No non lo richiede più.
 - **Affitti e noleggi**: canone, durata, rinnovo tacito, preavviso di disdetta (con avviso), cauzione, km inclusi, riscatto. Dopo il salvataggio chiede se la stessa spesa era già tra le Scadenze (niente doppioni).
 - **Budget** per categoria con riporto dai mesi prima e previsione a fine mese.
 - **Previsione**: liquidità prevista mese per mese per 12 mesi, dalle sole voci note.
@@ -203,6 +209,7 @@ Regole fisse: importi **sempre in centesimi interi**; date testo `AAAA-MM-GG`; m
 | Investimenti, titoli, pensione, scenari | `src/ui/Investments.tsx`, `Holdings.tsx`, `Pension.tsx`, `src/domain/investRepo.ts`, `holdings.ts`, `pension.ts`, `scenarios.ts` |
 | Immobili, IMU | `src/ui/Properties.tsx`, `src/domain/fisco.ts` |
 | Persone | `src/ui/People.tsx`, `src/domain/peopleRepo.ts` |
+| Abbinamento movimento ↔ scadenza/abbonamento, nomi simili, "Sono indeciso" | `src/domain/matching.ts`, `matchPlans` in `src/domain/planRepo.ts`, `src/ui/MatchDoubts.tsx` |
 | Piano: scadenze, voce pianificata, abbonamenti, affitti, budget, previsione | `src/ui/Plan.tsx`, `PlannedItem.tsx`, `Subscriptions.tsx`, `Rentals.tsx`, `Future.tsx`, `Outlook.tsx`, `Duplicates.tsx`, `src/domain/subscriptions.ts`, `rentals.ts`, `outlook.ts` |
 | Report PDF/Excel, export CSV/JSON | `src/ui/PeriodReport.tsx`, `src/domain/periodReport.ts`, `exportPdf.ts`, `exportData.ts`, `src/ui/ExportData.tsx` |
 | Altro, backup, feedback | `src/ui/More.tsx`, `src/platform/support.ts` |
@@ -212,7 +219,7 @@ Regole fisse: importi **sempre in centesimi interi**; date testo `AAAA-MM-GG`; m
 | Differenze sito/Android/iPhone | `src/platform/native.ts`, `ios.ts`, `src/ui/IosShell.tsx` |
 | Errori a schermo | `src/ui/ErrorBoundary.tsx` |
 | Plugin Android propri | `android/app/src/main/java/io/github/antrizz/quadra/` (`AccountPlugin`, `BiometricPlugin`, `FilesPlugin`, `PrintPlugin`, `ShareInPlugin`) |
-| Test automatici (Vitest, 274 casi in 40 file) | `tests/*.test.ts`, file di prova inventati in `tests/fixtures/` |
+| Test automatici (Vitest, 287 casi in 41 file) | `tests/*.test.ts`, file di prova inventati in `tests/fixtures/` |
 
 ## 14. Flussi principali, passo per passo
 
@@ -220,7 +227,7 @@ Regole fisse: importi **sempre in centesimi interi**; date testo `AAAA-MM-GG`; m
 
 **Salvataggio** → ogni scrittura nel DB avvisa la sessione → database esportato, cifrato, scritto in IndexedDB; spia del backup in alto (verde/arancio/rosso). Con Drive: upload 30 s dopo l'ultima modifica e subito quando l'app va in sottofondo; su Drive l'ultima copia + una al giorno per 7 giorni.
 
-**Import** → `readBankFile` (decodifica, formato standard o griglia) → `detectMapping`/`refineMapping` (colonne, segni, colonna importo zero) → anteprima → scrittura con controllo doppioni, giroconti, saldo fissato → categorie da regole + dizionario → riepilogo.
+**Import** → `readBankFile` (decodifica, formato standard o griglia) → `detectMapping`/`refineMapping` (colonne, segni, colonna importo zero) → anteprima → scrittura con controllo doppioni, giroconti, saldo fissato → categorie da regole + dizionario → abbinamento a rate, scadenze e abbonamenti (`matchPlans`: sicuri abbinati, dubbi salvati in `meta.match_doubts`, "No" in `meta.match_rejected`) → riepilogo con la scheda "Sono indeciso".
 
 **Liquidità libera** → conti con "Conta nella liquidità" → meno le uscite pianificate fino alla data (scadenze, rate, F24, abbonamenti, canoni, con il conto di ogni voce da `plan_accounts`) → barra verde/rossa.
 
@@ -291,3 +298,4 @@ Cambiare indirizzo del sito **non sposta i dati** (IndexedDB è legato all'indir
 8. Report 1M in PDF ed Excel; backup `.finbak` con password; ripristino in un altro profilo.
 9. Attiva le notifiche e manda la notifica di prova.
 10. Tema scuro, Nascondi saldi, feedback via WhatsApp.
+11. Abbonamento a mano da 22 €; importa un file con 21,97 € e nome simile: abbinato da solo. Con 24 € o un nome diverso compare "Sono indeciso": Sì aggiorna il prezzo, No non lo richiede.

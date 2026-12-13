@@ -9,6 +9,7 @@ import { isNative } from '../platform/native';
 import { isIOS } from '../platform/ios';
 import { SubscriptionsView } from './Subscriptions';
 import { RentalsView } from './Rentals';
+import { MatchDoubts } from './MatchDoubts';
 import { CompleteInstallmentSheet, CompleteSheet, PlannedItemSheet, ReminderEditor, accountLabel, useAccountNames } from './PlannedItem';
 
 type View = 'scadenze' | 'abbonamenti' | 'affitti' | 'budget' | 'previsione';
@@ -27,6 +28,7 @@ export function PlanPage({ initialView }: { initialView?: View }) {
       />
       </div>
       <div className="spacer" />
+      {(view === 'scadenze' || view === 'abbonamenti') && <MatchDoubts />}
       {view === 'scadenze' && <Deadlines />}
       {view === 'abbonamenti' && <SubscriptionsView />}
       {view === 'affitti' && <RentalsView />}
