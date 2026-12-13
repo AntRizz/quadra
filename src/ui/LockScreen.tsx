@@ -1,11 +1,17 @@
 import { useEffect, useState } from 'react';
+import { Cloud, Eye, EyeOff, KeyRound } from 'lucide-react';
 import { BiometricCancelledError, BiometricUnsupportedError, biometricAvailable, biometricEnabled, cancelBiometric, enableBiometric, pinFromBiometric } from '../crypto/biometric';
 import { appLike, bioWith, isIOS, isStandalone, pickerAccept } from '../platform/ios';
 import { ThemeButton } from './theme';
 import { isNative } from '../platform/native';
 import { bioErrorMessage } from './bioMessages';
 import { createVault, finishPasswordRestore, hasVault, openDemo, restoreBackup, unlockVault, wipeDevice, type SaveCb, type Session } from './session';
-import { PROFILE_COLORS, initials, listProfiles, newProfileId, selectProfile, type Profile } from '../storage/profiles';
+import { PROFILE_COLORS, findByUser, initials, listProfiles, newProfileId, profileUser, selectProfile, uniqueUser, type Profile } from '../storage/profiles';
+import { normalizeUser, passwordProblem, suggestPassword, userFromName } from '../crypto/password';
+import { AccountCancelledError, NoSavedPasswordError, googleAtCreate, googleAvailable, googleToken, passwordManagerAvailable, preloadGoogle, savePassword, savedPassword } from '../platform/account';
+import { downloadFile, listFiles } from '../platform/drive';
+import { restoreChoices, type DriveBackupChoice } from '../domain/driveFiles';
+import { attachDrive } from './driveSync';
 import { currentProfile, setCurrentProfile } from '../storage/idb';
 import { NotAVaultError, WrongPinError, isPasswordBackup } from '../crypto/vault';
 import { readDeviceBackup } from '../platform/deviceBackup';
@@ -22,7 +28,25 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
   const [newFrom, setNewFrom] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [color, setColor] = useState(PROFILE_COLORS[0]);
-  useEffect(() => { void listProfiles().then(setProfiles); }, []);
+  // nome utente: quello del profilo scelto; il gestore password lo abbina alla password salvata
+  const [user, setUser] = useState('');
+  const [userEdited, setUserEdited] = useState(false);
+  const [showPw, setShowPw] = useState(false);
+  const [savePw, setSavePw] = useState(true);
+  const [useDrive, setUseDrive] = useState(true);
+  // backup trovati su Google Drive (ripristino)
+  const [driveList, setDriveList] = useState<DriveBackupChoice[] | null>(null);
+  const [driveToken, setDriveToken] = useState<string | null>(null);
+  const [driveBusy, setDriveBusy] = useState(false);
+  const [driveNote, setDriveNote] = useState<string | null>(null);
+  useEffect(() => preloadGoogle(), []);
+  useEffect(() => {
+    void listProfiles().then((l) => {
+      setProfiles(l);
+      const p = l.find((x) => x.id === currentProfile());
+      if (p) setUser(profileUser(p));
+    });
+  }, []);
   const [mode, setMode] = useState<Mode>(initialHas ? 'unlock' : 'create');
   const onOpen = (s: Session) => {
     void selectProfile(currentProfile()).finally(() => open(s));
@@ -33,6 +57,8 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
     setCurrentProfile(id);
     setCur(id);
     setFound(null);
+    const p = (await listProfiles()).find((x) => x.id === id);
+    setUser(p ? profileUser(p) : '');
     const has = await hasVault().catch(() => false);
     setHasData(has);
     setMode(has ? 'unlock' : 'create');
@@ -48,6 +74,8 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
     setFound(null);
     setBio(false);
     setName('');
+    setUser('');
+    setUserEdited(false);
     setColor(PROFILE_COLORS[profiles.length % PROFILE_COLORS.length]);
     setError(null);
     setMode('create');
@@ -109,13 +137,15 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
   async function saveNewPin(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    if (pin.length < 6) return setError('Usa almeno 6 caratteri.');
-    if (pin !== pin2) return setError('I due PIN non coincidono.');
+    const problem = passwordProblem(pin);
+    if (problem) return setError(problem);
+    if (pin !== pin2) return setError('Le due password non coincidono.');
     if (!pending) return;
     setBusy(true);
     try {
       if (pending.needsPin) await finishPasswordRestore(pending, pin);
       else await pending.changePin(pin);
+      if (savePw && passwordManagerAvailable()) await savePassword(userOf(), pin);
       if (appLike() && bioAvail && useBio) await enableBiometric(pin).catch(() => undefined);
       onOpen(pending);
     } catch (err) {
@@ -192,8 +222,20 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
     e.preventDefault();
     setError(null);
     if (mode === 'create') {
-      if (pin.length < 6) return setError('Usa almeno 6 caratteri.');
-      if (pin !== pin2) return setError('I due PIN non coincidono.');
+      const problem = passwordProblem(pin);
+      if (problem) return setError(problem);
+      if (pin !== pin2) return setError('Le due password non coincidono.');
+      if (!normalizeUser(newUser())) return setError('Scegli un nome utente.');
+      if (findByUser(profiles.filter((x) => x.id !== cur), newUser())) return setError('Questo nome utente c’è già su questo telefono: scegline un altro.');
+    }
+    if (mode === 'unlock' && normalizeUser(user)) {
+      // nome utente di un altro profilo (scritto a mano o dal gestore password): si apre quello
+      const other = findByUser(profiles, user);
+      if (!other) return setError('Su questo telefono non c’è un profilo con questo nome utente.');
+      if (other.id !== cur) {
+        setCurrentProfile(other.id);
+        setCur(other.id);
+      }
     }
     if (mode === 'restore' && !file) return setError('Scegli il file di backup.');
     cancelBiometric();
@@ -203,7 +245,7 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
     try {
       let s: Session;
       if (mode === 'unlock') s = await unlockVault(p, onSave);
-      else if (mode === 'create') s = await createVault(p, onSave, { name: name.trim() || 'Il mio profilo', color });
+      else if (mode === 'create') s = await createVault(p, onSave, { name: name.trim() || 'Il mio profilo', color, user: uniqueUser(profiles.filter((x) => x.id !== cur), newUser()) });
       else if (mode === 'device') s = await restoreBackup(found!.bytes, p, onSave);
       else {
         const r = await restoreBackup(new Uint8Array(await file!.arrayBuffer()), p, onSave);
@@ -215,13 +257,10 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
         }
         s = r;
       }
-      if (offerBio && useBio) {
-        // se l'impronta non va o viene annullata si entra lo stesso: si può riattivare da Altro › Backup e sicurezza
-        await enableBiometric(p).catch(() => undefined);
-      }
+      await afterOpen(s, p, mode === 'create');
       onOpen(s);
     } catch (err) {
-      if (err instanceof WrongPinError) setError(mode === 'restore' && pwFile ? 'Password errata.' : 'PIN errato.');
+      if (err instanceof WrongPinError) setError(mode === 'restore' && pwFile ? 'Password del backup errata.' : 'Password errata.');
       else if (err instanceof NotAVaultError) setError('Questo file non è un backup dell’app.');
       else setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -232,6 +271,86 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
   }
 
   const offerBio = appLike() && bioAvail && !(bio && mode === 'unlock');
+  const newUser = () => (userEdited ? user : user || userFromName(name));
+  const userOf = () => normalizeUser(user) || newUser();
+
+  /**
+   * Dopo l'accesso: password nel gestore del telefono (solo se nuova), impronta, Google Drive.
+   * Nulla di questo blocca l'ingresso: se uno passaggio non va o si annulla, si entra lo stesso.
+   */
+  async function afterOpen(s: Session, password: string, created: boolean) {
+    if (created && savePw && passwordManagerAvailable()) await savePassword(normalizeUser(newUser()), password);
+    // se l'impronta non va o viene annullata si entra lo stesso: si può riattivare da Altro › Backup e sicurezza
+    if (offerBio && useBio) await enableBiometric(password).catch(() => undefined);
+    if (created && useDrive && googleAvailable() && googleAtCreate()) {
+      try {
+        const email = await attachDrive(s)!.link();
+        window.dispatchEvent(new CustomEvent('quadra-note', { detail: `Backup automatico su Google Drive attivo (${email}).` }));
+      } catch (e) {
+        if (!(e instanceof AccountCancelledError)) window.dispatchEvent(new CustomEvent('quadra-error', { detail: `Google Drive non collegato: ${e instanceof Error ? e.message : String(e)}. Puoi farlo da Altro › Backup.` }));
+      }
+    }
+  }
+
+  /** "Usa la password salvata": il gestore password del telefono restituisce nome utente e password. */
+  async function useSaved() {
+    setError(null);
+    cancelBiometric();
+    setBusy(true);
+    try {
+      const c = await savedPassword();
+      const list = await listProfiles();
+      const p = findByUser(list, c.username) ?? (list.length === 1 ? list[0] : undefined);
+      if (!p) throw new Error(`Nessun profilo «${c.username}» su questo telefono.`);
+      setCurrentProfile(p.id);
+      setCur(p.id);
+      setUser(profileUser(p));
+      onOpen(await unlockVault(c.password, onSave));
+    } catch (err) {
+      if (err instanceof AccountCancelledError) return;
+      if (err instanceof WrongPinError) setError('La password salvata non apre questo profilo: forse l’hai cambiata. Scrivila a mano.');
+      else if (err instanceof NoSavedPasswordError) setError(err.message);
+      else setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Ripristino: per primi i backup su Google Drive. */
+  async function openDrive() {
+    setError(null);
+    setDriveNote(null);
+    setDriveBusy(true);
+    try {
+      const t = await googleToken(true, null);
+      setDriveToken(t);
+      const list = restoreChoices(await listFiles(t));
+      setDriveList(list);
+      if (!list.length) setDriveNote('Su questo account Google non ci sono backup di Quadra.');
+    } catch (err) {
+      if (!(err instanceof AccountCancelledError)) setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setDriveBusy(false);
+    }
+  }
+
+  async function chooseDrive(c: DriveBackupChoice) {
+    if (!driveToken) return;
+    setError(null);
+    setDriveBusy(true);
+    try {
+      const bytes = await downloadFile(driveToken, c.id);
+      setFile(new File([bytes as BlobPart], `quadra-drive-${(c.modifiedTime ?? '').slice(0, 10)}.finbak`));
+      setPwFile(isPasswordBackup(bytes));
+      setDriveNote(`Scelto: ${c.profile}, ${driveWhen(c)}. Ora scrivi la password del backup.`);
+      setDriveList(null);
+      setPin('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setDriveBusy(false);
+    }
+  }
 
   async function wipe() {
     const ok = window.prompt(profiles.length > 1 ? 'I dati di questo profilo verranno cancellati per sempre (gli altri profili restano). Scrivi CANCELLA per confermare.' : 'Tutti i dati su questo telefono verranno cancellati per sempre. Scrivi CANCELLA per confermare.');
@@ -242,6 +361,49 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
     if (rest.length) await pick(rest[0].id);
     else setMode('create');
   }
+
+  const pwField = (label: string, value: string, set: (v: string) => void, auto: string, opts: { focus?: boolean; name?: string } = {}) => (
+    <label className="field">
+      <span className="field-label">{label}</span>
+      <span className="pw-row">
+        <input
+          type={showPw ? 'text' : 'password'}
+          name={opts.name ?? 'password'}
+          autoComplete={auto}
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          value={value}
+          onChange={(e) => set(e.target.value)}
+          autoFocus={opts.focus}
+        />
+        <button type="button" className="icon-btn pw-eye" onClick={() => setShowPw((v) => !v)} aria-label={showPw ? 'Nascondi la password' : 'Mostra la password'}>
+          {showPw ? <EyeOff size={18} strokeWidth={1.7} /> : <Eye size={18} strokeWidth={1.7} />}
+        </button>
+      </span>
+    </label>
+  );
+  const userField = (create: boolean) => (
+    <label className="field">
+      <span className="field-label">Nome utente</span>
+      <input
+        name="username"
+        value={create ? newUser() : user}
+        onChange={(e) => { setUser(e.target.value); if (create) setUserEdited(true); }}
+        autoComplete="username"
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        maxLength={40}
+        placeholder={create ? 'es. anna.rossi' : undefined}
+      />
+    </label>
+  );
+  const suggestBtn = (
+    <button type="button" className="link small pw-suggest" onClick={() => { const p = suggestPassword(); setPin(p); setPin2(p); setShowPw(true); }}>
+      <KeyRound size={14} strokeWidth={1.8} /> Suggerisci una password efficace
+    </button>
+  );
 
   return (
     <main className="lock">
@@ -271,7 +433,7 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
         {profiles.length === 0 && <p className="muted">I tuoi dati restano su questo telefono, cifrati.</p>}
         {mode === 'device' && found && (
           <p className="ok-note">
-            Ho trovato una copia dei tuoi dati{found.savedAt ? ` del ${new Date(found.savedAt).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })}` : ''}, rimessa dal backup del telefono. Inserisci il PIN per riaprirla.
+            Ho trovato una copia dei tuoi dati{found.savedAt ? ` del ${new Date(found.savedAt).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })}` : ''}, rimessa dal backup del telefono. Inserisci la password (o il PIN) per riaprirla.
           </p>
         )}
         {bio && mode === 'unlock' && (
@@ -279,16 +441,16 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
             <button type="button" className="btn primary wide bio-btn" disabled={busy || bioBusy} onClick={() => void unlockWithBio()}>
               <span aria-hidden="true">{isIOS() ? '🙂' : '☝'}</span> Sblocca {bioWith()}
             </button>
-            <p className="muted small or">oppure con il PIN</p>
+            <p className="muted small or">oppure con la password</p>
           </>
         )}
         {mode === 'forgot' && (
           <>
-            <h2 className="lock-sub">PIN dimenticato</h2>
+            <h2 className="lock-sub">Password dimenticata</h2>
             {bio && (
               <>
                 <button type="button" className="btn primary wide bio-btn" disabled={busy || bioBusy} onClick={() => void recoverWithBio()}>
-                  <span aria-hidden="true">{isIOS() ? '🙂' : '☝'}</span> Entra {bioWith()} e cambia PIN
+                  <span aria-hidden="true">{isIOS() ? '🙂' : '☝'}</span> Entra {bioWith()} e cambia password
                 </button>
                 <p className="muted small or">oppure</p>
               </>
@@ -305,31 +467,59 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
             ) : (
               <>
                 {error && <p className="error" role="alert">{error}</p>}
-                {!bio && <p className="warn">Su questo telefono non c&rsquo;è un codice di recupero né {isIOS() ? 'Face ID attivo' : 'l’impronta attiva'}. Puoi ripristinare un backup di cui ricordi il PIN, oppure ricominciare da zero.</p>}
+                {!bio && <p className="warn">Su questo telefono non c&rsquo;è un codice di recupero né {isIOS() ? 'Face ID attivo' : 'l’impronta attiva'}. Puoi ripristinare un backup di cui ricordi la password, oppure ricominciare da zero.</p>}
               </>
             )}
           </>
         )}
         {mode === 'newpin' && (
           <form onSubmit={saveNewPin}>
-            <h2 className="lock-sub">{pending?.needsPin ? 'Scegli il PIN di questo telefono' : 'Scegli un PIN nuovo'}</h2>
-            {pending?.needsPin && <p className="ok-note small">Backup aperto con la password. Ora scegli il PIN per aprire Quadra su questo telefono: i dati si salvano qui solo dopo.</p>}
-            <label className="field">
-              <span className="field-label">PIN nuovo</span>
-              <input type="password" inputMode="numeric" autoComplete="new-password" value={pin} onChange={(e) => setPin(e.target.value)} autoFocus />
-            </label>
-            <label className="field">
-              <span className="field-label">Ripeti il PIN</span>
-              <input type="password" inputMode="numeric" autoComplete="new-password" value={pin2} onChange={(e) => setPin2(e.target.value)} />
-            </label>
+            <h2 className="lock-sub">{pending?.needsPin ? 'Scegli la password di questo telefono' : 'Scegli una password nuova'}</h2>
+            {pending?.needsPin && <p className="ok-note small">Backup aperto con la password dei backup. Ora scegli la password per aprire Quadra su questo telefono: i dati si salvano qui solo dopo.</p>}
+            <input type="text" name="username" autoComplete="username" value={userOf()} readOnly hidden />
+            {pwField('Password nuova', pin, setPin, 'new-password', { focus: true })}
+            {suggestBtn}
+            {pwField('Ripeti la password', pin2, setPin2, 'new-password', { name: 'password2' })}
+            {passwordManagerAvailable() && (
+              <label className="check"><input type="checkbox" checked={savePw} onChange={(e) => setSavePw(e.target.checked)} /> Salvala nel gestore password {isNative() ? 'del telefono' : 'del browser'}</label>
+            )}
             {appLike() && bioAvail && (
               <label className="check"><input type="checkbox" checked={useBio} onChange={(e) => setUseBio(e.target.checked)} /> Apri {bioWith()}</label>
             )}
             {error && <p className="error" role="alert">{error}</p>}
-            <button className="btn primary wide" disabled={busy}>{busy ? 'Attendi…' : 'Salva il PIN e entra'}</button>
+            <button className="btn primary wide" disabled={busy}>{busy ? 'Attendi…' : 'Salva la password ed entra'}</button>
           </form>
         )}
+        {mode === 'unlock' && passwordManagerAvailable() && (
+          <button type="button" className="btn wide pw-saved" disabled={busy} onClick={() => void useSaved()}>
+            <KeyRound size={16} strokeWidth={1.8} /> Usa la password salvata
+          </button>
+        )}
         {mode !== 'forgot' && mode !== 'newpin' && <form onSubmit={submit}>
+          {mode === 'restore' && googleAvailable() && (
+            <div className="drive-restore">
+              <button type="button" className={file ? 'btn wide' : 'btn primary wide'} disabled={busy || driveBusy} onClick={() => void openDrive()}>
+                <Cloud size={16} strokeWidth={1.8} /> {driveBusy ? 'Attendi…' : 'Cerca i backup su Google Drive'}
+              </button>
+              {driveList && driveList.length > 0 && (
+                <ul className="drive-list">
+                  {driveList.map((c) => (
+                    <li key={c.id}>
+                      <button type="button" className="row" onClick={() => void chooseDrive(c)} disabled={driveBusy}>
+                        <div>
+                          <div className="row-title">{c.profile}</div>
+                          <div className="row-sub">{c.kind === 'current' ? 'Ultimo salvataggio' : 'Copia del giorno'} · {driveWhen(c)}</div>
+                        </div>
+                        <span className="chev">›</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {driveNote && <p className="ok-note small">{driveNote}</p>}
+              <p className="muted small or">oppure da un file</p>
+            </div>
+          )}
           {mode === 'restore' && (
             <label className="field">
               <span className="field-label">File di backup (.finbak)</span>
@@ -345,8 +535,9 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
             <>
               <label className="field">
                 <span className="field-label">Il tuo nome</span>
-                <input value={name} onChange={(e) => setName(e.target.value)} placeholder="es. Anna" autoComplete="given-name" maxLength={30} />
+                <input value={name} onChange={(e) => setName(e.target.value)} placeholder="es. Anna" autoComplete="nickname" maxLength={30} />
               </label>
+              {userField(true)}
               <div className="field" role="group" aria-label="Colore del profilo">
                 <span className="field-label">Colore</span>
                 <div className="color-row">
@@ -357,17 +548,26 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
               </div>
             </>
           )}
-          <label className="field">
-            <span className="field-label">{mode === 'create' ? 'Scegli un PIN' : mode === 'restore' && pwFile ? 'Password del backup' : mode === 'restore' || mode === 'device' ? 'PIN del backup' : 'PIN'}</span>
-            <input type="password" inputMode={mode === 'restore' && pwFile ? 'text' : 'numeric'} autoComplete={mode === 'create' ? 'new-password' : 'current-password'} value={pin} onChange={(e) => setPin(e.target.value)} autoFocus={!bio} />
-          </label>
+          {mode === 'unlock' && userField(false)}
+          {pwField(
+            mode === 'create' ? 'Scegli una password' : mode === 'restore' && pwFile ? 'Password dei backup' : mode === 'restore' || mode === 'device' ? 'Password (o PIN) del backup' : 'Password',
+            pin,
+            setPin,
+            mode === 'create' ? 'new-password' : mode === 'unlock' ? 'current-password' : 'off',
+            { focus: !bio && mode !== 'create' },
+          )}
+          {mode === 'unlock' && <p className="muted small pw-legacy">Se hai creato il profilo prima della versione 1.11, la password è il tuo PIN.</p>}
           {mode === 'create' && (
             <>
-              <label className="field">
-                <span className="field-label">Ripeti il PIN</span>
-                <input type="password" inputMode="numeric" autoComplete="new-password" value={pin2} onChange={(e) => setPin2(e.target.value)} />
-              </label>
-              <p className="muted small">Dopo ti do un codice di recupero: serve se dimentichi il PIN.</p>
+              {suggestBtn}
+              {pwField('Ripeti la password', pin2, setPin2, 'new-password', { name: 'password2' })}
+              {passwordManagerAvailable() && (
+                <label className="check"><input type="checkbox" checked={savePw} onChange={(e) => setSavePw(e.target.checked)} /> Salva nome utente e password nel gestore password {isNative() ? 'del telefono' : 'del browser'}</label>
+              )}
+              {googleAvailable() && googleAtCreate() && (
+                <label className="check"><input type="checkbox" checked={useDrive} onChange={(e) => setUseDrive(e.target.checked)} /> Backup automatico su Google Drive (ti chiedo l&rsquo;accesso a Google)</label>
+              )}
+              <p className="muted small">Dopo ti do un codice di recupero: serve se dimentichi la password.</p>
             </>
           )}
           {offerBio && (
@@ -381,13 +581,14 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
           </button>
         </form>}
         <div className="lock-links">
-          {mode !== 'restore' && mode !== 'newpin' && <button className="link" onClick={() => setMode('restore')}>Ripristina da un file di backup</button>}
+          {mode === 'create' && !profiles.length && googleAvailable() && <button className="link" onClick={() => { setMode('restore'); void openDrive(); }}>Hai già usato Quadra? Ritrova i tuoi dati con Google</button>}
+          {mode !== 'restore' && mode !== 'newpin' && <button className="link" onClick={() => setMode('restore')}>Ripristina da un backup{googleAvailable() ? ' (Google Drive o file)' : ' (file)'}</button>}
           {mode === 'restore' && <button className="link" onClick={() => setMode(hasData ? 'unlock' : found ? 'device' : 'create')}>Indietro</button>}
           {mode === 'device' && <button className="link" onClick={() => setMode('create')}>Inizia da zero</button>}
           {mode === 'create' && newFrom && <button className="link" onClick={() => void pick(newFrom)}>Annulla</button>}
           {mode === 'create' && !profiles.length && <button className="link" disabled={busy} onClick={() => { setError(null); void openDemo(onSave).then(open, (e: unknown) => setError(`Dati di esempio non aperti: ${e instanceof Error ? e.message : String(e)}`)); }}>Prima dai un&rsquo;occhiata con dati di esempio</button>}
           {mode === 'create' && found && <button className="link" onClick={() => setMode('device')}>Riapri la copia trovata</button>}
-          {hasData && mode === 'unlock' && <button className="link" onClick={() => { setError(null); setMode('forgot'); }}>Ho dimenticato il PIN</button>}
+          {hasData && mode === 'unlock' && <button className="link" onClick={() => { setError(null); setMode('forgot'); }}>Ho dimenticato la password</button>}
           {mode === 'forgot' && <button className="link" onClick={() => { setError(null); setMode('unlock'); }}>Indietro</button>}
           {mode === 'forgot' && <button className="link danger" onClick={wipe}>{profiles.length > 1 ? 'Cancella questo profilo' : 'Ricomincia da zero (cancella tutto)'}</button>}
         </div>
@@ -398,3 +599,8 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
 }
 
 
+
+function driveWhen(c: DriveBackupChoice): string {
+  if (c.kind === 'daily' && c.day) return new Date(`${c.day}T12:00:00`).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' });
+  return c.modifiedTime ? new Date(c.modifiedTime).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) : '';
+}

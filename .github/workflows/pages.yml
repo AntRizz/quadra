@@ -26,6 +26,9 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+        env:
+          # ID client web di Google (Altro › Backup › Google Drive sul sito e su iPhone). Non è un segreto.
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

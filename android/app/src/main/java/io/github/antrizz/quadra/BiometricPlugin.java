@@ -252,7 +252,7 @@ public class BiometricPlugin extends Plugin {
         BiometricPrompt.PromptInfo info = new BiometricPrompt.PromptInfo.Builder()
             .setTitle(r.title)
             .setSubtitle("Appoggia il dito sul sensore")
-            .setNegativeButtonText("Usa il PIN")
+            .setNegativeButtonText("Usa la password")
             .setAllowedAuthenticators(AUTH)
             .setConfirmationRequired(false)
             .build();

@@ -11,6 +11,15 @@ const OPEN_EVENT = 'quadra-novita';
 /** Note di ogni versione, scritte per chi usa l'app (le più recenti in alto). */
 export const NOTES: { version: string; items: string[] }[] = [
   {
+    version: '1.11.0',
+    items: [
+      'Accesso con nome utente e password al posto del PIN. Quando crei un profilo puoi farti suggerire una password efficace e salvarla nel gestore password del telefono: poi entri con l’impronta o con “Usa la password salvata”. Se avevi già un profilo, la tua password è il PIN di sempre: puoi cambiarla da Altro › Backup e sicurezza.',
+      'Accedi con Google, senza registrarti: il backup si salva da solo su Google Drive, in uno spazio nascosto che vede solo Quadra, già cifrato (Google non può leggerlo). Parte mezzo minuto dopo l’ultima modifica e subito quando esci dall’app. Su Drive restano l’ultimo salvataggio e una copia al giorno per 7 giorni.',
+      'Telefono nuovo o app reinstallata: in “Ripristina da un backup” ti propongo per primi i backup su Google Drive.',
+      'Notifiche: Quadra ora ti chiede subito se vuoi gli avvisi delle scadenze. Se Android le blocca, il pulsante ti porta dritto alle impostazioni giuste.',
+    ],
+  },
+  {
     version: '1.10.0',
     items: [
       'Ogni voce pianificata ora si apre con un tocco: scadenze, singole rate di mutui e finanziamenti, F24 dell’IMU. Lo trovi in Piano › Scadenze, nel calendario e nell’elenco “Cosa c’è nel rosso” della liquidità.',

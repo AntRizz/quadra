@@ -60,9 +60,9 @@ describe('sblocco con impronta (Android)', () => {
     const sys = await bio.pinFromBiometric().catch((e) => e);
     expect(sys).toBeInstanceOf(bio.BiometricCancelledError);
     expect(sys.byUser).toBe(false);
-    expect(bioErrorMessage(sys, true)).toMatch(/riprovare o usa il PIN/);
+    expect(bioErrorMessage(sys, true)).toMatch(/riprovare o usa la password/);
 
-    expect(bioErrorMessage(new WrongPinError(), true)).toMatch(/PIN cambiato/);
+    expect(bioErrorMessage(new WrongPinError(), true)).toMatch(/password cambiata/);
     expect(store.has('biometric-android')).toBe(true); // nessuno di questi spegne l'impronta
   });
 

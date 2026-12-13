@@ -55,10 +55,10 @@ async function skipTour(page) {
   if (await page.waitForSelector('.tour', { timeout: 3_000 }).catch(() => null)) await page.click('.tour button:has-text("Salta")');
 }
 
-async function createArchive(page, pin = '246810') {
+async function createArchive(page, pin = 'prova-2468') {
   await page.goto(BASE);
   await page.waitForSelector('.lock-card');
-  await page.fill('input[autocomplete="given-name"]', 'Robot');
+  await page.fill('input[autocomplete="nickname"]', 'Robot');
   const pins = page.locator('input[type="password"]');
   await pins.nth(0).fill(pin);
   await pins.nth(1).fill(pin);
@@ -117,7 +117,7 @@ async function goTab(page, label) {
     // un pulsante ha riportato alla schermata del PIN (es. cambio profilo): si rientra
     console.log(`(schermata del PIN dopo «${lastWhere}»: rientro)`);
     if (await page.isVisible('text=Sblocca')) {
-      await page.fill('.lock-card input[type=password]', '246810');
+      await page.fill('.lock-card input[type=password]', 'prova-2468');
       await page.click('button:has-text("Sblocca")');
     } else await page.click('text=dati di esempio');
     await page.waitForSelector('.tabbar', { timeout: 30_000 });
@@ -360,7 +360,7 @@ async function flows() {
 
   // password dei backup: impostala, scarica, ripristina in un altro telefono
   await goTab(page, 'Altro');
-  await page.click('button.row:has-text("Backup, PIN")');
+  await page.click('button.row:has-text("Backup, password")');
   await page.click('button:has-text("Imposta una password")');
   const pw = page.locator('.sheet input[type=password]');
   await pw.nth(0).fill('123456789012');
@@ -386,21 +386,21 @@ async function flows() {
   const b = await newPage();
   await b.page.goto(BASE);
   await b.page.waitForSelector('.lock-card');
-  await b.page.click('text=Ripristina da un file di backup');
+  await b.page.click('text=Ripristina da un backup');
   await b.page.setInputFiles('.lock-card input[type=file]', file);
-  await b.page.waitForSelector('text=Password del backup');
-  check((await b.page.getAttribute('.lock-card input[type=password]', 'inputmode')) === 'text', 'ripristino: tastiera con le lettere per la password');
-  await b.page.fill('.lock-card input[type=password]', '246810');
+  await b.page.waitForSelector('text=Password dei backup');
+  check((await b.page.getAttribute('.lock-card input[type=password]', 'inputmode')) !== 'numeric', 'ripristino: tastiera con le lettere per la password');
+  await b.page.fill('.lock-card input[type=password]', 'prova-2468');
   await b.page.click('button:has-text("Ripristina")');
   await b.page.waitForSelector('.lock-card .error');
-  check(/Password errata/.test(await b.page.innerText('.lock-card .error')), 'ripristino: il PIN non apre il backup con password');
+  check(/errata/.test(await b.page.innerText('.lock-card .error')), 'ripristino: la password del profilo non apre il backup con password');
   await b.page.fill('.lock-card input[type=password]', 'cavallo batteria robot');
   await b.page.click('button:has-text("Ripristina")');
-  await b.page.waitForSelector('text=Scegli il PIN di questo telefono', { timeout: 30_000 });
+  await b.page.waitForSelector('text=Scegli la password di questo telefono', { timeout: 30_000 });
   const p2 = b.page.locator('.lock-card input[type=password]');
-  await p2.nth(0).fill('135790');
-  await p2.nth(1).fill('135790');
-  await b.page.click('button:has-text("Salva il PIN e entra")');
+  await p2.nth(0).fill('prova-1357');
+  await p2.nth(1).fill('prova-1357');
+  await b.page.click('button:has-text("Salva la password ed entra")');
   await b.page.waitForSelector('.tabbar', { timeout: 30_000 });
   await skipTour(b.page);
   await goTab(b.page, 'Conti');
@@ -414,7 +414,7 @@ async function flows() {
   await b.page.reload();
   await b.page.waitForSelector('.lock-card');
   if (await b.page.isVisible('text=Sblocca')) {
-    await b.page.fill('.lock-card input[type=password]', '135790');
+    await b.page.fill('.lock-card input[type=password]', 'prova-1357');
     await b.page.click('button:has-text("Sblocca")');
     await b.page.waitForSelector('.tabbar', { timeout: 30_000 });
     check(true, 'riaperto col PIN nuovo');

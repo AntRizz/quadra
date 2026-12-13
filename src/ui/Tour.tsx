@@ -30,7 +30,7 @@ const STEPS: Step[] = [
   { target: 'piano', title: 'Piano', text: 'Scadenze, rate di mutui e prestiti, budget del mese e obiettivi di risparmio.' },
   { target: 'occhio', title: 'Nascondi i saldi', text: 'Tocca l’occhio per coprire tutti gli importi, ad esempio se usi Quadra davanti ad altri. Ritoccalo per vederli di nuovo.' },
   { target: 'backup', title: 'Backup', text: 'I dati restano solo su questo telefono. Il pallino arancione ti ricorda che ci sono modifiche non ancora salvate in un file di backup: toccalo ogni tanto.' },
-  { target: 'altro', title: 'Altro', text: 'Esporta i dati in PDF, Excel, CSV o JSON, attiva le notifiche delle scadenze, cambia PIN e mandaci un feedback.' },
+  { target: 'altro', title: 'Altro', text: 'Esporta i dati in PDF, Excel, CSV o JSON, attiva le notifiche delle scadenze, cambia la password, collega Google Drive e mandaci un feedback.' },
 ];
 
 export function Tour({ onStart }: { onStart: () => void }) {

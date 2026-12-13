@@ -33,14 +33,27 @@ export async function notificationPermission(): Promise<string> {
   return (await (await pluginModule()).LocalNotifications.checkPermissions()).display;
 }
 
-/** Chiede il consenso (Android 13+). Restituisce true se concesso. */
-export async function askNotificationPermission(): Promise<boolean> {
-  if (!isNative()) return false;
+/** Quadra ha già chiesto il permesso (o ci si è sentiti dire «Non ora»)? */
+export function notificationAsked(): boolean {
+  try {
+    return localStorage.getItem(ASKED) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function markNotificationAsked() {
   try {
     localStorage.setItem(ASKED, '1');
   } catch {
     /* niente */
   }
+}
+
+/** Chiede il consenso (Android 13+). Restituisce true se concesso. */
+export async function askNotificationPermission(): Promise<boolean> {
+  if (!isNative()) return false;
+  markNotificationAsked();
   return (await (await pluginModule()).LocalNotifications.requestPermissions()).display === 'granted';
 }
 
@@ -53,12 +66,7 @@ export async function syncNotifications(db: Db): Promise<number> {
       return 0;
     }
     let perm = await notificationPermission();
-    let asked = false;
-    try {
-      asked = localStorage.getItem(ASKED) === '1';
-    } catch {
-      /* niente */
-    }
+    const asked = notificationAsked();
     const today = todayIso();
     const items = agenda(db, today, addDays(today, NOTIFY_DAYS));
     // il consenso si chiede la prima volta che c'è davvero qualcosa da ricordare

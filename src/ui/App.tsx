@@ -21,6 +21,8 @@ import { SelectionProvider, useSelectedAccounts } from './Selection';
 import { onTakeOverRequest, takeOver, tryAcquire } from './singleTab';
 import { flushDeviceBackup } from '../platform/deviceBackup';
 import { syncNotifications } from '../platform/notify';
+import { attachDrive, currentDrive, detachDrive } from './driveSync';
+import { NotifyAsk } from './NotifyAsk';
 import { anchorTrial, subscribe as subscribeBilling } from '../platform/billing';
 import { AD_TABS, setBanner } from '../platform/ads';
 import { onFileShared, takeSharedFile } from '../platform/shareIn';
@@ -104,7 +106,7 @@ export function App() {
       const s = sessionRef.current;
       setSession(null);
       setOwner('altrove');
-      void (s ? s.close(true) : Promise.resolve()).finally(() => {
+      void (s ? detachDrive().then(() => s.close(true)) : Promise.resolve()).finally(() => {
         release.current?.();
         release.current = null;
       });
@@ -124,7 +126,8 @@ export function App() {
   const lock = useCallback(() => {
     const s = sessionRef.current;
     setSession(null);
-    void s?.close();
+    // prima l'ultimo file per Drive (se servono modifiche da caricare), poi si chiude il database
+    void detachDrive().finally(() => s?.close());
     setHasData(true);
     setTab('cruscotto');
   }, []);
@@ -155,6 +158,7 @@ export function App() {
     const onVis = () => {
       if (document.visibilityState === 'hidden') {
         hiddenAt.current = Date.now();
+        currentDrive()?.flushSoon();
         void session.flush().then(flushDeviceBackup);
         void session.remember();
       } else if (hiddenAt.current && Date.now() - hiddenAt.current > AUTO_LOCK_MS) {
@@ -162,6 +166,7 @@ export function App() {
       }
     };
     const onUnload = () => {
+      currentDrive()?.flushSoon();
       void session.flush().then(flushDeviceBackup);
       void session.remember();
     };
@@ -175,6 +180,11 @@ export function App() {
       window.clearInterval(keepAlive);
     };
   }, [session, lock]);
+
+  // backup su Google Drive del profilo aperto (se collegato)
+  useEffect(() => {
+    attachDrive(session && !session.ephemeral ? session : null);
+  }, [session]);
 
   // notifiche delle scadenze: all'apertura e, dopo le modifiche, al massimo ogni 15 secondi
   useEffect(() => {
@@ -335,6 +345,7 @@ export function App() {
       <TabBar tab={tab} go={go} />
       <Tour onStart={goHome} />
       <WhatsNew />
+      <NotifyAsk />
       </SelectionProvider>
     </AppProvider>
   );

@@ -11,11 +11,12 @@ import { clearRecovery, generateRecoveryCode, sealPin } from '../crypto/recovery
 import { backupPasswordProblem, decrypt, decryptWithPin, deriveKey, encrypt, isPasswordBackup, type VaultKey } from '../crypto/vault';
 export { backupPasswordProblem };
 import { clearSession, currentProfile, deleteVault, loadSession, loadVault, requestPersistence, saveSession, saveVault } from '../storage/idb';
-import { PROFILE_COLORS, listProfiles, removeProfile, saveProfile, selectProfile, type Profile } from '../storage/profiles';
+import { PROFILE_COLORS, listProfiles, profileUser, removeProfile, saveProfile, selectProfile, uniqueUser, type Profile } from '../storage/profiles';
+import { userFromName } from '../crypto/password';
 
 const BACKUP_PASSWORD_KEY = 'backup_password';
 
-/** Dopo quanto tempo senza usare l'app serve di nuovo il PIN. */
+/** Dopo quanto tempo senza usare l'app serve di nuovo la password (o l'impronta). */
 export const AUTO_LOCK_MS = 5 * 60 * 1000;
 
 let sqlPromise: Promise<SqlJsStatic> | null = null;
@@ -190,21 +191,33 @@ async function syncProfile(db: Db, given?: Omit<Profile, 'id'>): Promise<void> {
   if (!info) {
     try {
       const m = JSON.parse(db.getMeta('profile') ?? 'null') as Omit<Profile, 'id'> | null;
-      if (m?.name) info = { name: m.name, color: m.color || PROFILE_COLORS[0] };
+      if (m?.name) info = { name: m.name, color: m.color || PROFILE_COLORS[0], ...(m.user ? { user: m.user } : {}) };
     } catch { /* meta rovinato: si usa l'elenco */ }
   }
-  if (!info) {
-    const p = (await listProfiles()).find((x) => x.id === id);
-    info = { name: p?.name ?? 'Il mio profilo', color: p?.color ?? PROFILE_COLORS[0] };
-  }
+  const list = await listProfiles();
+  const p = list.find((x) => x.id === id);
+  if (!info) info = { name: p?.name ?? 'Il mio profilo', color: p?.color ?? PROFILE_COLORS[0], ...(p?.user ? { user: p.user } : {}) };
+  // dalla 1.11 ogni profilo ha un nome utente (serve al gestore password): ai vecchi si dà quello del nome
+  info = { ...info, user: uniqueUser(list, info.user || p?.user || userFromName(info.name), id) };
   if (db.getMeta('profile') !== JSON.stringify(info)) db.run('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', ['profile', JSON.stringify(info)], false);
   await saveProfile({ id, ...info });
 }
 
 /** Cambia nome o colore del profilo aperto. */
 export async function renameProfile(s: Session, info: Omit<Profile, 'id'>): Promise<void> {
-  await syncProfile(s.db, { name: info.name.trim() || 'Il mio profilo', color: info.color });
+  const user = info.user ?? currentUser(s);
+  await syncProfile(s.db, { name: info.name.trim() || 'Il mio profilo', color: info.color, ...(user ? { user } : {}) });
   await s.flush();
+}
+
+/** Nome utente del profilo aperto. */
+export function currentUser(s: Session): string {
+  try {
+    const m = JSON.parse(s.db.getMeta('profile') ?? 'null') as Omit<Profile, 'id'> | null;
+    return m ? profileUser(m) : '';
+  } catch {
+    return '';
+  }
 }
 
 /** Apre una famiglia di esempio solo in memoria, per provare l'app prima di crearsi l'archivio. */

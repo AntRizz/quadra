@@ -44,7 +44,7 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
         </button>
       )}
       {!session.ephemeral && !recoveryAck && (
-        <button className="banner" onClick={() => go('altro', { moreView: 'backup' })}>Salva il codice di recupero del PIN →</button>
+        <button className="banner" onClick={() => go('altro', { moreView: 'backup' })}>Salva il codice di recupero della password →</button>
       )}
       {d.uncategorized > 0 && !sel && (
         <button className="banner soft" onClick={() => go('movimenti', { uncategorized: true })}>

@@ -3,9 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <!-- Nessuna connessione verso altri siti (connect-src, img-src, form-action): il browser blocca qualsiasi invio di dati fuori dall'app.
+    <!-- Connessioni verso altri siti bloccate dal browser (connect-src, img-src, form-action), con una sola eccezione:
+         Google, SOLO se colleghi Google Drive (accesso a Google e caricamento dei backup già cifrati sul telefono).
          Gli script in linea restano permessi perché l'app Android (Capacitor) inietta il suo ponte nella pagina. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' data: blob:; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; frame-src https://accounts.google.com/gsi/; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' data: blob: https://www.googleapis.com https://accounts.google.com/gsi/; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'" />
     <meta name="theme-color" content="#f6f1e8" />
     <script>
       // tema scelto (chiaro di base), applicato prima del disegno per evitare lampi
