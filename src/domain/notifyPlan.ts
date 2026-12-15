@@ -14,6 +14,7 @@ export interface PlannedNotification {
   at: Date;
   title: string;
   body: string;
+  open?: string; // cosa aprire al tocco (es. 'nuovo' = nuovo movimento)
 }
 
 /** Quanti giorni in avanti si guardano e quante notifiche al massimo (Android ne tiene poche centinaia per app). */
