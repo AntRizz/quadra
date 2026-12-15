@@ -327,7 +327,7 @@ export class TransferError extends Error {}
  * collegate tra loro. Non conta né come spesa né come entrata. Stessa valuta, importo positivo.
  * Restituisce gli id [uscita, entrata].
  */
-export function addTransfer(db: Db, t: { from: number; to: number; amount_cents: number; date: string; description?: string; notes?: string | null }): [number, number] {
+export function addTransfer(db: Db, t: { from: number; to: number; amount_cents: number; date: string; description?: string; notes?: string | null; tag_ids?: number[] }): [number, number] {
   if (t.from === t.to) throw new TransferError('Scegli due conti diversi.');
   if (!Number.isInteger(t.amount_cents) || t.amount_cents <= 0) throw new TransferError('Importo non valido (es. 50,00).');
   if (!isIsoDate(t.date)) throw new TransferError('Data del giroconto non valida.');
@@ -340,6 +340,11 @@ export function addTransfer(db: Db, t: { from: number; to: number; amount_cents:
     const outId = addTransaction(db, { account_id: a.id, date: t.date, amount_cents: -t.amount_cents, description: desc, category_id: null, notes: t.notes ?? null });
     const inId = addTransaction(db, { account_id: b.id, date: t.date, amount_cents: t.amount_cents, description: desc, category_id: null, notes: t.notes ?? null });
     linkTransfer(db, outId, inId);
+    // etichette su tutte e due le metà: il giroconto si ritrova sia dal lato uscita sia dal lato entrata
+    for (const tag of new Set(t.tag_ids ?? [])) {
+      db.run('INSERT INTO tx_tags (tx_id, tag_id) VALUES (?, ?)', [outId, tag], false);
+      db.run('INSERT INTO tx_tags (tx_id, tag_id) VALUES (?, ?)', [inId, tag], false);
+    }
     return [outId, inId] as [number, number];
   });
 }

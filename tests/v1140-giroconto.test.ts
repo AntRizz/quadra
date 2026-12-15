@@ -67,3 +67,15 @@ describe('giroconto rapido', () => {
     expect(db.get<{ p: number | null; t: number }>('SELECT transfer_peer_id AS p, is_transfer AS t FROM transactions WHERE id = ?', [inId])).toEqual({ p: null, t: 0 });
   });
 });
+
+describe('etichette sui giroconti', () => {
+  it('le etichette vanno su tutte e due le metà', async () => {
+    const extras = await import('../src/domain/extras');
+    const { db, a, b } = setup();
+    const pac = extras.ensureTag(db, "Piano d'accumulo");
+    const [outId, inId] = repo.addTransfer(db, { from: a, to: b, amount_cents: 10000, date: '2026-12-10', tag_ids: [pac, pac] });
+    expect(extras.tagIdsOf(db, outId)).toEqual([pac]);
+    expect(extras.tagIdsOf(db, inId)).toEqual([pac]);
+    expect(extras.TRANSFER_TAGS).toContain('Conto deposito');
+  });
+});

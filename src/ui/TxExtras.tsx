@@ -5,11 +5,13 @@ import * as extras from '../domain/extras';
 import { formatDate } from '../domain/dates';
 
 /** Scelta delle etichette di un movimento: chip da accendere e spegnere, più una nuova. */
-export function TagPicker({ value, onChange }: { value: number[]; onChange: (ids: number[]) => void }) {
+export function TagPicker({ value, onChange, suggest = [], hint }: { value: number[]; onChange: (ids: number[]) => void; suggest?: readonly string[]; hint?: string }) {
   const { db } = useApp();
   const tags = useQuery((d) => extras.listTags(d, true));
   const [name, setName] = useState('');
   const shown = tags.filter((t) => !t.archived || value.includes(t.id));
+  // proposte (es. per i giroconti): compaiono finché non esiste un'etichetta con quel nome; un tocco la crea e la accende
+  const missing = suggest.filter((s) => !tags.some((t) => !t.archived && t.name.toLowerCase() === s.toLowerCase()));
   const add = () => {
     if (!name.trim()) return;
     const id = extras.ensureTag(db, name);
@@ -17,7 +19,7 @@ export function TagPicker({ value, onChange }: { value: number[]; onChange: (ids
     setName('');
   };
   return (
-    <Field label="Etichette" hint="Per raggruppare spese di categorie diverse: un viaggio, i lavori in casa, una pratica.">
+    <Field label="Etichette" hint={hint ?? 'Per raggruppare spese di categorie diverse: un viaggio, i lavori in casa, una pratica.'}>
       <div className="tag-pick">
         {shown.map((t) => {
           const on = value.includes(t.id);
@@ -27,6 +29,11 @@ export function TagPicker({ value, onChange }: { value: number[]; onChange: (ids
             </button>
           );
         })}
+        {missing.map((s) => (
+          <button key={`s-${s}`} type="button" className="chip tag suggest" aria-pressed={false} onClick={() => { const id = extras.ensureTag(db, s); if (!value.includes(id)) onChange([...value, id]); }}>
+            🏷 {s}
+          </button>
+        ))}
         <span className="tag-new">
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nuova etichetta" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} aria-label="Nuova etichetta" />
           <button type="button" className="btn small" onClick={add} disabled={!name.trim()}>Aggiungi</button>

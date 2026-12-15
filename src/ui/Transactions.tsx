@@ -383,6 +383,8 @@ export function TxEditor({ tx, defaultAccount, defaultDate, onClose }: { tx: rep
           : repo.addTransaction(db, { account_id: accountId, date, amount_cents: cents, description, category_id: category, notes });
         for (const b of pending) saveReceipt(db, newId, b);
         if (tx || tagIds.length) extras.setTxTags(db, newId, tagIds);
+        // giroconto: le etichette valgono per tutte e due le metà
+        if (tx?.transfer_peer_id) extras.setTxTags(db, tx.transfer_peer_id, tagIds);
         if (warranty !== (tx?.warranty_until ?? null)) extras.setWarranty(db, newId, isExpense ? warranty : null);
         const similar = category && !makeRule ? repo.applyToSimilar(db, newId) : 0;
         if (similar) notes2.push(`Stessa categoria proposta per altri ${similar} movimenti simili.`);
@@ -502,7 +504,7 @@ export function TxEditor({ tx, defaultAccount, defaultDate, onClose }: { tx: rep
           {sharing && <ShareFields rows={shareRows} onChange={setShareRows} total_cents={inputToCents(amount.replace(/^-/, '')) ?? 0} />}
         </>
       )}
-      <TagPicker value={tagIds} onChange={setTagIds} />
+      <TagPicker value={tagIds} onChange={setTagIds} {...(tx?.is_transfer ? { suggest: extras.TRANSFER_TAGS, hint: 'Vale per tutte e due le metà del giroconto.' } : {})} />
       {isExpense && !tx?.is_transfer && <WarrantyField date={date} value={warranty} onChange={setWarranty} />}
       <Field label="Note">
         <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
