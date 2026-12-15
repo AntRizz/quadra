@@ -41,27 +41,15 @@ export function VoucherPanel({ account, onDone }: { account: AccountWithBalance;
 function MealPanel({ account, st, onDone }: { account: AccountWithBalance; st: v.VoucherStock; onDone: () => void }) {
   const { db, toast } = useApp();
   const [mode, setMode] = useState<'carico' | 'spesa' | 'valore' | null>(null);
-  const [count, setCount] = useState(1);
-  const [date, setDate] = useState(todayIso());
-  const [what, setWhat] = useState('');
   const [unit, setUnit] = useState(st.unit_cents ? centsToInput(st.unit_cents) : '');
   const [error, setError] = useState<string | null>(null);
-  const spend = mode === 'spesa' ? v.pickToSpend(st, count) : [];
 
-  function save() {
+  function saveValue() {
     setError(null);
     try {
-      if (mode === 'valore') {
-        const c = inputToCents(unit);
-        v.setUnitValue(db, account.id, c ?? 0);
-        toast(`Da ora un buono vale ${formatCents(c ?? 0)}. Quelli che hai già tengono il loro valore.`);
-      } else if (mode === 'carico') {
-        v.addVoucherMove(db, { account_id: account.id, date, count, direction: 'carico' });
-        toast(`Aggiunti ${v.buoni(count)} da ${formatCents(st.unit_cents ?? 0)}.`);
-      } else if (mode === 'spesa') {
-        v.addVoucherMove(db, { account_id: account.id, date, lines: spend, direction: 'spesa', description: what.trim() || undefined });
-        toast(`Spesi ${v.buoni(count)}.`);
-      }
+      const c = inputToCents(unit);
+      v.setUnitValue(db, account.id, c ?? 0);
+      toast(`Da ora un buono vale ${formatCents(c ?? 0)}. Quelli che hai già tengono il loro valore.`);
       onDone();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -82,73 +70,27 @@ function MealPanel({ account, st, onDone }: { account: AccountWithBalance; st: v
         </p>
       )}
       <div style={row}>
-        <button type="button" className={`btn small ${mode === 'carico' ? 'primary' : ''}`} disabled={!st.unit_cents} onClick={() => { setMode('carico'); setCount(1); }}>+ Carica buoni</button>
-        <button type="button" className={`btn small ${mode === 'spesa' ? 'primary' : ''}`} disabled={!st.count} onClick={() => { setMode('spesa'); setCount(1); }}>− Spendi buoni</button>
+        <button type="button" className={`btn small ${mode === 'carico' ? 'primary' : ''}`} disabled={!st.unit_cents} onClick={() => setMode('carico')}>+ Carica buoni</button>
+        <button type="button" className={`btn small ${mode === 'spesa' ? 'primary' : ''}`} disabled={!st.count} onClick={() => setMode('spesa')}>− Spendi buoni</button>
         <button type="button" className={`btn small ${mode === 'valore' ? 'primary' : ''}`} onClick={() => setMode('valore')}>Cambia valore</button>
       </div>
-      {(mode === 'carico' || mode === 'spesa') && (
+      {(mode === 'carico' || mode === 'spesa') && <VoucherMoveForm key={mode} accountId={account.id} direction={mode} onDone={onDone} />}
+      {mode === 'valore' && (
         <>
-          <div className="grid2">
-            <Field label={mode === 'carico' ? 'Quanti buoni ti sono arrivati' : 'Quanti buoni hai usato'} group>
-              <Stepper value={count} onChange={setCount} max={mode === 'spesa' ? st.count : undefined} label="Numero di buoni" />
-            </Field>
-            <Field label="Data">
-              <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
-            </Field>
-          </div>
-          {mode === 'carico' && <p className="small muted">{v.buoni(count)} × {formatCents(st.unit_cents ?? 0)} = <b>{formatCents(count * (st.unit_cents ?? 0))}</b></p>}
-          {mode === 'spesa' && (
-            <>
-              <p className="small muted">{v.describeLines(spend)} = <b>{formatCents(v.linesTotal(spend))}</b>{st.lines.length > 1 ? ' (prima i buoni con il valore vecchio)' : ''}</p>
-              <Field label="Dove" hint="Facoltativo, es. Supermercato, Bar sotto l'ufficio.">
-                <input value={what} onChange={(e) => setWhat(e.target.value)} />
-              </Field>
-            </>
-          )}
+          <Field label="Nuovo valore di un buono" hint="Vale per i buoni che arriveranno. Quelli che hai già tengono il valore che avevano.">
+            <input inputMode="decimal" value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="es. 8,00" />
+          </Field>
+          {error && <p className="error">{error}</p>}
+          <button type="button" className="btn primary" onClick={saveValue}>Salva</button>
         </>
       )}
-      {mode === 'valore' && (
-        <Field label="Nuovo valore di un buono" hint="Vale per i buoni che arriveranno. Quelli che hai già tengono il valore che avevano.">
-          <input inputMode="decimal" value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="es. 8,00" />
-        </Field>
-      )}
-      {error && <p className="error">{error}</p>}
-      {mode && <button type="button" className="btn primary" onClick={save}>Salva</button>}
       <VoucherConvert account={account} onDone={onDone} again />
     </div>
   );
 }
 
 function WelfarePanel({ account, st, onDone }: { account: AccountWithBalance; st: v.VoucherStock; onDone: () => void }) {
-  const { db, toast } = useApp();
   const [mode, setMode] = useState<'carico' | 'spesa' | null>(null);
-  const [amount, setAmount] = useState('');
-  const [date, setDate] = useState(todayIso());
-  const [lines, setLines] = useState<{ v: string; n: number }[]>([{ v: '', n: 1 }]);
-  const [note, setNote] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const parsed = lines.map((l) => ({ v: inputToCents(l.v) ?? 0, n: l.n })).filter((l) => l.v > 0 && l.n > 0);
-  const total = v.linesTotal(parsed);
-  const setLine = (i: number, p: Partial<{ v: string; n: number }>) => setLines((cur) => cur.map((l, k) => (k === i ? { ...l, ...p } : l)));
-
-  function save() {
-    setError(null);
-    try {
-      if (mode === 'carico') {
-        const c = inputToCents(amount);
-        v.addVoucherMove(db, { account_id: account.id, date, amount_cents: c ?? 0, direction: 'carico' });
-        toast(`Credito welfare aggiunto: ${formatCents(c ?? 0)}.`);
-      } else {
-        if (lines.some((l) => l.v.trim() && !((inputToCents(l.v) ?? 0) > 0))) throw new Error('Controlla i tagli dei voucher (es. 25 oppure 50).');
-        v.addVoucherMove(db, { account_id: account.id, date, lines: parsed, direction: 'spesa', notes: note });
-        toast(`Voucher usati: ${v.describeLines(v.mergeLines(parsed))}.`);
-      }
-      onDone();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }
-
   return (
     <div className="card soft voucher-panel">
       <div className="bigline">
@@ -157,20 +99,99 @@ function WelfarePanel({ account, st, onDone }: { account: AccountWithBalance; st
       </div>
       <div style={row}>
         <button type="button" className={`btn small ${mode === 'carico' ? 'primary' : ''}`} onClick={() => setMode('carico')}>+ Credito ricevuto</button>
-        <button type="button" className={`btn small ${mode === 'spesa' ? 'primary' : ''}`} disabled={st.balance_cents <= 0} onClick={() => { setMode('spesa'); setLines([{ v: '', n: 1 }]); }}>− Usa voucher</button>
+        <button type="button" className={`btn small ${mode === 'spesa' ? 'primary' : ''}`} disabled={st.balance_cents <= 0} onClick={() => setMode('spesa')}>− Usa voucher</button>
       </div>
-      {mode && (
-        <Field label="Data">
-          <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
-        </Field>
-      )}
-      {mode === 'carico' && (
-        <Field label="Quanto ti è arrivato in welfare">
-          <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="es. 500,00" />
-        </Field>
-      )}
-      {mode === 'spesa' && (
+      {mode && <VoucherMoveForm key={mode} accountId={account.id} direction={mode} onDone={onDone} />}
+      <VoucherConvert account={account} onDone={onDone} again />
+    </div>
+  );
+}
+
+/**
+ * Carico o spesa su un conto a buoni: dalla scheda del conto e dal pulsante + (nuovo movimento).
+ * Buoni pasto: quanti (interi). Welfare: entrata in €, spesa a righe quantità × taglio con nota.
+ */
+export function VoucherMoveForm({ accountId, direction, onDone, defaultDate }: { accountId: number; direction: 'carico' | 'spesa'; onDone: () => void; defaultDate?: string | null }) {
+  const { db, toast } = useApp();
+  const st = useQuery((d) => v.voucherStock(d, accountId), [accountId]);
+  const [count, setCount] = useState(1);
+  const [date, setDate] = useState(defaultDate ?? todayIso());
+  const [what, setWhat] = useState('');
+  const [amount, setAmount] = useState('');
+  const [lines, setLines] = useState<{ v: string; n: number }[]>([{ v: '', n: 1 }]);
+  const [error, setError] = useState<string | null>(null);
+  if (!st) return null;
+  const out = direction === 'spesa';
+  const spend = out && st.mode === 'pasto' ? v.pickToSpend(st, count) : [];
+  const parsed = lines.map((l) => ({ v: inputToCents(l.v) ?? 0, n: l.n })).filter((l) => l.v > 0 && l.n > 0);
+  const total = v.linesTotal(parsed);
+  const setLine = (i: number, p: Partial<{ v: string; n: number }>) => setLines((cur) => cur.map((l, k) => (k === i ? { ...l, ...p } : l)));
+
+  function save() {
+    if (!st) return;
+    setError(null);
+    try {
+      if (st.mode === 'pasto') {
+        if (out) {
+          v.addVoucherMove(db, { account_id: accountId, date, lines: spend, direction, description: what.trim() || undefined });
+          toast(`Spesi ${v.buoni(count)}.`);
+        } else {
+          v.addVoucherMove(db, { account_id: accountId, date, count, direction });
+          toast(`Aggiunti ${v.buoni(count)} da ${formatCents(st.unit_cents ?? 0)}.`);
+        }
+      } else if (!out) {
+        const c = inputToCents(amount);
+        v.addVoucherMove(db, { account_id: accountId, date, amount_cents: c ?? 0, direction });
+        toast(`Credito welfare aggiunto: ${formatCents(c ?? 0)}.`);
+      } else {
+        if (lines.some((l) => l.v.trim() && !((inputToCents(l.v) ?? 0) > 0))) throw new Error('Controlla i tagli dei voucher (es. 25 oppure 50).');
+        v.addVoucherMove(db, { account_id: accountId, date, lines: parsed, direction, notes: what });
+        toast(`Voucher usati: ${v.describeLines(v.mergeLines(parsed))}.`);
+      }
+      onDone();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  const dateField = (
+    <Field label="Data">
+      <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
+    </Field>
+  );
+
+  return (
+    <div className="voucher-move">
+      {st.mode === 'pasto' ? (
         <>
+          <div className="grid2">
+            <Field label={out ? 'Quanti buoni hai usato' : 'Quanti buoni ti sono arrivati'} group>
+              <Stepper value={count} onChange={setCount} max={out ? Math.max(1, st.count) : undefined} label="Numero di buoni" />
+            </Field>
+            {dateField}
+          </div>
+          {!out && <p className="small muted">{v.buoni(count)} × {formatCents(st.unit_cents ?? 0)} = <b>{formatCents(count * (st.unit_cents ?? 0))}</b></p>}
+          {out && (
+            <>
+              <p className="small muted">
+                {st.count ? <>{v.describeLines(spend)} = <b>{formatCents(v.linesTotal(spend))}</b>{st.lines.length > 1 ? ' (prima i buoni con il valore vecchio)' : ''}. Ne hai {st.count}.</> : 'Non hai buoni da spendere.'}
+              </p>
+              <Field label="Dove" hint="Facoltativo, es. Supermercato, Bar sotto l'ufficio.">
+                <input value={what} onChange={(e) => setWhat(e.target.value)} />
+              </Field>
+            </>
+          )}
+        </>
+      ) : !out ? (
+        <div className="grid2">
+          <Field label="Quanto ti è arrivato in welfare">
+            <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="es. 500,00" />
+          </Field>
+          {dateField}
+        </div>
+      ) : (
+        <>
+          {dateField}
           {lines.map((l, i) => (
             <div key={i} style={row}>
               <Stepper value={l.n} onChange={(n) => setLine(i, { n })} label={`Quanti voucher, riga ${i + 1}`} />
@@ -192,16 +213,22 @@ function WelfarePanel({ account, st, onDone }: { account: AccountWithBalance; st
           )}
           <button type="button" className="link" onClick={() => setLines((cur) => [...cur, { v: '', n: 1 }])}>+ Altro taglio</button>
           <Field label="Cosa hai preso" hint="Facoltativo, es. Buono Amazon, Carburante, Palestra.">
-            <input value={note} onChange={(e) => setNote(e.target.value)} />
+            <input value={what} onChange={(e) => setWhat(e.target.value)} />
           </Field>
           <p className="small muted">Totale <b>{formatCents(total)}</b> di <Money cents={st.balance_cents} /></p>
         </>
       )}
+      <p className="small muted">Categoria {st.mode === 'pasto' ? (out ? 'Spese con buoni › Buoni pasto' : 'Entrate da lavoro › Buoni pasto') : out ? 'Spese con buoni › Welfare' : 'Entrate da lavoro › Welfare aziendale'} ed etichetta {v.VOUCHER_TAG[st.mode]}: si mettono da sole.</p>
       {error && <p className="error">{error}</p>}
-      {mode && <button type="button" className="btn primary" onClick={save}>Salva</button>}
-      <VoucherConvert account={account} onDone={onDone} again />
+      <button type="button" className="btn primary" onClick={save}>Salva</button>
     </div>
   );
+}
+
+/** Nel dettaglio di un movimento a buoni: cosa c'è dentro. */
+export function voucherSummary(raw: string | null | undefined): string | null {
+  const l = v.parseLines(raw).map((x) => ({ v: x.v, n: Math.abs(x.n) }));
+  return l.length ? v.describeLines(l) : null;
 }
 
 /**
