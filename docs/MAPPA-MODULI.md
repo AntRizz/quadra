@@ -51,7 +51,7 @@ Aggiornata alla **1.13.0** (13/12/2026). Va aggiornata quando un modulo nasce, s
 | 17 | **Investimenti, pensione, immobili e IMU** | scrive | patrimonio, F24 IMU nell'agenda | movimenti | agenda (IMU) | 🟡 | `invest`, `v13`, `fisco` |
 | 18 | **Persone e spese condivise** | scrive | crediti/debiti tra persone, avvisi | saldi dei conti | movimenti | 🟡 | `people`, `shared`, `sposta-conto` |
 | 19 | **Report ed export** (PDF, Excel, CSV, JSON) | legge | solo i file generati | dati | quasi tutti i moduli in lettura | 🟢 | `v14` |
-| 20 | **Notifiche** | legge (agenda) | promemoria sul telefono | dati | agenda, plugin Capacitor | 🟡 (trappola del proxy `then()`, [QUADRA.md §17](QUADRA.md#17-problemi-noti-e-trappole)) | `affidabilita` |
+| 20 | **Notifiche** (scadenze + promemoria spese alle 14 e 22, `dailyReminder.ts`) | legge (agenda, ora dell’ultimo movimento) | promemoria sul telefono, tocco che apre il nuovo movimento | dati | agenda, plugin Capacitor | 🟡 (trappola del proxy `then()`, [QUADRA.md §17](QUADRA.md#17-problemi-noti-e-trappole)) | `affidabilita`, `promemoria-spese` |
 | 21 | **Pubblicità, abbonamento, recensione** | legge | banner, acquisto in app, richiesta di recensione | dati | plugin AdMob, Play Billing | 🟡 | `ads`, `billing`, `review` |
 | 22 | **Aspetto: tema, colori, componenti comuni, icone, grafici** | – | **tutte le schermate** | dati e calcoli | – | 🟢 per i dati, 🟡 per l'aspetto (cambia ovunque) | nessuno automatico: robot, prova iPhone, `doc:shots` per confrontare prima/dopo |
 | 23 | **Guscio dell'app** (schede in basso, +, guida, Novità, configurazione guidata) | scrive poco (impostazioni) | navigazione | calcoli | quasi tutto in lettura | 🟡 | `v13`, `v153`, `mese-poi-estratto` |

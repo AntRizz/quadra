@@ -20,7 +20,8 @@ import { PlanPage } from './Plan';
 import { SelectionProvider, useSelectedAccounts } from './Selection';
 import { onTakeOverRequest, takeOver, tryAcquire } from './singleTab';
 import { flushDeviceBackup } from '../platform/deviceBackup';
-import { syncNotifications } from '../platform/notify';
+import { onNotificationTap, syncNotifications } from '../platform/notify';
+import { OPEN_NEW } from '../domain/dailyReminder';
 import { attachDrive, currentDrive, detachDrive } from './driveSync';
 import { NotifyAsk } from './NotifyAsk';
 import { anchorTrial, subscribe as subscribeBilling } from '../platform/billing';
@@ -208,6 +209,26 @@ export function App() {
       if (t) clearTimeout(t);
     };
   }, [session]);
+
+  // tocco sul promemoria "Hai fatto qualche spesa oggi?" (o link ?nuovo dal Calendario dell'iPhone):
+  // si apre il nuovo movimento, subito o appena l'app è sbloccata
+  const [wantNew, setWantNew] = useState(() => {
+    try {
+      const u = new URL(window.location.href);
+      if (u.searchParams.get(OPEN_NEW) == null) return false;
+      u.searchParams.delete(OPEN_NEW);
+      window.history.replaceState(null, '', u.pathname + u.search + u.hash);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => onNotificationTap((open) => open === OPEN_NEW && setWantNew(true)), []);
+  useEffect(() => {
+    if (!wantNew || !session) return;
+    setWantNew(false);
+    setQuickAdd({ date: null });
+  }, [wantNew, session]);
 
   // estratto conto arrivato da "Condividi → Quadra": si apre l'import appena l'archivio è sbloccato
   const [incoming, setIncoming] = useState<{ file: File; k: number } | null>(null);
