@@ -895,7 +895,7 @@ ol.steps { padding-left: 1.2rem; margin: 0.4rem 0; }
 .acc-row { gap: 12px; align-items: center; }
 .acc-row > div:nth-child(2) { min-width: 0; flex: 1; }
 .acc-tile { flex: none; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; color: var(--acc); background: color-mix(in srgb, var(--acc) 14%, transparent); }
-.acc-tile .cat-icon { color: inherit; }
+.acc-tile .cat-icon { color: inherit; margin: 0; vertical-align: 0; display: block; } /* centrata nel riquadro: niente margine a destra di .cat-icon */
 .acc-note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
 .acc-archived-toggle { font-size: 0.85rem; padding: 4px; }
 
@@ -1100,3 +1100,11 @@ table.tx-grid tfoot td.num b { font-size: 1rem; }
 .match-doubts .match-doubt { border-top: 1px solid var(--line, rgba(0,0,0,.08)); padding-top: .6rem; margin-top: .6rem; }
 .match-doubts .match-doubt p { margin: .2rem 0; }
 .match-doubts .match-doubt-row .actions { margin: .3rem 0 .4rem; }
+
+/* Giroconto rapido (1.14): due conti scelti in alto + il + */
+.acc-strip-giro { margin: 4px 16px 0; font-size: 0.82rem; color: var(--muted); }
+.giro-dir { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; margin-bottom: 10px; }
+.giro-side { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; text-align: center; padding: 10px 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.giro-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.giro-swap { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; cursor: pointer; }
+.giro-swap svg { display: block; }

@@ -4,6 +4,7 @@ import type { Db } from '../db/database';
 import { agenda } from '../domain/planRepo';
 import { NOTIFY_DAYS, planNotifications } from '../domain/notifyPlan';
 import { addDays, todayIso } from '../domain/dates';
+import { dailyReminderWanted, planDailyReminders, sqliteUtc } from '../domain/dailyReminder';
 import { isNative } from './native';
 
 const PREF = 'notifications'; // meta: 'off' = disattivate dall'utente
@@ -69,10 +70,13 @@ export async function syncNotifications(db: Db): Promise<number> {
     const asked = notificationAsked();
     const today = todayIso();
     const items = agenda(db, today, addDays(today, NOTIFY_DAYS));
+    const daily = dailyReminderWanted(db);
     // il consenso si chiede la prima volta che c'è davvero qualcosa da ricordare
-    if (perm === 'prompt' && !asked && items.length) perm = (await askNotificationPermission()) ? 'granted' : 'denied';
+    if (perm === 'prompt' && !asked && (items.length || daily)) perm = (await askNotificationPermission()) ? 'granted' : 'denied';
     if (perm !== 'granted') return 0;
-    const planned = planNotifications(items, new Date());
+    const now = new Date();
+    const last = daily ? sqliteUtc(db.get<{ t: string | null }>('SELECT MAX(created_at) AS t FROM transactions')?.t) : null;
+    const planned = [...planNotifications(items, now), ...(daily ? planDailyReminders(now, last) : [])];
     await cancelAll();
     if (!planned.length) return 0;
     await (await pluginModule()).LocalNotifications.schedule({
@@ -82,6 +86,7 @@ export async function syncNotifications(db: Db): Promise<number> {
         body: n.body,
         schedule: { at: n.at, allowWhileIdle: true },
         smallIcon: 'ic_stat_quadra',
+        extra: n.open ? { open: n.open } : undefined,
         // Il plugin (dalla 8.3) per default vuole la sveglia esatta e apre la schermata "Sveglie e promemoria":
         // Quadra non ha quel permesso (Google Play lo limita), quindi la chiamata si bloccava e il tasto non faceva nulla.
         // Una notifica delle 9 che arriva con qualche minuto di scarto va benissimo.
@@ -110,6 +115,29 @@ export async function testNotification(): Promise<boolean> {
     }],
   });
   return true;
+}
+
+/**
+ * Tocco su una notifica: `cb` riceve cosa aprire (es. 'nuovo'). Il plugin conserva il tocco che ha aperto l'app,
+ * quindi arriva anche ad app chiusa. Restituisce la funzione per smettere di ascoltare (mai il plugin: vedi sopra).
+ */
+export function onNotificationTap(cb: (open: string) => void): () => void {
+  if (!isNative()) return () => undefined;
+  let stop: (() => void) | null = null;
+  let done = false;
+  void (async () => {
+    const { LocalNotifications: ln } = await pluginModule();
+    const h = await ln.addListener('localNotificationActionPerformed', (a) => {
+      const open = (a.notification?.extra as { open?: unknown } | undefined)?.open;
+      if (typeof open === 'string') cb(open);
+    });
+    if (done) void h.remove();
+    else stop = () => void h.remove();
+  })().catch(() => undefined);
+  return () => {
+    done = true;
+    stop?.();
+  };
 }
 
 export function setNotificationsWanted(db: Db, on: boolean) {

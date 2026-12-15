@@ -32,7 +32,7 @@ export function NotifyAsk() {
       <div className="sheet notify-ask">
         <BellRing size={28} strokeWidth={1.6} className="notify-ico" aria-hidden="true" />
         <h2>Ti avviso delle scadenze?</h2>
-        <p className="small">Rate, bollette, F24 e IMU: un avviso 3 giorni prima e uno la mattina stessa. Le notifiche le programma il telefono, senza internet, e non mostrano importi.</p>
+        <p className="small">Rate, bollette, F24 e IMU: un avviso 3 giorni prima e uno la mattina stessa. In più, alle 14 e alle 22, un promemoria per segnare le spese (lo spegni da Altro). Le notifiche le programma il telefono, senza internet, e non mostrano importi.</p>
         <div className="actions">
           <button className="btn ghost" onClick={() => { markNotificationAsked(); setOpen(false); }}>Non ora</button>
           <button className="btn primary" onClick={() => void yes()}>Attiva le notifiche</button>

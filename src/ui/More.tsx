@@ -20,6 +20,7 @@ import { bioName, bioThe, bioWith, isIOS, isStandalone } from '../platform/ios';
 import { adsActive, privacyOptions } from '../platform/ads';
 import { AdFreeCard } from './NativeShell';
 import { feedbackText, openWhatsApp, reportProblem, shareFeedback } from '../platform/support';
+import { dailyReminderIcs, dailyReminderWanted, setDailyReminderWanted } from '../domain/dailyReminder';
 import { askNotificationPermission, notificationPermission, notificationsSupported, notificationsWanted, setNotificationsWanted, syncNotifications, testNotification } from '../platform/notify';
 import { APP_VERSION } from '../version';
 import { CatIcon } from './icons';
@@ -481,6 +482,7 @@ function Backup({ back, onReport }: { back: () => void; onReport: () => void }) 
 function NotificationsCard() {
   const { db, toast } = useApp();
   const wanted = useQuery((d) => notificationsWanted(d));
+  const daily = useQuery((d) => dailyReminderWanted(d));
   const [perm, setPerm] = useState<string | null>(null);
   useEffect(() => {
     void notificationPermission().then(setPerm);
@@ -502,7 +504,7 @@ function NotificationsCard() {
       }
       setNotificationsWanted(db, on);
       const n = await syncNotifications(db);
-      toast(on ? (n ? `Notifiche attive: ${n} in programma nei prossimi 60 giorni.` : 'Notifiche attive. Nei prossimi 60 giorni non ci sono scadenze: arriveranno quando ne aggiungi.') : 'Notifiche disattivate.');
+      toast(on ? (n ? `Notifiche attive: ${n} in programma.` : 'Notifiche attive. Nei prossimi 60 giorni non ci sono scadenze: arriveranno quando ne aggiungi.') : 'Notifiche disattivate.');
     } catch (e) {
       toast(`Notifiche non attivate: ${(e as Error)?.message ?? e}`);
     }
@@ -523,8 +525,15 @@ function NotificationsCard() {
     }
   }
 
+  async function toggleDaily(on: boolean) {
+    setDailyReminderWanted(db, on);
+    await syncNotifications(db);
+    toast(on ? 'Promemoria spese attivo: alle 14 e alle 22, solo se non hai già segnato qualcosa.' : 'Promemoria spese spento.');
+  }
+
   const active = wanted && perm === 'granted';
   return (
+    <>
     <div className="card">
       <h2>Notifiche delle scadenze</h2>
       <p className="small">Scadenze, rate, F24 e IMU: un avviso 3 giorni prima alle 9 e uno la mattina stessa. Le programma il telefono, senza internet; il testo non mostra importi.</p>
@@ -539,6 +548,15 @@ function NotificationsCard() {
         <button className="btn" onClick={() => void test()}>Manda una prova</button>
       </div>
     </div>
+    <div className="card">
+      <h2>Promemoria delle spese</h2>
+      <p className="small">Alle 14 e alle 22 un messaggio gentile: «Ciao! Hai fatto qualche spesa oggi? Segnala su Quadra». Se hai già segnato qualcosa in quella fascia, quel giorno non arriva. Toccandolo si apre il nuovo movimento.</p>
+      <p className="small">Stato: <strong>{daily && active ? 'attivo' : daily ? 'attivo, ma servono le notifiche accese qui sopra' : 'spento'}</strong></p>
+      <div className="actions left">
+        <button className="btn" onClick={() => void toggleDaily(!daily)}>{daily ? 'Spegni' : 'Accendi'}</button>
+      </div>
+    </div>
+    </>
   );
 }
 
@@ -550,6 +568,9 @@ function IosRemindersCard() {
       <h2>Avvisi delle scadenze</h2>
       <p className="small">Su iPhone gli avvisi li dà il Calendario: aggiungi le scadenze (rate, F24, IMU) e ognuna avrà il suo promemoria, anche ad app chiusa e senza internet. Rifallo quando aggiungi scadenze nuove. Il testo non mostra importi.</p>
       <button className="btn" onClick={() => openOrDownload(calendarIcs(db), 'quadra-scadenze.ics', 'text/calendar;charset=utf-8', 'Apri con Calendario')}>Aggiungi al Calendario</button>
+      <h3>Promemoria delle spese</h3>
+      <p className="small">Su iPhone Quadra non può mandare notifiche da sola: aggiungi al Calendario due avvisi ogni giorno, alle 14 e alle 22, con «Hai fatto qualche spesa oggi? Segnala su Quadra». Li togli quando vuoi eliminando l'evento dal Calendario.</p>
+      <button className="btn" onClick={() => openOrDownload(dailyReminderIcs(todayIso(), `${window.location.origin}${window.location.pathname}?nuovo`), 'quadra-promemoria-spese.ics', 'text/calendar;charset=utf-8', 'Apri con Calendario')}>Aggiungi i promemoria</button>
     </div>
   );
 }

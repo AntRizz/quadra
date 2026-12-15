@@ -17,10 +17,12 @@ import { ImportPage } from './Import';
 import { Accounts } from './Accounts';
 import { More, type MoreView } from './More';
 import { PlanPage } from './Plan';
-import { SelectionProvider, useSelectedAccounts } from './Selection';
+import { SelectionProvider, useSelectedAccounts, transferPair } from './Selection';
+import { TransferEditor } from './TransferEditor';
 import { onTakeOverRequest, takeOver, tryAcquire } from './singleTab';
 import { flushDeviceBackup } from '../platform/deviceBackup';
-import { syncNotifications } from '../platform/notify';
+import { onNotificationTap, syncNotifications } from '../platform/notify';
+import { OPEN_NEW } from '../domain/dailyReminder';
 import { attachDrive, currentDrive, detachDrive } from './driveSync';
 import { NotifyAsk } from './NotifyAsk';
 import { anchorTrial, subscribe as subscribeBilling } from '../platform/billing';
@@ -209,6 +211,26 @@ export function App() {
     };
   }, [session]);
 
+  // tocco sul promemoria "Hai fatto qualche spesa oggi?" (o link ?nuovo dal Calendario dell'iPhone):
+  // si apre il nuovo movimento, subito o appena l'app è sbloccata
+  const [wantNew, setWantNew] = useState(() => {
+    try {
+      const u = new URL(window.location.href);
+      if (u.searchParams.get(OPEN_NEW) == null) return false;
+      u.searchParams.delete(OPEN_NEW);
+      window.history.replaceState(null, '', u.pathname + u.search + u.hash);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => onNotificationTap((open) => open === OPEN_NEW && setWantNew(true)), []);
+  useEffect(() => {
+    if (!wantNew || !session) return;
+    setWantNew(false);
+    setQuickAdd({ date: null });
+  }, [wantNew, session]);
+
   // estratto conto arrivato da "Condividi → Quadra": si apre l'import appena l'archivio è sbloccato
   const [incoming, setIncoming] = useState<{ file: File; k: number } | null>(null);
   useEffect(() => {
@@ -377,9 +399,15 @@ function TabBar({ tab, go }: { tab: Tab; go: (t: Tab) => void }) {
   );
 }
 
-/** Movimento nuovo dal + in basso: se è scelto un solo conto in alto, parte da quello. */
+/**
+ * Movimento nuovo dal + in basso: se è scelto un solo conto in alto, parte da quello.
+ * Due conti scelti (stessa valuta) = giroconto dal primo toccato al secondo.
+ */
 function QuickTxEditor({ date, onClose }: { date: string | null; onClose: () => void }) {
   const chosen = useSelectedAccounts();
+  const pair = useQuery((db) => transferPair(db, chosen), [chosen?.join(',')]);
+  const [normal, setNormal] = useState(false);
+  if (pair && !normal) return <TransferEditor from={pair[0]} to={pair[1]} defaultDate={date} onClose={onClose} onOther={() => setNormal(true)} />;
   return <TxEditor tx={null} defaultAccount={chosen?.length === 1 ? chosen[0] : null} defaultDate={date} onClose={onClose} />;
 }
 
