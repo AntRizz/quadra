@@ -320,6 +320,30 @@ export function linkTransfer(db: Db, outId: number, inId: number) {
   });
 }
 
+export class TransferError extends Error {}
+
+/**
+ * Giroconto scritto a mano tra due conti propri: un'uscita sul primo e un'entrata sul secondo,
+ * collegate tra loro. Non conta né come spesa né come entrata. Stessa valuta, importo positivo.
+ * Restituisce gli id [uscita, entrata].
+ */
+export function addTransfer(db: Db, t: { from: number; to: number; amount_cents: number; date: string; description?: string; notes?: string | null }): [number, number] {
+  if (t.from === t.to) throw new TransferError('Scegli due conti diversi.');
+  if (!Number.isInteger(t.amount_cents) || t.amount_cents <= 0) throw new TransferError('Importo non valido (es. 50,00).');
+  if (!isIsoDate(t.date)) throw new TransferError('Data del giroconto non valida.');
+  const a = getAccount(db, t.from);
+  const b = getAccount(db, t.to);
+  if (!a || !b) throw new TransferError('Conto non trovato.');
+  if (a.currency !== b.currency) throw new TransferError(`I due conti hanno valute diverse (${a.currency} e ${b.currency}): scrivi due movimenti separati.`);
+  const desc = t.description?.trim() || 'Giroconto';
+  return db.transaction(() => {
+    const outId = addTransaction(db, { account_id: a.id, date: t.date, amount_cents: -t.amount_cents, description: desc, category_id: null, notes: t.notes ?? null });
+    const inId = addTransaction(db, { account_id: b.id, date: t.date, amount_cents: t.amount_cents, description: desc, category_id: null, notes: t.notes ?? null });
+    linkTransfer(db, outId, inId);
+    return [outId, inId] as [number, number];
+  });
+}
+
 /** Segna un movimento come giroconto anche senza la controparte (es. verso un conto non registrato). */
 export function markTransfer(db: Db, id: number, isTransfer: boolean) {
   db.run('UPDATE transactions SET is_transfer = ?, category_id = CASE WHEN ? = 1 THEN NULL ELSE category_id END WHERE id = ?', [

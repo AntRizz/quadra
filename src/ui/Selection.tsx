@@ -51,6 +51,18 @@ export function useSetSelectedAccounts(): (ids: number[]) => void {
   return useContext(Ctx)[1];
 }
 
+/**
+ * Giroconto rapido: esattamente due conti scelti, nell'ordine in cui sono stati toccati, della stessa
+ * valuta. Restituisce [da, a] oppure null.
+ */
+export function transferPair(db: Parameters<typeof listAccounts>[0], ids: number[] | null): [number, number] | null {
+  if (!ids || ids.length !== 2) return null;
+  const all = listAccounts(db);
+  const a = all.find((x) => x.id === ids[0]);
+  const b = all.find((x) => x.id === ids[1]);
+  return a && b && a.currency === b.currency ? [a.id, b.id] : null;
+}
+
 /** Striscia di conti da toccare: "Tutti" più un bottone per conto, con colore e saldo. */
 export function AccountStrip() {
   const [ids, set] = useContext(Ctx);
@@ -61,8 +73,12 @@ export function AccountStrip() {
     const next = new Set(sel);
     if (next.has(id)) next.delete(id);
     else next.add(id);
-    set(next.size === accounts.length ? [] : [...next]);
+    // con soli due conti, sceglierli entrambi resta una scelta (serve per il giroconto rapido)
+    set(next.size === accounts.length && accounts.length > 2 ? [] : [...next]);
   };
+  const order = ids.filter((id) => sel.has(id));
+  const pairNames = order.length === 2 ? order.map((id) => accounts.find((a) => a.id === id)!) : null;
+  const pairOk = !!pairNames && pairNames[0].currency === pairNames[1].currency;
   const total = accounts.filter((a) => !sel.size || sel.has(a.id)).reduce((s, a) => s + (a.currency === 'EUR' ? a.value : 0), 0);
   return (
     <div className="acc-strip-wrap">
@@ -86,6 +102,9 @@ export function AccountStrip() {
           <span>{sel.size === 1 ? '1 conto scelto' : `${sel.size} conti scelti`} · {formatCents(total)}</span>
           <button type="button" className="link" onClick={() => set([])}>Tutti</button>
         </div>
+      )}
+      {pairOk && pairNames && (
+        <p className="acc-strip-giro">Tocca + per un giroconto da <strong>{pairNames[0].name}</strong> a <strong>{pairNames[1].name}</strong></p>
       )}
     </div>
   );

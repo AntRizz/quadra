@@ -17,7 +17,8 @@ import { ImportPage } from './Import';
 import { Accounts } from './Accounts';
 import { More, type MoreView } from './More';
 import { PlanPage } from './Plan';
-import { SelectionProvider, useSelectedAccounts } from './Selection';
+import { SelectionProvider, useSelectedAccounts, transferPair } from './Selection';
+import { TransferEditor } from './TransferEditor';
 import { onTakeOverRequest, takeOver, tryAcquire } from './singleTab';
 import { flushDeviceBackup } from '../platform/deviceBackup';
 import { syncNotifications } from '../platform/notify';
@@ -377,9 +378,15 @@ function TabBar({ tab, go }: { tab: Tab; go: (t: Tab) => void }) {
   );
 }
 
-/** Movimento nuovo dal + in basso: se è scelto un solo conto in alto, parte da quello. */
+/**
+ * Movimento nuovo dal + in basso: se è scelto un solo conto in alto, parte da quello.
+ * Due conti scelti (stessa valuta) = giroconto dal primo toccato al secondo.
+ */
 function QuickTxEditor({ date, onClose }: { date: string | null; onClose: () => void }) {
   const chosen = useSelectedAccounts();
+  const pair = useQuery((db) => transferPair(db, chosen), [chosen?.join(',')]);
+  const [normal, setNormal] = useState(false);
+  if (pair && !normal) return <TransferEditor from={pair[0]} to={pair[1]} defaultDate={date} onClose={onClose} onOther={() => setNormal(true)} />;
   return <TxEditor tx={null} defaultAccount={chosen?.length === 1 ? chosen[0] : null} defaultDate={date} onClose={onClose} />;
 }
 

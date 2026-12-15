@@ -93,6 +93,7 @@ Punti di forza da dire a chi la prova:
 - **Selezione multipla**: pressione lunga su un movimento (o ✓ in alto), poi tocchi; azioni su tutti insieme (categoria, conto, eliminazione).
 - **Dettaglio del movimento**: cambia conto con i bottoni, importo, data, categoria con "Usa sempre questa categoria per…" (crea una regola), **spesa condivisa** (ho pagato anche per altri → crediti verso le persone), etichette, garanzia (24 mesi o data), note, scontrino diviso su più categorie, foto dello scontrino.
 - **+ fisso in basso**: nuovo movimento a mano (parte dal conto scelto se ce n'è uno solo).
+- **Giroconto rapido**: tocchi due conti nella striscia in alto (prima quello da cui escono i soldi, poi quello dove entrano), poi il **+**: si apre il giroconto dal primo al secondo, con importo, data e il bottone ⇄ per invertire. Crea un'uscita e un'entrata collegate, che non contano né come spesa né come entrata. Solo tra conti della stessa valuta; "No, è una spesa o un'entrata" apre il movimento normale.
 
 ## 5. Importa
 
@@ -228,6 +229,8 @@ Regole fisse: importi **sempre in centesimi interi**; date testo `AAAA-MM-GG`; m
 **Salvataggio** → ogni scrittura nel DB avvisa la sessione → database esportato, cifrato, scritto in IndexedDB; spia del backup in alto (verde/arancio/rosso). Con Drive: upload 30 s dopo l'ultima modifica e subito quando l'app va in sottofondo; su Drive l'ultima copia + una al giorno per 7 giorni.
 
 **Import** → `readBankFile` (decodifica, formato standard o griglia) → `detectMapping`/`refineMapping` (colonne, segni, colonna importo zero) → anteprima → scrittura con controllo doppioni, giroconti, saldo fissato → categorie da regole + dizionario → abbinamento a rate, scadenze e abbonamenti (`matchPlans`: sicuri abbinati, dubbi salvati in `meta.match_doubts`, "No" in `meta.match_rejected`) → riepilogo con la scheda "Sono indeciso".
+
+**Giroconto rapido** → `AccountStrip` tiene l'ordine dei conti toccati → con due conti della stessa valuta (`transferPair`) il + apre `TransferEditor` → `repo.addTransfer` scrive uscita e entrata nella stessa transazione del DB e le collega (`linkTransfer`).
 
 **Liquidità libera** → conti con "Conta nella liquidità" → meno le uscite pianificate fino alla data (scadenze, rate, F24, abbonamenti, canoni, con il conto di ogni voce da `plan_accounts`) → barra verde/rossa.
 
