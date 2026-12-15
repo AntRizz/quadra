@@ -39,6 +39,8 @@ const BY_NAME: Record<string, LucideIcon> = {
   'Premi e bonus aziendali': Trophy,
   'Buoni pasto': Utensils,
   'Welfare aziendale': HandHeart,
+  Welfare: HandHeart,
+  'Spese con buoni': TicketIcon,
   'Rimborsi spese di lavoro': Receipt,
   'Rimborso 730': FileText,
   'Assegno unico e bonus': Baby,

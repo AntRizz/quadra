@@ -47,6 +47,7 @@ Aggiornata alla **1.13.0** (13/12/2026). Va aggiornata quando un modulo nasce, s
 | 13 | **Liquidità di oggi** (barra verde/rossa 1D…1Y) | legge | scheda in apertura del Cruscotto | dati | conti con "Conta nella liquidità", agenda, abbonamenti | 🟡 | `v190-liquidita-abbonamenti`, `v1100-pianificate`, `liquidita` |
 | 14 | **Cruscotto e torta** (periodi, avvisi) | legge | prima schermata | dati | statistiche, avvisi del piano | 🟢 | `stats`, `v180-snellita`, `ambiti` |
 | 15 | **Conti e saldi** (saldo iniziale, saldo fissato, colori) | scrive | **tutti i saldi**, liquidità, patrimonio | – | movimenti, storico saldi | 🔴 | `conti-buoni`, `saldo-fissato`, `liquidita`, `logic` |
+| 15b | **Conti a buoni** (buoni pasto in buoni interi, welfare a voucher, passaggio a buoni di un conto esistente) | scrive (movimenti con `vouchers`, correzione del saldo come "Allinea al saldo") | saldo del conto, patrimonio (buoni e welfare) | liquidità (i buoni non ci contano) | conti, categorie "Spese con buoni", etichette | 🟡 | `v1140-buoni-welfare`, `conti-buoni` |
 | 16 | **Mutui, prestiti, obiettivi, salvadanai** | scrive | rate nell'agenda, patrimonio netto | movimenti | piano di ammortamento | 🔴 per le rate | `plans`, `finance-plus`, `v13` |
 | 17 | **Investimenti, pensione, immobili e IMU** | scrive | patrimonio, F24 IMU nell'agenda | movimenti | agenda (IMU) | 🟡 | `invest`, `v13`, `fisco` |
 | 18 | **Persone e spese condivise** | scrive | crediti/debiti tra persone, avvisi | saldi dei conti | movimenti | 🟡 | `people`, `shared`, `sposta-conto` |

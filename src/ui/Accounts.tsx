@@ -10,6 +10,9 @@ import { InvestmentsSection } from './Investments';
 import { marketValue } from '../domain/investRepo';
 import { formatDate, todayIso } from '../domain/dates';
 import { AccountKindIcon } from './icons';
+import { VoucherPanel, canBeVouchers } from './Vouchers';
+import * as vouchers from '../domain/vouchers';
+import type { VoucherMode } from '../domain/types';
 
 const INSTITUTIONS = ['Revolut', 'Satispay', 'BBVA', 'Poste Italiane', 'Scalable Capital', 'PayPal', 'Intesa Sanpaolo', 'UniCredit', 'BPER', 'Banco BPM', 'Crédit Agricole', 'Fineco', 'Altra banca'];
 
@@ -25,6 +28,7 @@ export function Accounts() {
   const accounts = useQuery((db) => repo.listAccounts(db, true).map((a) => (isValued(a.kind) ? { ...a, balance_cents: marketValue(db, a) } : a)));
   const [editing, setEditing] = useState<repo.AccountWithBalance | 'new' | null>(null);
   const [showArchived, setShowArchived] = useState(false);
+  const mealCounts = useQuery((db) => vouchers.voucherCounts(db));
   const inScope = accounts;
   const live = inScope.filter((a) => !a.archived);
   const archived = inScope.filter((a) => a.archived);
@@ -42,7 +46,10 @@ export function Accounts() {
           <div className="row-title">{a.name}</div>
           {a.note && <div className="row-sub acc-note">{a.note}</div>}
         </div>
-        <Money cents={a.balance_cents} currency={a.currency} />
+        <span className="acc-amount" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
+          <Money cents={a.balance_cents} currency={a.currency} />
+          {mealCounts.has(a.id) && <span className="row-sub">{vouchers.buoni(mealCounts.get(a.id)!)}</span>}
+        </span>
       </button>
     </li>
   );
@@ -109,14 +116,31 @@ function AccountEditor({ account, onClose }: { account: repo.AccountWithBalance 
   const [liquid, setLiquid] = useState<boolean | null>(account?.liquid == null ? null : account.liquid === 1);
   const liquidShown = liquid ?? liquidByDefault(kind);
   const [error, setError] = useState<string | null>(null);
+  // nuovo conto di tipo buoni: buoni pasto scritti come quanti × valore, oppure welfare in €
+  const [vMode, setVMode] = useState<VoucherMode | 'euro'>('pasto');
+  const [vUnit, setVUnit] = useState('');
+  const [vCount, setVCount] = useState('');
+  const newMeal = !account && kind === 'buoni' && vMode === 'pasto';
 
   function save() {
     if (!name.trim()) return setError('Dai un nome al conto.');
-    const cents = opening.trim() ? inputToCents(opening) : 0; // vuoto = zero
+    let cents = opening.trim() ? inputToCents(opening) : 0; // vuoto = zero
     if (cents == null) return setError('Saldo iniziale non valido (es. 1250,00 oppure -30,00).');
+    const unitCents = inputToCents(vUnit) ?? 0;
+    const count = vCount.trim() ? Number(vCount.trim()) : 0;
+    if (newMeal) {
+      if (!(unitCents > 0)) return setError('Scrivi quanto vale un buono (es. 8,00).');
+      if (!Number.isInteger(count) || count < 0) return setError('I buoni si contano interi: scrivi 0, 1, 2…');
+      cents = unitCents * count;
+    }
     const data = { name, kind, institution: institution || null, currency, opening_balance_cents: cents, opening_date: openingDate || null, scope, color: color || null, note, liquid: LIQUID_KINDS.has(kind) ? liquid : null };
-    if (account) repo.updateAccount(db, account.id, { ...data, archived });
-    else repo.createAccount(db, data);
+    if (account) {
+      repo.updateAccount(db, account.id, { ...data, archived });
+      if (account.voucher && kind !== 'buoni' && !canBeVouchers({ kind, name })) vouchers.clearVoucherAccount(db, account.id);
+    } else {
+      const id = repo.createAccount(db, data);
+      if (kind === 'buoni' && vMode !== 'euro') vouchers.setOpeningVouchers(db, id, vMode, newMeal ? unitCents : null, newMeal ? count : 0);
+    }
     onClose();
   }
 
@@ -152,14 +176,32 @@ function AccountEditor({ account, onClose }: { account: repo.AccountWithBalance 
           {INSTITUTIONS.map((i) => <option key={i} value={i} />)}
         </datalist>
       </Field>
+      {!account && kind === 'buoni' && (
+        <Field label="Come lo conti" group>
+          <Segmented label="Come lo conti" value={vMode} onChange={setVMode} options={[{ value: 'pasto', label: 'Buoni pasto' }, { value: 'welfare', label: 'Welfare' }, { value: 'euro', label: 'Solo in euro' }]} />
+        </Field>
+      )}
+      {newMeal && (
+        <div className="grid2">
+          <Field label="Valore di un buono" hint="Si può cambiare dopo: i buoni che hai già tengono il loro valore.">
+            <input inputMode="decimal" value={vUnit} onChange={(e) => setVUnit(e.target.value)} placeholder="es. 8,00" />
+          </Field>
+          <Field label="Quanti buoni hai oggi">
+            <input inputMode="numeric" value={vCount} onChange={(e) => setVCount(e.target.value)} placeholder="0" />
+          </Field>
+        </div>
+      )}
       <div className="grid2">
+        {!newMeal && (
         <Field label="Saldo iniziale" hint="Il saldo prima del primo movimento che importerai.">
           <input inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value)} />
         </Field>
+        )}
         <Field label="Alla data">
           <input type="date" value={openingDate} onChange={(e) => setOpeningDate(e.target.value)} />
         </Field>
       </div>
+      {account && canBeVouchers(account) && <VoucherPanel account={account} onDone={onClose} />}
       {account && !isValued(account.kind) && <OlderMovements account={account} onDone={onClose} />}
       {account && !isValued(account.kind) && <RealBalance account={account} onDone={onClose} />}
       <Field label="Valuta" group>

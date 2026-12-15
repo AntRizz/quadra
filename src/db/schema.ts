@@ -462,6 +462,15 @@ export const MIGRATIONS: string[] = [
     account_id INTEGER REFERENCES accounts(id) ON DELETE CASCADE
   );
   `,
+  // v23: conti a buoni (buoni pasto e welfare). voucher = 'pasto' | 'welfare'; unit_cents = valore attuale del
+  // buono pasto; voucher_base = buoni posseduti quando il conto è passato a buoni (JSON [{v, n}]).
+  // Sui movimenti vouchers = righe taglio × quantità (JSON [{v, n}], n con il segno dell'importo).
+  `
+  ALTER TABLE accounts ADD COLUMN voucher TEXT;
+  ALTER TABLE accounts ADD COLUMN unit_cents INTEGER;
+  ALTER TABLE accounts ADD COLUMN voucher_base TEXT;
+  ALTER TABLE transactions ADD COLUMN vouchers TEXT;
+  `,
 ];
 
 /** SQL per caricare le categorie di partenza (solo al primo avvio). */

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Help, Money, inputToCents, useApp, useQuery } from './common';
 import { AccountKindIcon, CatIcon } from './icons';
-import { BUDGET_SUGGESTIONS, GOAL_SUGGESTIONS, PRESETS, applySetup, type ChosenAccount, type Preset } from '../domain/onboarding';
+import { BUDGET_SUGGESTIONS, GOAL_SUGGESTIONS, PRESETS, PRESET_VOUCHER, applySetup, type ChosenAccount, type Preset } from '../domain/onboarding';
 import { listCategories } from '../domain/repo';
 import type { IncomePlan } from '../domain/month';
 import { expectedMonthlyIncome } from '../domain/month';
@@ -13,7 +13,12 @@ import type { GoOpts, Tab } from './App';
 type Step = 'conti' | 'saldi' | 'entrate' | 'spese' | 'obiettivi' | 'riepilogo';
 const STEPS: Step[] = ['conti', 'saldi', 'entrate', 'spese', 'obiettivi', 'riepilogo'];
 
-interface Pick { key: string; name: string; kind: Preset['kind']; color: string | null; balance: string }
+// buoni pasto: al posto del saldo si scrivono valore del buono e quanti ne hai (unit e count)
+interface Pick { key: string; name: string; kind: Preset['kind']; color: string | null; balance: string; unit?: string; count?: string }
+
+const isPasto = (p: Pick) => PRESET_VOUCHER[p.key] === 'pasto';
+const countOf = (p: Pick) => (/^\d+$/.test((p.count ?? '').trim()) ? Number(p.count) : (p.count ?? '').trim() ? NaN : 0);
+const pickCents = (p: Pick) => (isPasto(p) ? (inputToCents(p.unit ?? '') ?? 0) * (countOf(p) || 0) : inputToCents(p.balance) ?? 0);
 
 export function Onboarding({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
   const { db, toast } = useApp();
@@ -47,11 +52,16 @@ export function Onboarding({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
   const budgetTotal = Object.values(budgets).reduce((s, v) => s + (inputToCents(v) ?? 0), 0);
   // importo scritto male (es. "12.5.2"): non diventa zero in silenzio, si chiede di correggerlo
   const bad = (v: string) => v.trim() !== '' && inputToCents(v) == null;
+  const badPick = (p: Pick) => (isPasto(p) ? bad(p.unit ?? '') || Number.isNaN(countOf(p)) || (countOf(p) > 0 && !((inputToCents(p.unit ?? '') ?? 0) > 0)) : bad(p.balance));
   const badMsg = <p className="error">Controlla gli importi in rosso (es. 1.250,50).</p>;
   const goalsTotal = Object.values(goals).reduce((s, v) => s + (inputToCents(v.monthly) ?? 0), 0);
 
   function finish() {
-    const accounts: ChosenAccount[] = picked.map((p) => ({ name: p.name, kind: p.kind, color: p.color, balance_cents: inputToCents(p.balance) ?? 0 }));
+    const accounts: ChosenAccount[] = picked.map((p) => {
+      const mode = PRESET_VOUCHER[p.key];
+      const voucher = mode === 'pasto' ? { mode, unit_cents: inputToCents(p.unit ?? '') ?? null, count: countOf(p) || 0 } : mode ? { mode } : null;
+      return { name: p.name, kind: p.kind, color: p.color, balance_cents: pickCents(p), voucher };
+    });
     const b: Record<number, number> = {};
     for (const [name, v] of Object.entries(budgets)) {
       const c = cats.find((x) => x.name === name);
@@ -103,18 +113,26 @@ export function Onboarding({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
       {step === 'saldi' && (
         <>
           <h1>Quanto c&rsquo;è oggi?</h1>
-          <p className="muted">Guarda le app e scrivi i saldi. Se non lo sai, lascia vuoto.<Help text="Per i conti titoli e il fondo pensione scrivi il valore di oggi. Le carte di credito con un debito vanno col meno davanti (es. −120). I movimenti da domani in poi li importi dagli estratti conto." /></p>
+          <p className="muted">Guarda le app e scrivi i saldi. Se non lo sai, lascia vuoto.<Help text="Per i conti titoli e il fondo pensione scrivi il valore di oggi. Le carte di credito con un debito vanno col meno davanti (es. −120). Per i buoni pasto scrivi quanti ne hai e quanto vale un buono. I movimenti da domani in poi li importi dagli estratti conto." /></p>
           <ul className="ob-balances card">
             {picked.map((p, i) => (
               <li key={p.key} style={{ ['--acc' as string]: p.color ?? 'var(--line)' }}>
                 <span className="ob-bal-name"><i className="ob-dot" /><AccountKindIcon kind={p.kind} size={15} />{p.name}</span>
-                <input inputMode="decimal" placeholder="0,00" aria-invalid={bad(p.balance)} className={bad(p.balance) ? 'bad' : undefined} value={p.balance} onChange={(e) => setPicked((cur) => cur.map((x, k) => (k === i ? { ...x, balance: e.target.value } : x)))} aria-label={`Saldo ${p.name}`} />
+                {isPasto(p) ? (
+                  <span className="ob-vouchers" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                    <input inputMode="numeric" placeholder="quanti" style={{ width: '5.5em' }} aria-invalid={Number.isNaN(countOf(p))} className={Number.isNaN(countOf(p)) ? 'bad' : undefined} value={p.count ?? ''} onChange={(e) => setPicked((cur) => cur.map((x, k) => (k === i ? { ...x, count: e.target.value } : x)))} aria-label={`Quanti buoni ${p.name}`} />
+                    <span className="muted small">da</span>
+                    <input inputMode="decimal" placeholder="8,00 €" style={{ width: '6em' }} aria-invalid={bad(p.unit ?? '')} className={bad(p.unit ?? '') ? 'bad' : undefined} value={p.unit ?? ''} onChange={(e) => setPicked((cur) => cur.map((x, k) => (k === i ? { ...x, unit: e.target.value } : x)))} aria-label={`Valore di un buono ${p.name}`} />
+                  </span>
+                ) : (
+                  <input inputMode="decimal" placeholder="0,00" aria-invalid={bad(p.balance)} className={bad(p.balance) ? 'bad' : undefined} value={p.balance} onChange={(e) => setPicked((cur) => cur.map((x, k) => (k === i ? { ...x, balance: e.target.value } : x)))} aria-label={`Saldo ${p.name}`} />
+                )}
               </li>
             ))}
           </ul>
-          <p className="ob-total">Totale <Money cents={picked.reduce((s, p) => s + (inputToCents(p.balance) ?? 0), 0)} /></p>
-          {picked.some((p) => bad(p.balance)) && badMsg}
-          <div className="ob-actions"><button className="btn primary wide" disabled={picked.some((p) => bad(p.balance))} onClick={next}>Continua</button></div>
+          <p className="ob-total">Totale <Money cents={picked.reduce((s, p) => s + pickCents(p), 0)} /></p>
+          {picked.some(badPick) && badMsg}
+          <div className="ob-actions"><button className="btn primary wide" disabled={picked.some(badPick)} onClick={next}>Continua</button></div>
         </>
       )}
 
@@ -201,7 +219,7 @@ export function Onboarding({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
           <h1>Ecco il tuo mese</h1>
           <div className="card">
             <div className="bigline"><span>Conti</span><b>{picked.length}</b></div>
-            <div className="bigline"><span>Saldo totale oggi</span><b><Money cents={picked.reduce((s, p) => s + (inputToCents(p.balance) ?? 0), 0)} /></b></div>
+            <div className="bigline"><span>Saldo totale oggi</span><b><Money cents={picked.reduce((s, p) => s + pickCents(p), 0)} /></b></div>
             {monthIncome > 0 && <div className="bigline"><span>Entrate al mese</span><b>{formatCents(monthIncome)}</b></div>}
             {budgetTotal > 0 && <div className="bigline"><span>Spese tenute d&rsquo;occhio</span><b>−{formatCents(budgetTotal)}</b></div>}
             {goalsTotal > 0 && <div className="bigline"><span>Obiettivi</span><b>−{formatCents(goalsTotal)}</b></div>}
