@@ -1,7 +1,9 @@
 import { useState } from 'react';
+import { ChevronRight, HardDriveDownload, KeyRound, Tags, type LucideIcon } from 'lucide-react';
 import { Money, useApp, useQuery } from './common';
 import { OutlookKpis } from './Outlook';
 import { PieCard } from './PieCard';
+import { FlowsCard } from './FlowsCard';
 import { buildDashboard } from '../domain/reports';
 import { formatCents, maskText } from './privacy';
 import type { GoOpts, Tab } from './App';
@@ -32,26 +34,34 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
   const backupOld = !session.ephemeral && (d.lastBackupDays == null || d.lastBackupDays >= 7);
   const recoveryAck = useQuery((db) => db.getMeta('recovery_ack'));
 
+  // cose da fare: righe compatte sotto la prima scheda, al posto dei banner in cima (il numero grande resta il primo dato)
+  const todo: { key: string; text: string; icon: LucideIcon; tone: string; go: () => void }[] = [];
+  if (d.uncategorized > 0 && !sel) todo.push({ key: 'cat', text: `${d.uncategorized} movimenti da categorizzare`, icon: Tags, tone: 'soft', go: () => go('movimenti', { uncategorized: true }) });
+  if (backupOld) todo.push({ key: 'bak', text: d.lastBackupDays == null ? 'Non hai ancora fatto un backup' : `Ultimo backup ${d.lastBackupDays} giorni fa: salvalo ora`, icon: HardDriveDownload, tone: 'warn', go: () => go('altro', { moreView: 'backup' }) });
+  if (!session.ephemeral && !recoveryAck) todo.push({ key: 'rec', text: 'Salva il codice di recupero della password', icon: KeyRound, tone: 'warn', go: () => go('altro', { moreView: 'backup' }) });
+  const shown = layout.filter((c) => c.on);
+
   const anyAccount = useQuery((db) => (db.get<{ n: number }>('SELECT COUNT(*) AS n FROM accounts')?.n ?? 0) > 0);
   if (!anyAccount) return <Onboarding go={go} />;
 
   return (
     <section className="page">
       <AccountStrip />
-      {backupOld && (
-        <button className="banner" onClick={() => go('altro', { moreView: 'backup' })}>
-          {d.lastBackupDays == null ? 'Non hai ancora fatto un backup.' : `Ultimo backup ${d.lastBackupDays} giorni fa.`} Salvalo ora →
-        </button>
+      {shown.slice(0, 1).map((c) => <div key={c.id} className="dash-slot">{renderCard(c.id)}</div>)}
+      {todo.length > 0 && (
+        <ul className="list card todo-card" aria-label="Da fare">
+          {todo.map((t) => (
+            <li key={t.key}>
+              <button className="row todo-row" onClick={t.go}>
+                <span className={`todo-ico ${t.tone}`} aria-hidden="true"><t.icon size={17} strokeWidth={1.8} /></span>
+                <div className="row-title">{t.text}</div>
+                <ChevronRight size={18} strokeWidth={1.8} className="chev-ic" aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
-      {!session.ephemeral && !recoveryAck && (
-        <button className="banner" onClick={() => go('altro', { moreView: 'backup' })}>Salva il codice di recupero della password →</button>
-      )}
-      {d.uncategorized > 0 && !sel && (
-        <button className="banner soft" onClick={() => go('movimenti', { uncategorized: true })}>
-          {d.uncategorized} movimenti da categorizzare →
-        </button>
-      )}
-      {layout.filter((c) => c.on).map((c) => <div key={c.id} className="dash-slot">{renderCard(c.id)}</div>)}
+      {shown.slice(1).map((c) => <div key={c.id} className="dash-slot">{renderCard(c.id)}</div>)}
       <div className="center"><button className="btn small ghost" onClick={() => setCustom(true)}>Personalizza la panoramica</button></div>
       {custom && <LayoutSheet layout={layout} onChange={(l) => { setLayout(l); saveLayout(db, l); }} onClose={() => setCustom(false)} />}
     </section>
@@ -87,6 +97,8 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
             <NetWorthBar nw={nw} />
           </div>
         );
+      case 'flussi':
+        return <FlowsCard accounts={sel} />;
       case 'previsioni':
         return <OutlookKpis onOpenPlan={() => go('piano')} />;
       case 'obiettivi':
@@ -103,17 +115,18 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
 // (liquidità prevista, patrimonio nel tempo, ritmo di spesa, flussi per mese, barre delle categorie)
 // e quello con entrate/uscite del mese, che ora sono nella torta.
 // 13/12 (Anto): via anche l'elenco dei conti, che sta nella pagina Conti.
-type CardId = 'restano' | 'avvisi' | 'torta' | 'patrimonio' | 'previsioni' | 'obiettivi';
+type CardId = 'restano' | 'avvisi' | 'torta' | 'flussi' | 'patrimonio' | 'previsioni' | 'obiettivi';
 interface Card { id: CardId; on: boolean }
 const CARD_LABEL: Record<CardId, string> = {
   restano: 'Liquidità di oggi (libera e impegnata)',
   avvisi: 'Avvisi',
   patrimonio: 'Patrimonio netto',
   torta: 'Entrate e spese (torta)',
+  flussi: 'Flussi del periodo (da dove arrivano, dove vanno)',
   previsioni: 'Uscite in arrivo',
   obiettivi: 'Obiettivi',
 };
-const DEFAULT_LAYOUT: Card[] = (['restano', 'torta', 'avvisi', 'patrimonio', 'obiettivi', 'previsioni'] as CardId[]).map((id) => ({ id, on: true }));
+const DEFAULT_LAYOUT: Card[] = (['restano', 'torta', 'flussi', 'avvisi', 'patrimonio', 'obiettivi', 'previsioni'] as CardId[]).map((id) => ({ id, on: true }));
 
 function loadLayout(db: import('../db/database').Db): Card[] {
   try {

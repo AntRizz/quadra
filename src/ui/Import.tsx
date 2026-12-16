@@ -1,4 +1,5 @@
 import { Ic } from './icons';
+import { ChevronLeft } from 'lucide-react';
 import { FileUp } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { AccountSelect, Empty, Field, Money, Picker, Segmented, useApp, useQuery, Help } from './common';
@@ -107,7 +108,8 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
   if (!accounts.length) {
     return (
       <section className="page">
-        <h1>Importa movimenti</h1>
+        <div className="page-head"><button type="button" className="back-link" onClick={() => go('movimenti')}><ChevronLeft size={18} strokeWidth={1.8} aria-hidden="true" />Movimenti</button></div>
+      <h1>Importa movimenti</h1>
         <div className="card">
           <p>Prima crea il conto in cui importare i movimenti.</p>
           <button className="btn primary" onClick={() => go('conti')}>Aggiungi un conto</button>
@@ -118,6 +120,7 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
 
   return (
     <section className="page">
+      <div className="page-head"><button type="button" className="back-link" onClick={() => go('movimenti')}><ChevronLeft size={18} strokeWidth={1.8} aria-hidden="true" />Movimenti</button></div>
       <h1>Importa movimenti</h1>
       <div className="card">
         <div className="help-inline"><Help>Il file viene letto solo su questo telefono: non viene caricato da nessuna parte.</Help></div>

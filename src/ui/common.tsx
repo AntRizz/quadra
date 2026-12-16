@@ -1,4 +1,5 @@
 import { hapticSelect } from '../platform/haptics';
+import { Inbox } from 'lucide-react';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Db } from '../db/database';
 import type { Session } from './session';
@@ -36,13 +37,41 @@ export function useQuery<T>(fn: (db: Db) => T, deps: unknown[] = []): T {
   return useMemo(() => fn(db), [db, version, ...deps]);
 }
 
+/**
+ * Numero grande che cambia (altro periodo, altri conti): scorre fino al nuovo valore in meno di mezzo secondo.
+ * Alla prima comparsa resta fermo; con "riduci movimento" non si muove mai.
+ */
+function useCountUp(target: number, on: boolean): number {
+  const [v, setV] = useState(target);
+  const from = useRef(target);
+  useEffect(() => {
+    const start = from.current;
+    from.current = target;
+    const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!on || still || start === target || typeof requestAnimationFrame !== 'function') { setV(target); return; }
+    const t0 = performance.now(), dur = 420;
+    let raf = 0;
+    const step = (t: number) => {
+      const k = Math.min(1, (t - t0) / dur);
+      const e = 1 - Math.pow(1 - k, 3);
+      setV(Math.round(start + (target - start) * e));
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [target, on]);
+  return on ? v : target;
+}
+
 /** Importo a schermo. big: numero grande dei riquadri, con i centesimi più piccoli (5.176<small>,02 €</small>). */
 export function Money({ cents, currency, signed, big }: { cents: number; currency?: string; signed?: boolean; big?: boolean }) {
   const cls = cents < 0 ? 'neg' : cents > 0 && signed ? 'pos' : '';
-  const text = `${signed && cents > 0 ? '+' : ''}${formatCents(cents, currency)}`;
+  const shownCents = useCountUp(cents, !!big);
+  const text = `${signed && cents > 0 ? '+' : ''}${formatCents(shownCents, currency)}`;
   const cut = big ? text.lastIndexOf(',') : -1;
   if (cut < 0) return <span className={`money ${cls}`}>{text}</span>;
-  return <span className={`money big ${cls}`} aria-label={text}><span aria-hidden="true">{text.slice(0, cut)}</span><span className="money-cents" aria-hidden="true">{text.slice(cut)}</span></span>;
+  const finalText = `${signed && cents > 0 ? '+' : ''}${formatCents(cents, currency)}`;
+  return <span className={`money big ${cls}`} aria-label={finalText}><span aria-hidden="true">{text.slice(0, cut)}</span><span className="money-cents" aria-hidden="true">{text.slice(cut)}</span></span>;
 }
 
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
@@ -271,8 +300,14 @@ export function Toggle({ label, checked, onChange, sub }: { label: ReactNode; ch
   );
 }
 
+/** Stato vuoto: un'icona tenue in un cerchio e una frase che dice cosa fare. */
 export function Empty({ children }: { children: ReactNode }) {
-  return <div className="empty">{children}</div>;
+  return (
+    <div className="empty">
+      <span className="empty-ico" aria-hidden="true"><Inbox size={22} strokeWidth={1.6} /></span>
+      <div>{children}</div>
+    </div>
+  );
 }
 
 /** Converte il testo digitato in un importo in centesimi (accetta "12,50" e "12.50"). */
