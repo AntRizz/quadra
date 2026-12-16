@@ -6,6 +6,8 @@ import { todayIso, isIsoDate } from '../domain/dates';
 import { AccountKindIcon } from './icons';
 import { accountColor } from '../domain/overview';
 import { formatCents } from './privacy';
+import { TagPicker } from './TxExtras';
+import { TRANSFER_TAGS } from '../domain/extras';
 
 /**
  * Giroconto rapido (1.14): si toccano due conti nella striscia in alto, poi il +.
@@ -17,6 +19,7 @@ export function TransferEditor({ from: from0, to: to0, defaultDate, onClose, onO
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(defaultDate ?? todayIso());
   const [description, setDescription] = useState('');
+  const [tagIds, setTagIds] = useState<number[]>([]);
   const [error, setError] = useState<string | null>(null);
   const accounts = useQuery((d) => repo.listAccounts(d));
   const from = accounts.find((a) => a.id === dir[0]);
@@ -28,7 +31,7 @@ export function TransferEditor({ from: from0, to: to0, defaultDate, onClose, onO
     if (cents == null || cents <= 0) return setError('Importo non valido (es. 50,00).');
     if (!isIsoDate(date)) return setError('Scegli la data del giroconto.');
     try {
-      repo.addTransfer(db, { from: dir[0], to: dir[1], amount_cents: cents, date, description });
+      repo.addTransfer(db, { from: dir[0], to: dir[1], amount_cents: cents, date, description, tag_ids: tagIds });
     } catch (e) {
       return setError(e instanceof Error ? e.message : String(e));
     }
@@ -66,6 +69,7 @@ export function TransferEditor({ from: from0, to: to0, defaultDate, onClose, onO
       <Field label="Descrizione (facoltativa)">
         <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Giroconto" />
       </Field>
+      <TagPicker value={tagIds} onChange={setTagIds} suggest={TRANSFER_TAGS} hint="Dove vanno questi soldi: piano d'accumulo, deposito… Vale per l'uscita e per l'entrata." />
       {error && <p className="error" role="alert">{error}</p>}
       <div className="actions">
         <button className="btn primary" onClick={save}>Salva giroconto</button>
