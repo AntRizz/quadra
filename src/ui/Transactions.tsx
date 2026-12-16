@@ -491,8 +491,8 @@ export function TxEditor({ tx, defaultAccount, defaultDate, onClose }: { tx: rep
       </Field>
       {tx && accountId !== tx.account_id && <p className="small muted move-hint">{moveHint}</p>}
       <div className="seg" role="group" aria-label="Tipo">
-        <button className={isExpense ? 'on' : ''} onClick={() => setIsExpense(true)}>Uscita</button>
-        <button className={!isExpense ? 'on' : ''} onClick={() => setIsExpense(false)}>Entrata</button>
+        <button className={isExpense ? 'on' : ''} onClick={() => setIsExpense(true)} disabled={!!vSummary && !isExpense}>Uscita</button>
+        <button className={!isExpense ? 'on' : ''} onClick={() => setIsExpense(false)} disabled={!!vSummary && isExpense}>Entrata</button>
       </div>
       <div className="grid2">
         <Field label="Importo (€)">

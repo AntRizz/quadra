@@ -168,3 +168,39 @@ describe('aggiornamento di un archivio già esistente', () => {
     expect(n).toBe(2);
   });
 });
+
+describe('buoni pasto con le altre funzioni (collaudo 16/12)', () => {
+  it('niente giroconto in € da o verso un conto di buoni pasto', () => {
+    const { db, id } = pasto(10);
+    const bank = repo.createAccount(db, { name: 'Banca', kind: 'conto', opening_balance_cents: 50000, opening_date: '2026-03-01' });
+    expect(() => repo.addTransfer(db, { from: bank, to: id, amount_cents: 1234, date: D })).toThrow(repo.TransferError);
+    expect(() => repo.addTransfer(db, { from: id, to: bank, amount_cents: 1400, date: D })).toThrow(repo.TransferError);
+    expect(v.voucherStock(db, id)!.loose_cents).toBe(0);
+  });
+
+  it('modificare un movimento a buoni non cambia importo né verso', () => {
+    const { db, id } = pasto(10);
+    const tx = v.addVoucherMove(db, { account_id: id, date: D, count: 2, direction: 'spesa' });
+    const t = db.get<{ date: string; amount_cents: number; description: string; category_id: number }>('SELECT * FROM transactions WHERE id = ?', [tx])!;
+    repo.updateTransaction(db, tx, { date: t.date, amount_cents: -t.amount_cents, description: 'Pranzo', category_id: t.category_id, notes: null });
+    const st = v.voucherStock(db, id)!;
+    expect(st.count).toBe(8);
+    expect(st.loose_cents).toBe(0);
+    expect(balance(db, id)).toBe(8 * 700);
+  });
+
+  it('un movimento a buoni non si sposta su un altro conto', () => {
+    const { db, id } = pasto(10);
+    const bank = repo.createAccount(db, { name: 'Banca', kind: 'conto', opening_balance_cents: 0, opening_date: '2026-03-01' });
+    const tx = v.addVoucherMove(db, { account_id: id, date: D, count: 1, direction: 'spesa' });
+    expect(() => repo.moveTransaction(db, tx, bank)).toThrow(repo.MoveError);
+  });
+
+  it("all'import un movimento a buoni non diventa la metà di un giroconto", () => {
+    const { db, id } = pasto(0);
+    const bank = repo.createAccount(db, { name: 'Banca', kind: 'conto', opening_balance_cents: 50000, opening_date: '2026-03-01' });
+    v.addVoucherMove(db, { account_id: id, date: D, count: 8, direction: 'carico' });
+    const out = repo.addTransaction(db, { account_id: bank, date: D, amount_cents: -5600, description: 'Ristorante', category_id: null });
+    expect(repo.detectTransfers(db, [out])).toBe(0);
+  });
+});

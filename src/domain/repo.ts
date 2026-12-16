@@ -228,6 +228,9 @@ export function addTransaction(db: Db, t: ManualTxInput): number {
 
 export function updateTransaction(db: Db, id: number, t: Omit<ManualTxInput, 'account_id'>) {
   if (!isIsoDate(t.date)) throw new Error('Data del movimento non valida.');
+  // movimento a buoni: importo e verso restano quelli dei buoni (quantità × valore)
+  const locked = db.get<{ amount_cents: number }>('SELECT amount_cents FROM transactions WHERE id = ? AND vouchers IS NOT NULL', [id]);
+  if (locked) t = { ...t, amount_cents: Number(locked.amount_cents) };
   db.run(
     `UPDATE transactions SET date = ?, amount_cents = ?, description = ?, category_id = ?,
             category_source = CASE WHEN ? IS NULL THEN NULL ELSE 'manuale' END, notes = ?, review = NULL
@@ -249,6 +252,7 @@ export class MoveError extends Error {}
 export function moveTransaction(db: Db, id: number, toAccount: number): { moved: number; history: boolean } {
   const tx = db.get<{ id: number; account_id: number; split_of: number | null }>('SELECT id, account_id, split_of FROM transactions WHERE id = ?', [id]);
   if (!tx) throw new MoveError('Movimento non trovato.');
+  if (db.get('SELECT 1 AS x FROM transactions WHERE id = ? AND vouchers IS NOT NULL', [id])) throw new MoveError('Un movimento a buoni non si sposta: eliminalo e rifallo sull’altro conto.');
   const rootId = tx.split_of ?? tx.id;
   const group = db.all<{ id: number; account_id: number; date: string; amount_cents: number; imported: number; peer_account: number | null }>(
     `SELECT t.id, t.account_id, t.date, t.amount_cents, (t.import_batch_id IS NOT NULL) AS imported,
@@ -321,6 +325,7 @@ export function linkTransfer(db: Db, outId: number, inId: number) {
 }
 
 export class TransferError extends Error {}
+export const VOUCHER_TRANSFER_MSG = 'I buoni pasto non si spostano con un giroconto: sul conto dei buoni usa «Spendo buoni» o «Mi arrivano buoni».';
 
 /**
  * Giroconto scritto a mano tra due conti propri: un'uscita sul primo e un'entrata sul secondo,
@@ -335,6 +340,8 @@ export function addTransfer(db: Db, t: { from: number; to: number; amount_cents:
   const b = getAccount(db, t.to);
   if (!a || !b) throw new TransferError('Conto non trovato.');
   if (a.currency !== b.currency) throw new TransferError(`I due conti hanno valute diverse (${a.currency} e ${b.currency}): scrivi due movimenti separati.`);
+  // buoni pasto: si contano in buoni interi, un giroconto in € li scombinerebbe (e non si girano in banca)
+  if (a.voucher === 'pasto' || b.voucher === 'pasto') throw new TransferError(VOUCHER_TRANSFER_MSG);
   const desc = t.description?.trim() || 'Giroconto';
   return db.transaction(() => {
     const outId = addTransaction(db, { account_id: a.id, date: t.date, amount_cents: -t.amount_cents, description: desc, category_id: null, notes: t.notes ?? null });
@@ -803,7 +810,7 @@ export function detectTransfers(db: Db, ids: number[]): number {
   const maxDate = fresh.reduce((m, t) => (t.date > m ? t.date : m), fresh[0].date);
   const pool = db.all<TransferCandidate>(
     `SELECT id, account_id, date, amount_cents, description, 0 AS is_transfer FROM transactions
-      WHERE date BETWEEN ? AND ? AND transfer_peer_id IS NULL AND plan_ref IS NULL`,
+      WHERE date BETWEEN ? AND ? AND transfer_peer_id IS NULL AND plan_ref IS NULL AND vouchers IS NULL`,
     [addDays(minDate, -3), addDays(maxDate, 3)],
   );
   const pairs = findTransferPairs(fresh, pool);
