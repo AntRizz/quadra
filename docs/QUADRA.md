@@ -93,7 +93,7 @@ Punti di forza da dire a chi la prova:
 - **Selezione multipla**: pressione lunga su un movimento (o ✓ in alto), poi tocchi; azioni su tutti insieme (categoria, conto, eliminazione).
 - **Dettaglio del movimento**: cambia conto con i bottoni, importo, data, categoria con "Usa sempre questa categoria per…" (crea una regola), **spesa condivisa** (ho pagato anche per altri → crediti verso le persone), etichette, garanzia (24 mesi o data), note, scontrino diviso su più categorie, foto dello scontrino.
 - **+ fisso in basso**: nuovo movimento a mano (parte dal conto scelto se ce n'è uno solo).
-- **Giroconto rapido**: tocchi due conti nella striscia in alto (prima quello da cui escono i soldi, poi quello dove entrano), poi il **+**: si apre il giroconto dal primo al secondo, con importo, data e il bottone ⇄ per invertire. Crea un'uscita e un'entrata collegate, che non contano né come spesa né come entrata. Solo tra conti della stessa valuta; "No, è una spesa o un'entrata" apre il movimento normale.
+- **Giroconto rapido**: tocchi due conti nella striscia in alto (prima quello da cui escono i soldi, poi quello dove entrano), poi il **+**: si apre il giroconto dal primo al secondo, con importo, data e il bottone ⇄ per invertire. Crea un'uscita e un'entrata collegate, che non contano né come spesa né come entrata. Solo tra conti della stessa valuta; "No, è una spesa o un'entrata" apre il movimento normale. Le **etichette** (proposte: Giroconto, Deposito, Conto deposito, Piano d'accumulo, più le tue) vanno su tutte e due le metà, anche quando le cambi dopo da una delle due.
 
 ## 5. Importa
 

@@ -39,6 +39,9 @@ export function deleteTag(db: Db, id: number) {
   db.run('DELETE FROM tags WHERE id = ?', [id]);
 }
 
+/** Etichette proposte per i giroconti: dove vanno i soldi spostati tra i propri conti. */
+export const TRANSFER_TAGS = ['Giroconto', 'Deposito', 'Conto deposito', "Piano d'accumulo"] as const;
+
 export function tagIdsOf(db: Db, txId: number): number[] {
   return db.all<{ tag_id: number }>('SELECT tag_id FROM tx_tags WHERE tx_id = ?', [txId]).map((r) => r.tag_id);
 }
