@@ -11,6 +11,15 @@ const OPEN_EVENT = 'quadra-novita';
 /** Note di ogni versione, scritte per chi usa l'app (le più recenti in alto). */
 export const NOTES: { version: string; items: string[] }[] = [
   {
+    version: '1.14.0',
+    items: [
+      'Giroconto rapido: tocca due conti in alto e poi il +, con ⇄ per invertire. Le icone dei conti ora sono centrate.',
+      'Etichette sui giroconti (Piano d’accumulo, Deposito, Conto deposito…): valgono per l’uscita e per l’entrata insieme.',
+      'Buoni pasto contati in buoni interi: li carichi per quantità, li spendi a buoni, e il valore del buono può cambiare (quelli già in mano tengono il loro). Il welfare si spende a voucher. Categoria ed etichetta sono automatiche. Un conto che usi già lo passi a buoni da Conti › il conto › Gestisci a buoni.',
+      'Promemoria delle spese alle 14 e alle 22: un messaggio gentile, che salta se hai già segnato qualcosa. Toccandolo apri il nuovo movimento. Si spegne da Altro.',
+    ],
+  },
+  {
     version: '1.13.0',
     items: [
       'Abbonamenti e scadenze riconosciuti meglio quando importi l’estratto conto: se hai scritto 22 € e la banca addebita 21,97 €, o il nome non è identico (es. “ESEMPIO* SUBSCRIPTION” invece di “Esempio”), lo abbino lo stesso.',

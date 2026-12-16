@@ -121,6 +121,8 @@ function AccountEditor({ account, onClose }: { account: repo.AccountWithBalance 
   const [vUnit, setVUnit] = useState('');
   const [vCount, setVCount] = useState('');
   const newMeal = !account && kind === 'buoni' && vMode === 'pasto';
+  // conto di buoni pasto già esistente: il saldo lo danno i buoni, non si scrive a mano né si allinea alla banca
+  const mealAccount = account?.voucher === 'pasto';
 
   function save() {
     if (!name.trim()) return setError('Dai un nome al conto.');
@@ -193,8 +195,8 @@ function AccountEditor({ account, onClose }: { account: repo.AccountWithBalance 
       )}
       <div className="grid2">
         {!newMeal && (
-        <Field label="Saldo iniziale" hint="Il saldo prima del primo movimento che importerai.">
-          <input inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value)} />
+        <Field label="Saldo iniziale" hint={mealAccount ? 'Per i buoni pasto il saldo è buoni × valore: per correggerlo usa «Ricontali» qui sotto.' : 'Il saldo prima del primo movimento che importerai.'}>
+          <input inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value)} disabled={mealAccount} />
         </Field>
         )}
         <Field label="Alla data">
@@ -202,8 +204,8 @@ function AccountEditor({ account, onClose }: { account: repo.AccountWithBalance 
         </Field>
       </div>
       {account && canBeVouchers(account) && <VoucherPanel account={account} onDone={onClose} />}
-      {account && !isValued(account.kind) && <OlderMovements account={account} onDone={onClose} />}
-      {account && !isValued(account.kind) && <RealBalance account={account} onDone={onClose} />}
+      {account && !isValued(account.kind) && !mealAccount && <OlderMovements account={account} onDone={onClose} />}
+      {account && !isValued(account.kind) && !mealAccount && <RealBalance account={account} onDone={onClose} />}
       <Field label="Valuta" group>
         <Segmented label="Valuta" value={currency} onChange={setCurrency} options={['EUR', 'USD', 'GBP', 'CHF'].map((c) => ({ value: c, label: c }))} />
       </Field>
