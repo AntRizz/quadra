@@ -1186,20 +1186,16 @@ table.tx-grid tfoot td.num b { font-size: 1rem; }
 
 /* ── Premium C (1.15): flussi e movimento ── */
 .flows-card h2 { display: flex; align-items: center; gap: 6px; }
-.flows { width: 100%; height: auto; display: block; margin: 6px 0 10px; touch-action: manipulation; }
-.flow-ribbon { opacity: 0.38; cursor: pointer; transition: opacity 0.2s ease; }
-.flow-ribbon:hover { opacity: 0.55; }
-.flows .dim { opacity: 0.12; }
-.flows rect.dim { opacity: 0.3; }
-.flow-mid { fill: var(--text); opacity: 0.75; }
-.flows-readout { min-height: 24px; display: flex; align-items: center; gap: 6px; font-size: 0.9rem; }
-.flows-readout b { font-variant-numeric: tabular-nums; }
-.flows-dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; }
-.flows-legend { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.flows-legend ul { list-style: none; margin: 0; padding: 0; }
-.flows-legend button { display: grid; grid-template-columns: auto 1fr; column-gap: 6px; align-items: center; width: 100%; border: 0; background: none; padding: 5px 0; font: inherit; font-size: 0.8rem; color: var(--text); text-align: left; cursor: pointer; transition: opacity 0.2s ease; }
-.flows-legend button b { grid-column: 2; font-weight: 600; font-variant-numeric: tabular-nums; }
-.flows-legend button.dim { opacity: 0.4; }
+.flows { width: 100%; height: auto; display: block; margin: 8px 0 4px; touch-action: manipulation; font-family: var(--sans); }
+.fl-ribbon { opacity: 0.3; cursor: pointer; transition: opacity 0.2s ease; }
+.fl-ribbon:hover { opacity: 0.45; }
+.fl-ribbon.dim, .flows g.dim { opacity: 0.12; }
+.flows g { cursor: pointer; transition: opacity 0.2s ease; }
+.fl-name { font-size: 10.5px; fill: var(--text); }
+.fl-name.strong { font-weight: 600; font-size: 9.5px; }
+.fl-val { font-size: 9.5px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+.fl-mid { font-size: 11px; font-weight: 600; fill: var(--text); }
+.fl-bracket path { fill: none; stroke: var(--muted); stroke-width: 1; }
 /* movimento: breve e con uno scopo (dove sei, cosa è cambiato); tutto spento con "riduci movimento" */
 @media (prefers-reduced-motion: no-preference) {
   .sheet { animation: sheet-spring .42s cubic-bezier(.22, 1.25, .36, 1); }
@@ -1209,8 +1205,8 @@ table.tx-grid tfoot td.num b { font-size: 1rem; }
   .free-bar span, .nw-bar span, .share-bar span { transition: width .5s cubic-bezier(.2, .8, .2, 1); }
   .donut path { transform-origin: 90px 90px; animation: donut-in .5s cubic-bezier(.2, .8, .2, 1) both; transition: opacity .2s ease; }
   @keyframes donut-in { from { opacity: 0; transform: rotate(-20deg) scale(.92); } to { opacity: 1; transform: none; } }
-  .flows .flow-ribbon { animation: ribbon-in .55s ease-out both; }
-  @keyframes ribbon-in { from { opacity: 0; } to { opacity: .38; } }
+  .flows .fl-ribbon { animation: ribbon-in .55s ease-out both; }
+  @keyframes ribbon-in { from { opacity: 0; } to { opacity: .3; } }
   .btn, .acc-chip, .cat-tile, .segmented button, .tabbar button, .fab, .row { transition: transform .12s ease, background-color .15s ease, border-color .15s ease, opacity .15s ease; }
   .btn:active, .acc-chip:active, .cat-tile:active, .fab:active, .tabbar button:active { transform: scale(.96); }
   .segmented button.on { animation: seg-on .2s ease-out; }
@@ -1218,3 +1214,4 @@ table.tx-grid tfoot td.num b { font-size: 1rem; }
   .toast { animation: toast-in .25s cubic-bezier(.2, .8, .2, 1); }
   @keyframes toast-in { from { opacity: 0; transform: translateY(10px); } to { opacity: .95; transform: none; } }
 }
+:root[data-theme='dark'] .fl-ribbon { opacity: 0.42; }

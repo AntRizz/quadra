@@ -3,7 +3,7 @@ import initSqlJs, { type SqlJsStatic } from 'sql.js';
 import { Db } from '../src/db/database';
 import * as repo from '../src/domain/repo';
 import * as extras from '../src/domain/extras';
-import { flows, savingsOut } from '../src/domain/flows';
+import { flows, savingsByTarget, savingsOut } from '../src/domain/flows';
 
 // solo cifre inventate
 let SQL: SqlJsStatic;
@@ -35,6 +35,7 @@ describe('flussi del mese (Sankey)', () => {
     expect(f.income_cents).toBe(200000);
     expect(f.expense_cents).toBe(75000);
     expect(f.saving_cents).toBe(30000);
+    expect(f.targets.filter((t) => t.kind === 'risparmio').map((t) => [t.label, t.cents])).toEqual([['Deposito', 30000]]);
     expect(f.targets.find((t) => t.kind === 'resta')?.cents).toBe(95000);
     const left = f.sources.reduce((s, n) => s + n.cents, 0);
     const right = f.targets.reduce((s, n) => s + n.cents, 0);
@@ -47,6 +48,7 @@ describe('flussi del mese (Sankey)', () => {
     const tag = extras.ensureTag(db, "Piano d'accumulo");
     repo.addTransfer(db, { from: conto, to: carta, amount_cents: 5000, date: '2026-12-07', tag_ids: [tag] });
     expect(savingsOut(db, r)).toBe(5000);
+    expect(savingsByTarget(db, r)).toEqual([{ label: "Piano d'accumulo", cents: 5000 }]);
   });
 
   it('se esce più di quanto entra, la differenza arriva dal saldo dei conti', () => {
