@@ -1,9 +1,10 @@
+import { hapticSuccess, hapticWarning } from '../platform/haptics';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppProvider, useQuery } from './common';
 import { listAccounts } from '../domain/repo';
 import { todayIso } from '../domain/dates';
 import { LockScreen } from './LockScreen';
-import { ArrowLeftRight, CalendarClock, Ellipsis, Eye, EyeOff, LayoutDashboard, Upload, Wallet, type LucideIcon } from 'lucide-react';
+import { ArrowLeftRight, CalendarClock, Ellipsis, Eye, EyeOff, Lock, LayoutDashboard, Upload, Wallet, type LucideIcon } from 'lucide-react';
 import { setAmountsHidden, useAmountsHidden } from './privacy';
 import { Tour, TOUR_DONE_EVENT } from './Tour';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -265,8 +266,10 @@ export function App() {
     try {
       bytes = await s.backupBlob();
     } catch (e) {
+      hapticWarning();
       return toast(e instanceof Error ? e.message : 'Backup non riuscito. Riprova.');
     }
+    hapticSuccess();
     downloadBytes(bytes, `quadra-backup-${todayIso()}.finbak`, 'application/octet-stream', { quiet: true });
     if (!isIOS()) toast(isNative() ? 'Backup salvato nel telefono, in Download/Quadra. Copiane ogni tanto uno sul PC o su Google Drive.' : 'Salvato. Backup scaricato: copialo sul PC o su Google Drive.');
     if (!s.ephemeral) setTimeout(() => void maybeAskReview(), 2500);
@@ -314,21 +317,19 @@ export function App() {
     <AppProvider session={session} lock={lock} toast={toast}>
       <SelectionProvider>
       <header className="topbar">
-        <span className="brand">Quadra</span>
+        <span className="brand">Quadra{PREMIUM && <span className="brand-badge">Premium</span>}</span>
         {/* etichette sotto le icone: il pallino sul backup dice se ci sono modifiche non ancora salvate in un file */}
-        <button className="icon-btn labeled push" data-tour="backup" onClick={() => void doBackup()} aria-label="Salva e fai il backup" title="Salva e fai il backup">
+        <button className="icon-btn top-btn push" data-tour="backup" onClick={() => void doBackup()} aria-label="Salva e fai il backup" title="Salva e fai il backup">
           <span className="icon-wrap">
             <MemoryCardIcon />
             <StatusLamp state={exiting || saveState === 'errore' ? 'rosso' : dirty || saveState === 'in salvataggio' ? 'arancio' : 'verde'} error={saveState === 'errore'} />
           </span>
-          <span className="icon-label">Backup</span>
         </button>
-        <button className="icon-btn labeled" onClick={askLock} aria-label="Blocca">
-          <span aria-hidden="true">🔒</span>
-          <span className="icon-label">Blocca</span>
+        <button className="icon-btn top-btn" onClick={askLock} aria-label="Blocca" title="Blocca">
+          <Lock size={20} strokeWidth={1.7} aria-hidden="true" />
         </button>
         <AmountsButton />
-        <ThemeButton />
+        <ThemeButton className="top-btn" />
       </header>
       {saveState === 'errore' && (
         <div className="banner danger" role="alert">
@@ -420,13 +421,15 @@ function QuickAddButton({ onAdd, onNoAccounts }: { onAdd: () => void; onNoAccoun
 }
 
 /** Occhio in alto: nasconde o mostra tutti gli importi sullo schermo. */
+/** APK di prova QuadraPremium (VITE_QUADRA_PREMIUM=1): un segno accanto al nome per non confonderla con l'app stabile. */
+const PREMIUM = import.meta.env.VITE_QUADRA_PREMIUM === '1';
+
 function AmountsButton() {
   const hidden = useAmountsHidden();
   const Icon = hidden ? EyeOff : Eye;
   return (
-    <button className="icon-btn labeled" data-tour="occhio" onClick={() => setAmountsHidden(!hidden)} aria-pressed={hidden} aria-label={hidden ? 'Mostra i saldi' : 'Nascondi i saldi'} title={hidden ? 'Mostra i saldi' : 'Nascondi i saldi'}>
+    <button className="icon-btn top-btn" data-tour="occhio" onClick={() => setAmountsHidden(!hidden)} aria-pressed={hidden} aria-label={hidden ? 'Mostra i saldi' : 'Nascondi i saldi'} title={hidden ? 'Mostra i saldi' : 'Nascondi i saldi'}>
       <Icon size={20} strokeWidth={1.7} aria-hidden="true" />
-      <span className="icon-label">{hidden ? 'Mostra' : 'Nascondi'}</span>
     </button>
   );
 }

@@ -1,3 +1,4 @@
+import { hapticSelect } from '../platform/haptics';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useQuery } from './common';
 import { listAccounts } from '../domain/repo';
@@ -83,14 +84,14 @@ export function AccountStrip() {
   return (
     <div className="acc-strip-wrap">
       <div className="acc-strip" data-tour="striscia" role="group" aria-label="Conti da guardare">
-        <button type="button" className={`acc-chip all ${sel.size ? '' : 'on'}`} aria-pressed={!sel.size} onClick={() => set([])}>
+        <button type="button" className={`acc-chip all ${sel.size ? '' : 'on'}`} aria-pressed={!sel.size} onClick={() => { hapticSelect(); set([]); }}>
           <span className="acc-chip-name">Tutti</span>
           <span className="acc-chip-val">{accounts.length} conti</span>
         </button>
         {accounts.map((a) => {
           const on = sel.has(a.id);
           return (
-            <button key={a.id} type="button" className={`acc-chip ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => toggle(a.id)} style={a.color ? { ['--acc' as string]: a.color } : undefined}>
+            <button key={a.id} type="button" className={`acc-chip ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => { hapticSelect(); toggle(a.id); }} style={a.color ? { ['--acc' as string]: a.color } : undefined}>
               <span className="acc-chip-name"><AccountKindIcon kind={a.kind} size={14} />{a.name}</span>
               <span className="acc-chip-val">{formatCents(a.value, a.currency)}</span>
             </button>

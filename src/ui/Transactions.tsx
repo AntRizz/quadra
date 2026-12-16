@@ -1,3 +1,6 @@
+import { Ic } from './icons';
+import { Handshake, Link2, Paperclip, Scissors, Search, ShieldCheck, Tag, Ticket } from 'lucide-react';
+import { hapticSuccess, hapticTap, hapticWarning } from '../platform/haptics';
 import { useEffect, useRef, useState } from 'react';
 import { VoucherMoveForm, voucherSummary } from './Vouchers';
 import { voucherStock } from '../domain/vouchers';
@@ -47,7 +50,7 @@ export function useLongPress(onLong: (id: number) => void, ms = 500) {
         timer.current = window.setTimeout(() => {
           timer.current = null;
           firedRef.current = true;
-          try { navigator.vibrate?.(15); } catch { /* non tutti i telefoni */ }
+          hapticTap();
           onLong(id);
         }, ms);
       },
@@ -143,7 +146,7 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
         )}
       </div>
       <div className="view-switch">
-        <Segmented<TxView> label="Vista" value={view} onChange={setView} options={[{ value: 'lista', label: '☰ Lista' }, { value: 'tabella', label: '▤ Tabella' }, { value: 'calendario', label: '▦ Calendario' }]} />
+        <Segmented<TxView> label="Vista" value={view} onChange={setView} options={[{ value: 'lista', label: 'Lista' }, { value: 'tabella', label: 'Tabella' }, { value: 'calendario', label: 'Calendario' }]} />
       </div>
       {view === 'calendario' ? (
         <>
@@ -160,7 +163,7 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
       <CategoryChips value={cat} onChange={setCat} />
       {active && (
         <div className="notice small review-bar">
-          <span>🏷 Etichetta attiva: <b>{active.name}</b>. Va da sola sui movimenti che aggiungi a mano.</span>
+          <span><Ic i={Tag} /> Etichetta attiva: <b>{active.name}</b>. Va da sola sui movimenti che aggiungi a mano.</span>
           <button className="btn small" onClick={() => extras.setActiveTag(db, null)}>Spegni</button>
         </div>
       )}
@@ -176,7 +179,7 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
             </span>
           </div>
         ) : (
-          <button className="banner soft" onClick={() => setReview(true)}>🔎 {toReview} movimenti importati da rivedere →</button>
+          <button className="banner soft" onClick={() => setReview(true)}><Ic i={Search} /> {toReview} movimenti importati da rivedere →</button>
         )
       )}
       {cat === 'nessuna' && <GroupCategorizer accountId={accountId} />}
@@ -194,11 +197,11 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
                 <button className="row tx" {...press.bind(t.id)} onClick={() => { if (press.fired()) return; if (selected) toggle(t.id); else setEditing(t); }} aria-pressed={selected ? selected.has(t.id) : undefined}>
                   {selected && <span className={`tick ${selected.has(t.id) ? 'on' : ''}`} aria-hidden="true">{selected.has(t.id) ? '✓' : ''}</span>}
                   <div className="tx-main">
-                    <div className="row-title">{t.att_count ? <span aria-label="con scontrino">📎 </span> : null}{t.description || '(senza descrizione)'}</div>
+                    <div className="row-title">{t.att_count ? <><Ic i={Paperclip} label="con scontrino" /> </> : null}{t.description || '(senza descrizione)'}</div>
                     <div className="row-sub">
                       {t.account_name} ·{' '}
                       {t.is_transfer && t.plan_ref?.startsWith('p:') ? (
-                        <span className="chip shared">{t.split_of != null ? `🤝 ${t.notes || 'quota condivisa'}` : t.amount_cents < 0 ? '🤝 prestito o credito' : '🤝 restituzione'}</span>
+                        <span className="chip shared"><Ic i={Handshake} /> {t.split_of != null ? t.notes || 'quota condivisa' : t.amount_cents < 0 ? 'prestito o credito' : 'restituzione'}</span>
                       ) : t.is_transfer ? (
                         <span className="chip transfer">Giroconto{t.peer_account_name ? (t.amount_cents < 0 ? ` → ${t.peer_account_name}` : ` ← ${t.peer_account_name}`) : ''}</span>
                       ) : t.category_label ? (
@@ -208,11 +211,11 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
                       ) : null}
                       {t.is_transfer || t.category_label ? null : <span className="chip todo">Da categorizzare</span>}
                       {t.review ? <span className="chip todo">{repo.REVIEW_LABEL[t.review as repo.ReviewReason]}</span> : null}
-                      {t.vouchers ? <span className="chip" title="Movimento a buoni">🎫 {voucherSummary(t.vouchers)}</span> : null}
-                      {t.tag_names ? t.tag_names.split(', ').map((n) => <span key={n} className="chip tag">🏷 {n}</span>) : null}
-                      {t.warranty_until && t.warranty_until >= todayIso() ? <span className="chip" title={`In garanzia fino al ${formatDate(t.warranty_until)}`}>🛡</span> : null}
-                      {t.shared_count ? <span className="chip shared" title="Spesa condivisa">🤝 condivisa con {t.shared_count}</span> : null}
-                      {t.split_of != null ? (t.plan_ref ? null : <span className="chip" title="Parte di uno scontrino diviso">✂ parte</span>) : t.split_count ? <span className="chip" title="Scontrino diviso su più categorie">✂ diviso in {t.split_count + 1}</span> : null}
+                      {t.vouchers ? <span className="chip" title="Movimento a buoni"><Ic i={Ticket} /> {voucherSummary(t.vouchers)}</span> : null}
+                      {t.tag_names ? t.tag_names.split(', ').map((n) => <span key={n} className="chip tag"><Ic i={Tag} /> {n}</span>) : null}
+                      {t.warranty_until && t.warranty_until >= todayIso() ? <span className="chip" title={`In garanzia fino al ${formatDate(t.warranty_until)}`}><Ic i={ShieldCheck} label="In garanzia" /></span> : null}
+                      {t.shared_count ? <span className="chip shared" title="Spesa condivisa"><Ic i={Handshake} /> condivisa con {t.shared_count}</span> : null}
+                      {t.split_of != null ? (t.plan_ref ? null : <span className="chip" title="Parte di uno scontrino diviso"><Ic i={Scissors} /> parte</span>) : t.split_count ? <span className="chip" title="Scontrino diviso su più categorie"><Ic i={Scissors} /> diviso in {t.split_count + 1}</span> : null}
                     </div>
                   </div>
                   <Money cents={t.amount_cents} signed />
@@ -259,7 +262,7 @@ export function SafeDuplicatesButton({ batchId, small }: { batchId?: number; sma
   };
   return (
     <button className={`btn ${small ? 'small' : 'primary'}`} onClick={merge}>
-      🔗 Unisci {n === all ? (n === 1 ? 'il doppione sicuro' : `tutti i ${n} doppioni`) : `${n} doppioni sicuri`}
+      <Ic i={Link2} /> Unisci {n === all ? (n === 1 ? 'il doppione sicuro' : `tutti i ${n} doppioni`) : `${n} doppioni sicuri`}
     </button>
   );
 }
@@ -409,6 +412,7 @@ export function TxEditor({ tx, defaultAccount, defaultDate, onClose }: { tx: rep
     } catch (e) {
       return setError(e instanceof Error ? e.message : String(e));
     }
+    hapticSuccess();
     for (const m of notes2) toast(m);
     // nuovo movimento su un altro conto rispetto a quello acceso in alto: si accende quello scelto
     if (!tx && single != null && accountId !== single) {
@@ -421,7 +425,9 @@ export function TxEditor({ tx, defaultAccount, defaultDate, onClose }: { tx: rep
   }
 
   function remove() {
-    if (!tx || !window.confirm('Eliminare questo movimento?')) return;
+    if (!tx) return;
+    hapticWarning();
+    if (!window.confirm('Eliminare questo movimento?')) return;
     repo.deleteTransaction(db, tx.id);
     onClose();
   }
@@ -687,7 +693,7 @@ function TxTable({ rows, onOpen }: { rows: repo.TxRow[]; onOpen: (t: repo.TxRow)
           {sorted.map((t) => (
             <tr key={t.id} className="clickable" onClick={() => onOpen(t)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onOpen(t)}>
               <td className="tx-date">{numDate(t.date)}</td>
-              <td>{t.att_count ? '📎 ' : ''}{t.description || '(senza descrizione)'}{t.split_of != null ? <span className="split-badge">✂ parte</span> : t.split_count ? <span className="split-badge">✂ diviso</span> : null}{t.review ? <span className="split-badge">da rivedere</span> : null}</td>
+              <td>{t.att_count ? <><Ic i={Paperclip} label="con scontrino" /> </> : ''}{t.description || '(senza descrizione)'}{t.split_of != null ? <span className="split-badge"><Ic i={Scissors} /> parte</span> : t.split_count ? <span className="split-badge"><Ic i={Scissors} /> diviso</span> : null}{t.review ? <span className="split-badge">da rivedere</span> : null}</td>
               <td className="tx-kind">{icon(t)}</td>
               <td><span className="tx-acc" style={colors.get(t.account_id) ? { ['--acc' as string]: colors.get(t.account_id)! } : undefined}>{t.account_name}</span></td>
               <td className={`num ${t.amount_cents > 0 && !t.is_transfer ? 'in' : 'out'}`}><Money cents={t.amount_cents} signed /></td>

@@ -1,3 +1,4 @@
+import { hapticSelect } from '../platform/haptics';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Db } from '../db/database';
 import type { Session } from './session';
@@ -35,9 +36,13 @@ export function useQuery<T>(fn: (db: Db) => T, deps: unknown[] = []): T {
   return useMemo(() => fn(db), [db, version, ...deps]);
 }
 
-export function Money({ cents, currency, signed }: { cents: number; currency?: string; signed?: boolean }) {
+/** Importo a schermo. big: numero grande dei riquadri, con i centesimi più piccoli (5.176<small>,02 €</small>). */
+export function Money({ cents, currency, signed, big }: { cents: number; currency?: string; signed?: boolean; big?: boolean }) {
   const cls = cents < 0 ? 'neg' : cents > 0 && signed ? 'pos' : '';
-  return <span className={`money ${cls}`}>{signed && cents > 0 ? '+' : ''}{formatCents(cents, currency)}</span>;
+  const text = `${signed && cents > 0 ? '+' : ''}${formatCents(cents, currency)}`;
+  const cut = big ? text.lastIndexOf(',') : -1;
+  if (cut < 0) return <span className={`money ${cls}`}>{text}</span>;
+  return <span className={`money big ${cls}`} aria-label={text}><span aria-hidden="true">{text.slice(0, cut)}</span><span className="money-cents" aria-hidden="true">{text.slice(cut)}</span></span>;
 }
 
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
@@ -106,7 +111,7 @@ function AccountButtons({ accounts, value, onChange }: { accounts: ReturnType<ty
         {accounts.map((a) => {
           const on = a.id === value;
           return (
-            <button key={a.id} type="button" role="radio" aria-checked={on} aria-label={a.name} className={`acc-chip acc-pick ${on ? 'on' : ''}`} onClick={() => onChange(a.id)} style={a.color ? { ['--acc' as string]: a.color } : undefined}>
+            <button key={a.id} type="button" role="radio" aria-checked={on} aria-label={a.name} className={`acc-chip acc-pick ${on ? 'on' : ''}`} onClick={() => { if (!on) hapticSelect(); onChange(a.id); }} style={a.color ? { ['--acc' as string]: a.color } : undefined}>
               <span className="acc-chip-name"><AccountKindIcon kind={a.kind} size={14} />{a.name}</span>
               <span className="acc-chip-val">{formatCents(a.balance_cents, a.currency)}</span>
             </button>
@@ -216,7 +221,7 @@ export function Segmented<T extends string | number>({ value, options, onChange,
   return (
     <div className="segmented" role="radiogroup" aria-label={label}>
       {options.map((o) => (
-        <button key={String(o.value)} type="button" role="radio" aria-checked={o.value === value} className={o.value === value ? 'on' : ''} onClick={() => onChange(o.value)}>
+        <button key={String(o.value)} type="button" role="radio" aria-checked={o.value === value} className={o.value === value ? 'on' : ''} onClick={() => { if (o.value !== value) hapticSelect(); onChange(o.value); }}>
           {o.label}
         </button>
       ))}

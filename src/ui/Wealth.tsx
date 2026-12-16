@@ -273,7 +273,7 @@ export function GoalsSection() {
                     {formatCents(g.saved_cents)} di {formatCents(g.target_cents)} ({Math.round(p * 100)}%)
                     {g.target_date ? ` · entro ${formatDate(g.target_date)}` : ''}
                     {pr.plan ? ` · ${formatCents(pr.plan.monthly_cents)}/mese il ${pr.plan.day}` : need ? ` · servono ${formatCents(need)}/mese` : ''}
-                    {pr.eta && g.saved_cents < g.target_cents ? ` · ci arrivi a ${formatMonth(pr.eta.slice(0, 7))}` : g.saved_cents >= g.target_cents ? ' · raggiunto 🎉' : ''}
+                    {pr.eta && g.saved_cents < g.target_cents ? ` · ci arrivi a ${formatMonth(pr.eta.slice(0, 7))}` : g.saved_cents >= g.target_cents ? ' · raggiunto' : ''}
                   </div>
                 </button>
                 <button className="btn small" onClick={() => setMoving(g)}>± Versa</button>

@@ -83,7 +83,7 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
             <span className="kpi-label">Patrimonio netto{sel ? ' · conti scelti' : ''}
               <Help text={`Liquidità ${formatCents(nw.liquidity_cents)}${nw.savings_cents ? ` + conti deposito ${formatCents(nw.savings_cents)}` : ''} + investimenti ${formatCents(nw.investments_cents)}${nw.vouchers_cents ? ` + buoni e welfare ${formatCents(nw.vouchers_cents)}` : ''}${nw.pension_cents ? ` + fondo pensione ${formatCents(nw.pension_cents)} (vincolato)` : ''}${nw.credits_cents ? ` + crediti verso persone ${formatCents(nw.credits_cents)}` : ''} − debiti ${formatCents(nw.debts_cents)}${nw.goals_cents ? `. Nei salvadanai: ${formatCents(nw.goals_cents)}.` : '.'}${sel ? ' Con dei conti scelti contano solo quei conti e i finanziamenti collegati.' : ''}`} />
             </span>
-            <span className="nw-value"><Money cents={nw.net_cents} /></span>
+            <span className="nw-value"><Money cents={nw.net_cents} big /></span>
             <NetWorthBar nw={nw} />
           </div>
         );

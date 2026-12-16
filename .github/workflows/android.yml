@@ -21,6 +21,9 @@ jobs:
     timeout-minutes: 30
     env:
       QUADRA_VERSION_CODE: ${{ github.run_number }}
+      # PR con "QuadraPremium" nel titolo: APK di prova a parte (nome e ID diversi), si installa accanto a Quadra
+      QUADRA_PREMIUM: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.title, 'QuadraPremium') && '1' || '' }}
+      VITE_QUADRA_PREMIUM: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.title, 'QuadraPremium') && '1' || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -64,10 +67,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          mkdir apk-branch && cp android/app/build/outputs/apk/debug/app-debug.apk apk-branch/quadra-prova.apk && cd apk-branch
-          git init -q -b apk-pr && git add quadra-prova.apk
+          # le PR QuadraPremium vanno nel ramo apk-premium (quadrapremium.apk) e non sostituiscono l'APK delle altre PR
+          if [ "$QUADRA_PREMIUM" = "1" ]; then BR=apk-premium; NAME=quadrapremium.apk; else BR=apk-pr; NAME=quadra-prova.apk; fi
+          mkdir apk-branch && cp android/app/build/outputs/apk/debug/app-debug.apk "apk-branch/$NAME" && cd apk-branch
+          git init -q -b "$BR" && git add "$NAME"
           git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -q -m "APK di prova della PR #${PR_NUMBER} da ${GITHUB_SHA::7}"
-          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:apk-pr
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:$BR"
       - name: Bundle firmato per Google Play
         if: ${{ github.event_name != 'pull_request' }}
         env:

@@ -4,7 +4,10 @@ android {
     namespace = "io.github.antrizz.quadra"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "io.github.antrizz.quadra"
+        // QuadraPremium: APK di prova delle modifiche premium (QUADRA_PREMIUM=1), si installa ACCANTO a Quadra
+        // con un ID diverso e dati suoi; non tocca l'app stabile né i suoi dati
+        def premium = (System.getenv("QUADRA_PREMIUM") ?: "") == "1"
+        applicationId premium ? "io.github.antrizz.quadra.premium" : "io.github.antrizz.quadra"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // il numero di versione cresce a ogni build di GitHub Actions (Google Play lo vuole sempre maggiore)
@@ -12,7 +15,7 @@ android {
         versionName "1.14.0"
         // ID app AdMob dalla variabile ADMOB_APP_ID (GitHub Actions); senza, quello DI PROVA ufficiale di Google
         def admobAppId = (System.getenv("ADMOB_APP_ID") ?: "").trim()
-        manifestPlaceholders = [admobAppId: (admobAppId ==~ /ca-app-pub-\d{16}~\d{10}/) ? admobAppId : "ca-app-pub-3940256099942544~3347511713"]
+        manifestPlaceholders = [appLabel: premium ? "QuadraPremium" : "@string/app_name", admobAppId: (admobAppId ==~ /ca-app-pub-\d{16}~\d{10}/) ? admobAppId : "ca-app-pub-3940256099942544~3347511713"]
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

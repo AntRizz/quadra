@@ -129,7 +129,8 @@ ul.plain { margin: 0 0 0.75rem; padding-left: 1.2rem; }
 .btn.wide { width: 100%; }
 .btn:disabled { opacity: 0.5; cursor: default; }
 .icon-btn { border: 0; background: none; font-size: 1.25rem; min-width: 44px; min-height: 44px; cursor: pointer; }
-.link { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 0.5rem; text-decoration: underline; }
+.link { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 0.5rem; font-weight: 500; text-decoration: none; }
+.link:active { opacity: 0.6; }
 .link.danger { color: var(--neg); }
 .actions { display: flex; gap: 0.5rem; justify-content: flex-end; flex-wrap: wrap; margin-top: 0.75rem; }
 .actions.left { justify-content: flex-start; align-items: center; margin: 0 0 0.75rem; }
@@ -1109,3 +1110,26 @@ table.tx-grid tfoot td.num b { font-size: 1rem; }
 .giro-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .giro-swap { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; cursor: pointer; }
 .giro-swap svg { display: block; }
+
+/* ── Premium A (1.15): icone uniformi, cifre, azioni nelle schede ── */
+/* pulsanti in alto: solo icona, cerchio tenue al tocco; il nome resta per i lettori di schermo e alla pressione lunga */
+.topbar .top-btn { min-width: 40px; min-height: 40px; width: 40px; height: 40px; border-radius: 50%; display: inline-grid; place-items: center; padding: 0; transition: background-color 0.15s ease; }
+.topbar .top-btn:active { background: var(--chip); }
+.topbar .top-btn .icon-wrap { display: inline-grid; place-items: center; position: relative; }
+.topbar { gap: 2px; }
+/* icona dentro il testo, al posto delle emoji */
+.ic-inline { width: 1em; height: 1em; vertical-align: -0.14em; flex: none; }
+.chip .ic-inline { width: 0.95em; height: 0.95em; margin-right: 1px; }
+.ic-text { display: inline-flex; align-items: center; gap: 6px; }
+.ic-text svg { color: var(--text); }
+/* cifre: tutte della stessa larghezza, così gli importi si allineano in colonna */
+.money, .row-amt, .free-amt, .kpi-value, .acc-chip-val { font-variant-numeric: tabular-nums; }
+.money.big { letter-spacing: -0.02em; }
+.money.big .money-cents { font-size: 0.62em; font-weight: 500; letter-spacing: 0; color: var(--muted); margin-left: 1px; }
+/* azione dentro una scheda: riga intera da toccare con la freccia, al posto del link sottolineato */
+.card-action { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; margin-top: 10px; padding: 10px 0 0; border: 0; border-top: 1px solid var(--line); background: none; color: var(--text); font: inherit; font-size: 0.92rem; text-align: left; cursor: pointer; }
+.card-action + .card-action { margin-top: 0; }
+.card-action svg { color: var(--muted); flex: none; transition: transform 0.2s ease; }
+.card-action svg.flip { transform: rotate(180deg); }
+.card-action:active { opacity: 0.6; }
+.brand-badge { font-family: var(--sans); font-size: 0.62rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 2px 7px; margin-left: 6px; vertical-align: 0.2em; }

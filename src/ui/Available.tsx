@@ -1,6 +1,9 @@
+import { Ic } from './icons';
+import { TriangleAlert } from 'lucide-react';
 // Scheda d'apertura: liquidità di oggi e barra in proporzioni esatte tra parte libera (verde)
 // e parte già impegnata dalle uscite pianificate fino all'orizzonte scelto (rosso).
 import { useState } from 'react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Help, Money, Segmented, useQuery } from './common';
 import { available, HORIZONS, type Horizon } from '../domain/available';
 import { formatDate, todayIso } from '../domain/dates';
@@ -36,7 +39,7 @@ export function AvailableCard({ accounts, onSubs }: { accounts: number[] | null;
       <span className="kpi-label">Liquidità di oggi{accounts?.length ? ' · conti scelti' : ''}
         <Help text="Somma dei conti segnati «Conta nella liquidità» (conti deposito, investimenti e fondi pensione restano fuori). Il rosso sono le uscite già pianificate da oggi alla data scelta: scadenze, rate, F24, abbonamenti e canoni di affitti e noleggi. Il verde è quello che resta libero. Le entrate future non sono contate." />
       </span>
-      <div className="free-value"><Money cents={a.liquidity_cents} /></div>
+      <div className="free-value"><Money cents={a.liquidity_cents} big /></div>
       <div className="free-bar" role="img" aria-label={over ? `Impegni fino al ${until} oltre la liquidità` : `Libera ${Math.round(greenPct)}%, impegnata ${Math.round(redPct)}%`}>
         {greenPct > 0 && <span className="free" style={{ width: `${greenPct}%` }} />}
         {redPct > 0 && <span className="committed" style={{ width: `${redPct}%` }} />}
@@ -46,7 +49,7 @@ export function AvailableCard({ accounts, onSubs }: { accounts: number[] | null;
         <span><i className="committed" />Impegnata fino al {until} <b>{formatCents(a.committed_cents)}</b></span>
       </div>
       {over && a.over_cents > 0 && (
-        <p className="free-over">⚠︎ Le uscite pianificate fino al {until} superano la liquidità di <b>{formatCents(a.over_cents)}</b>.</p>
+        <p className="free-over"><Ic i={TriangleAlert} /> Le uscite pianificate fino al {until} superano la liquidità di <b>{formatCents(a.over_cents)}</b>.</p>
       )}
       <Segmented
         label="Uscite pianificate fino a"
@@ -54,13 +57,19 @@ export function AvailableCard({ accounts, onSubs }: { accounts: number[] | null;
         onChange={(v) => { setH(v); try { localStorage.setItem(HKEY, v); } catch { /* solo comodità */ } }}
         options={HORIZONS.map((x) => ({ value: x, label: x.replace('D', 'G').replace('Y', 'A') }))}
       />
-      <p className="muted small free-note">
-        {a.unconfirmed > 0 && <> Ci sono {a.unconfirmed === 1 ? '1 addebito che si ripete' : `${a.unconfirmed} addebiti che si ripetono`} non ancora confermati: {onSubs ? <button className="link small" onClick={onSubs}>guardali negli Abbonamenti</button> : 'confermali in Piano › Abbonamenti'} per contarli.</>}
-      </p>
+      {a.unconfirmed > 0 && (onSubs ? (
+        <button type="button" className="card-action" onClick={onSubs}>
+          <span>{a.unconfirmed === 1 ? '1 addebito che si ripete' : `${a.unconfirmed} addebiti che si ripetono`} da confermare negli Abbonamenti</span>
+          <ChevronRight size={18} strokeWidth={1.8} aria-hidden="true" />
+        </button>
+      ) : (
+        <p className="muted small free-note">{a.unconfirmed === 1 ? '1 addebito che si ripete' : `${a.unconfirmed} addebiti che si ripetono`} non ancora confermati: confermali in Piano › Abbonamenti per contarli.</p>
+      ))}
       {a.items.length > 0 && (
         <>
-          <button className="link small" onClick={() => setShowList(!showList)} aria-expanded={showList}>
-            {showList ? 'Nascondi le uscite' : `Cosa c’è nel rosso (${a.items.length})`}
+          <button type="button" className="card-action" onClick={() => setShowList(!showList)} aria-expanded={showList}>
+            <span>{showList ? 'Nascondi le uscite' : `Cosa c’è nel rosso (${a.items.length})`}</span>
+            <ChevronDown size={18} strokeWidth={1.8} aria-hidden="true" className={showList ? 'flip' : ''} />
           </button>
           {showList && (
             <ul className="list free-list">

@@ -1,3 +1,5 @@
+import { Ic } from './icons';
+import { Fingerprint, ScanFace } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Cloud, Eye, EyeOff, KeyRound } from 'lucide-react';
 import { BiometricCancelledError, BiometricUnsupportedError, biometricAvailable, biometricEnabled, cancelBiometric, enableBiometric, pinFromBiometric } from '../crypto/biometric';
@@ -462,7 +464,7 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
         {bio && mode === 'unlock' && (
           <>
             <button type="button" className="btn primary wide bio-btn" disabled={busy || bioBusy} onClick={() => void unlockWithBio()}>
-              <span aria-hidden="true">{isIOS() ? '🙂' : '☝'}</span> Sblocca {bioWith()}
+              <Ic i={isIOS() ? ScanFace : Fingerprint} /> Sblocca {bioWith()}
             </button>
             <p className="muted small or">oppure con la password</p>
           </>
@@ -473,7 +475,7 @@ export function LockScreen({ hasData: initialHas, onOpen: open, onSave }: { hasD
             {bio && (
               <>
                 <button type="button" className="btn primary wide bio-btn" disabled={busy || bioBusy} onClick={() => void recoverWithBio()}>
-                  <span aria-hidden="true">{isIOS() ? '🙂' : '☝'}</span> Entra {bioWith()} e cambia password
+                  <Ic i={isIOS() ? ScanFace : Fingerprint} /> Entra {bioWith()} e cambia password
                 </button>
                 <p className="muted small or">oppure</p>
               </>
