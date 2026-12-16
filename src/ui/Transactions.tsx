@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { VoucherMoveForm, voucherSummary } from './Vouchers';
+import { voucherStock } from '../domain/vouchers';
 import { CircleCheck, X, ArrowLeftRight } from 'lucide-react';
 import { PERIODS, isPeriod, periodFrom, type Period } from '../domain/periods';
 import { CatIcon } from './icons';
@@ -206,6 +208,7 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
                       ) : null}
                       {t.is_transfer || t.category_label ? null : <span className="chip todo">Da categorizzare</span>}
                       {t.review ? <span className="chip todo">{repo.REVIEW_LABEL[t.review as repo.ReviewReason]}</span> : null}
+                      {t.vouchers ? <span className="chip" title="Movimento a buoni">🎫 {voucherSummary(t.vouchers)}</span> : null}
                       {t.tag_names ? t.tag_names.split(', ').map((n) => <span key={n} className="chip tag">🏷 {n}</span>) : null}
                       {t.warranty_until && t.warranty_until >= todayIso() ? <span className="chip" title={`In garanzia fino al ${formatDate(t.warranty_until)}`}>🛡</span> : null}
                       {t.shared_count ? <span className="chip shared" title="Spesa condivisa">🤝 condivisa con {t.shared_count}</span> : null}
@@ -347,6 +350,9 @@ export function TxEditor({ tx, defaultAccount, defaultDate, onClose }: { tx: rep
   // giroconto: il conto dell'altra metà non si offre; spostamento solo tra conti della stessa valuta
   const peerAccount = useQuery((d) => (tx?.transfer_peer_id ? d.get<{ a: number }>('SELECT account_id AS a FROM transactions WHERE id = ?', [tx.transfer_peer_id])?.a ?? null : null), [tx?.transfer_peer_id]);
   const txCurrency = useQuery((d) => (tx ? repo.getAccount(d, tx.account_id)?.currency : undefined), [tx?.account_id]);
+  // conto a buoni: il nuovo movimento si scrive in buoni (pasto) o a voucher (welfare)
+  const voucherMode = useQuery((d) => (accountId ? voucherStock(d, accountId)?.mode ?? null : null), [accountId]);
+  const vSummary = tx ? voucherSummary(tx.vouchers) : null;
   const moveHint = isPart || isSharedPart || parts.length > 0
     ? 'Si sposta tutto lo scontrino, con le sue parti e le quote.'
     : 'Salva per spostarlo: il saldo dei due conti si aggiorna.';
@@ -355,6 +361,7 @@ export function TxEditor({ tx, defaultAccount, defaultDate, onClose }: { tx: rep
     let cents = inputToCents(amount.replace(/^-/, ''));
     if (cents == null || cents === 0) return setError('Importo non valido (es. 12,50).');
     if (!accountId) return setError('Scegli su che conto: tocca uno dei conti.');
+    if (vSummary && tx && accountId !== tx.account_id) return setError('Un movimento a buoni non si sposta: eliminalo e rifallo sull’altro conto.');
     cents = isExpense ? -Math.abs(cents) : Math.abs(cents);
     let shares: people.ShareInput[] = [];
     if (sharing && isExpense) {
@@ -424,8 +431,24 @@ export function TxEditor({ tx, defaultAccount, defaultDate, onClose }: { tx: rep
   if (tx && personSheet === 'nuovo') return <PersonEditor loan={null} fromTx={tx} onClose={onClose} />;
   if (tx && personSheet === 'restituzione') return <LinkRepayment tx={tx} onClose={onClose} />;
 
+  if (!tx && voucherMode) {
+    return (
+      <Sheet title="Nuovo movimento" onClose={onClose}>
+        <Field label="Conto" group>
+          <AccountSelect value={accountId} onChange={setAccountId} buttons />
+        </Field>
+        <div className="seg" role="group" aria-label="Tipo">
+          <button className={isExpense ? 'on' : ''} onClick={() => setIsExpense(true)}>{voucherMode === 'pasto' ? 'Spendo buoni' : 'Uso voucher'}</button>
+          <button className={!isExpense ? 'on' : ''} onClick={() => setIsExpense(false)}>{voucherMode === 'pasto' ? 'Mi arrivano buoni' : 'Credito ricevuto'}</button>
+        </div>
+        <VoucherMoveForm key={`${accountId}-${isExpense}`} accountId={accountId!} direction={isExpense ? 'spesa' : 'carico'} defaultDate={date} onDone={onClose} />
+      </Sheet>
+    );
+  }
+
   return (
     <Sheet title={tx ? 'Movimento' : 'Nuovo movimento'} onClose={onClose}>
+      {vSummary && <p className="small muted">Movimento a buoni: {vSummary}. Per cambiare quanti buoni, eliminalo e rifallo.</p>}
       {sharedOf && sharedCount > 0 ? (
         <>
           {isSharedPart && <p className="small muted">È la quota di un&rsquo;altra persona nella spesa condivisa: non è una tua spesa.</p>}
@@ -468,12 +491,12 @@ export function TxEditor({ tx, defaultAccount, defaultDate, onClose }: { tx: rep
       </Field>
       {tx && accountId !== tx.account_id && <p className="small muted move-hint">{moveHint}</p>}
       <div className="seg" role="group" aria-label="Tipo">
-        <button className={isExpense ? 'on' : ''} onClick={() => setIsExpense(true)}>Uscita</button>
-        <button className={!isExpense ? 'on' : ''} onClick={() => setIsExpense(false)}>Entrata</button>
+        <button className={isExpense ? 'on' : ''} onClick={() => setIsExpense(true)} disabled={!!vSummary && !isExpense}>Uscita</button>
+        <button className={!isExpense ? 'on' : ''} onClick={() => setIsExpense(false)} disabled={!!vSummary && isExpense}>Entrata</button>
       </div>
       <div className="grid2">
         <Field label="Importo (€)">
-          <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" disabled={isPart || isSharedPart || parts.length > 0 || sharedCount > 0} />
+          <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" disabled={isPart || isSharedPart || parts.length > 0 || sharedCount > 0 || !!vSummary} />
         </Field>
         <Field label="Data">
           <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />

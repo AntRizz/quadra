@@ -1,7 +1,8 @@
 // Prima configurazione guidata: conti scelti da un elenco di banche e app italiane, saldi in una sola schermata,
 // entrata del mese, tetti di spesa e obiettivi. Tutto si può cambiare dopo.
 import type { Db } from '../db/database';
-import type { AccountKind } from './types';
+import type { AccountKind, VoucherMode } from './types';
+import { setOpeningVouchers } from './vouchers';
 import { createAccount } from './repo';
 import { setValuation } from './investRepo';
 import { saveGoal, setBudget } from './planRepo';
@@ -57,11 +58,16 @@ export const PRESETS: Preset[] = [
   P('welfare', 'Welfare aziendale', 'buoni', '#bb5c40', 'Altro'),
 ];
 
+/** Conti proposti che nascono già a buoni. */
+export const PRESET_VOUCHER: Record<string, VoucherMode> = { 'buoni-pasto': 'pasto', welfare: 'welfare' };
+
 export interface ChosenAccount {
   name: string;
   kind: AccountKind;
   color: string | null;
   balance_cents: number;
+  /** Conto a buoni: buoni pasto scritti come valore × quantità (il saldo è il loro totale), o welfare. */
+  voucher?: { mode: VoucherMode; unit_cents?: number | null; count?: number } | null;
 }
 
 export interface SetupInput {
@@ -78,7 +84,10 @@ export function applySetup(db: Db, s: SetupInput, today = todayIso()): { account
   db.transaction(() => {
     for (const a of s.accounts) {
       const valued = a.kind === 'investimenti' || a.kind === 'previdenza';
-      const id = createAccount(db, { name: a.name, kind: a.kind, color: a.color, opening_balance_cents: a.balance_cents, opening_date: today });
+      const vc = a.voucher;
+      const opening = vc?.mode === 'pasto' ? (vc.unit_cents ?? 0) * (vc.count ?? 0) : a.balance_cents;
+      const id = createAccount(db, { name: a.name, kind: a.kind, color: a.color, opening_balance_cents: opening, opening_date: today });
+      if (vc) setOpeningVouchers(db, id, vc.mode, vc.mode === 'pasto' ? vc.unit_cents ?? null : null, vc.count ?? 0);
       if (valued && a.balance_cents) setValuation(db, id, today, a.balance_cents);
       accounts++;
     }

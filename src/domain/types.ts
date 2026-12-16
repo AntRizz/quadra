@@ -47,7 +47,15 @@ export interface Account {
   note?: string | null;
   /** 1 = conta nella liquidità, 0 = no (risparmio messo da parte), null = secondo il tipo. */
   liquid?: number | null;
+  /** Conto a buoni: 'pasto' (si conta in buoni interi) o 'welfare' (credito in €, spese a voucher). */
+  voucher?: VoucherMode | null;
+  /** Valore attuale del buono pasto in centesimi. */
+  unit_cents?: number | null;
+  /** Buoni posseduti quando il conto è passato a buoni (JSON [{v, n}]). */
+  voucher_base?: string | null;
 }
+
+export type VoucherMode = 'pasto' | 'welfare';
 
 /** Di casa (famiglia) o dell'impresa. */
 export type Scope = 'casa' | 'impresa';
@@ -79,6 +87,7 @@ export interface Transaction {
   job_id?: number | null;
   review?: string | null; // motivo per cui è nella coda "Da rivedere"
   split_of?: number | null; // parte di uno scontrino diviso: id del movimento originale
+  vouchers?: string | null; // movimento a buoni: righe taglio × quantità (JSON [{v, n}])
 }
 
 export type MatchType = 'contiene' | 'inizia' | 'uguale';

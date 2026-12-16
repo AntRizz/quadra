@@ -60,7 +60,7 @@ export function transferPair(db: Parameters<typeof listAccounts>[0], ids: number
   const all = listAccounts(db);
   const a = all.find((x) => x.id === ids[0]);
   const b = all.find((x) => x.id === ids[1]);
-  return a && b && a.currency === b.currency ? [a.id, b.id] : null;
+  return a && b && a.currency === b.currency && a.voucher !== 'pasto' && b.voucher !== 'pasto' ? [a.id, b.id] : null;
 }
 
 /** Striscia di conti da toccare: "Tutti" più un bottone per conto, con colore e saldo. */
@@ -78,7 +78,7 @@ export function AccountStrip() {
   };
   const order = ids.filter((id) => sel.has(id));
   const pairNames = order.length === 2 ? order.map((id) => accounts.find((a) => a.id === id)!) : null;
-  const pairOk = !!pairNames && pairNames[0].currency === pairNames[1].currency;
+  const pairOk = !!pairNames && pairNames[0].currency === pairNames[1].currency && pairNames.every((a) => a.voucher !== 'pasto');
   const total = accounts.filter((a) => !sel.size || sel.has(a.id)).reduce((s, a) => s + (a.currency === 'EUR' ? a.value : 0), 0);
   return (
     <div className="acc-strip-wrap">
