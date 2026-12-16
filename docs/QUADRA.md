@@ -1,11 +1,11 @@
-# Quadra 1.13 · il documento completo
+# Quadra 1.14 · il documento completo
 
 Tutto quello che fa l'app, in un posto solo: la prima parte serve a **presentarla**, la seconda a **provarla e correggerla**.
-Le schermate sono della versione 1.12.0 (la 1.13 aggiunge solo la scheda "Sono indeciso") con i **dati di esempio** dell'app (famiglia inventata "Mario Rossi"), mai dati reali.
+Le schermate sono della versione 1.14.0 con i **dati di esempio** dell'app (famiglia inventata "Mario Rossi"), mai dati reali.
 
 | | |
 | --- | --- |
-| Versione | **1.13.0** (`src/version.ts`) |
+| Versione | **1.14.0** (`src/version.ts`) |
 | Come lavoriamo | [COME-LAVORIAMO.md](COME-LAVORIAMO.md): richieste, issue, rami e PR, chi decide cosa |
 | Mappa dei moduli | [MAPPA-MODULI.md](MAPPA-MODULI.md): cosa tocca cosa, rischio, test |
 | Sito (PWA, anche iPhone) | https://antrizz.github.io/quadra/ |
@@ -69,7 +69,7 @@ Punti di forza da dire a chi la prova:
 - **Più profili** sullo stesso telefono (ognuno col suo archivio cifrato). Un profilo si elimina dalla schermata d'accesso ("Elimina questo profilo") o da Altro › profilo › Modifica, con la sua password; l'ultimo non si può eliminare.
 - **Ripristina da un backup**: file `.finbak` o, se collegato, Google Drive (proposto per primo).
 - **"Prima dai un'occhiata con dati di esempio"**: apre una famiglia inventata, non salva nulla. È la modalità usata per tutte le immagini di questo documento.
-- Alla prima apertura: **configurazione guidata** dei conti (banche e app italiane in elenco, saldi in una schermata), poi la **guida introduttiva** in 10 passi (saltabile, si rivede da Altro). Le **Novità della versione** compaiono una volta dopo ogni aggiornamento.
+- Alla prima apertura: **configurazione guidata** dei conti (banche e app italiane in elenco, saldi in una schermata), poi la **guida introduttiva** in 11 passi (saltabile, si rivede da Altro): cruscotto, il +, buoni pasto e welfare, promemoria delle spese, scelta dei conti e giroconto rapido con etichette, movimenti, conti, piano, occhio, backup, Altro. Le **Novità della versione** compaiono una volta dopo ogni aggiornamento.
 
 ## 3. Cruscotto
 
@@ -86,14 +86,17 @@ Punti di forza da dire a chi la prova:
 ## 4. Movimenti
 
 <p><img src="img/04-movimenti-lista.jpg" width="240"> <img src="img/06-movimenti-tabella.jpg" width="240"> <img src="img/07-movimenti-calendario.jpg" width="240"></p>
-<p><img src="img/05-movimento-aperto.jpg" width="240"> <img src="img/08-nuovo-movimento.jpg" width="240"></p>
+<p><img src="img/05-movimento-aperto.jpg" width="240"> <img src="img/08-nuovo-movimento.jpg" width="240"> <img src="img/25-giroconto-rapido.jpg" width="240"></p>
 
 - Tre viste: **Lista**, **Tabella** (data in numeri, icona della categoria, conto nel suo colore, riga del totale), **Calendario** del mese con entrate, uscite, scadenze e rate.
 - Filtri semplici: conto, periodo (Tutto, 1M…1A) e bollini delle categorie principali; "Da categorizzare (n)".
 - **Selezione multipla**: pressione lunga su un movimento (o ✓ in alto), poi tocchi; azioni su tutti insieme (categoria, conto, eliminazione).
 - **Dettaglio del movimento**: cambia conto con i bottoni, importo, data, categoria con "Usa sempre questa categoria per…" (crea una regola), **spesa condivisa** (ho pagato anche per altri → crediti verso le persone), etichette, garanzia (24 mesi o data), note, scontrino diviso su più categorie, foto dello scontrino.
 - **+ fisso in basso**: nuovo movimento a mano (parte dal conto scelto se ce n'è uno solo).
-- **Giroconto rapido**: tocchi due conti nella striscia in alto (prima quello da cui escono i soldi, poi quello dove entrano), poi il **+**: si apre il giroconto dal primo al secondo, con importo, data e il bottone ⇄ per invertire. Crea un'uscita e un'entrata collegate, che non contano né come spesa né come entrata. Solo tra conti della stessa valuta; "No, è una spesa o un'entrata" apre il movimento normale. Le **etichette** (proposte: Giroconto, Deposito, Conto deposito, Piano d'accumulo, più le tue) vanno su tutte e due le metà, anche quando le cambi dopo da una delle due.
+- **Giroconto rapido**: tocchi due conti nella striscia in alto (prima quello da cui escono i soldi, poi quello dove entrano), poi il **+**: si apre il giroconto dal primo al secondo, con importo, data e il bottone ⇄ per invertire. Crea un'uscita e un'entrata collegate, che non contano né come spesa né come entrata. Solo tra conti della stessa valuta; "No, è una spesa o un'entrata" apre il movimento normale. Le **etichette** (proposte: Giroconto, Deposito, Conto deposito, Piano d'accumulo, più le tue) vanno su tutte e due le metà, anche quando le cambi dopo da una delle due. Con un conto di **buoni pasto** il giroconto non si fa (i buoni si contano a pezzi, non in euro): si usano «Spendo buoni» e «Mi arrivano buoni».
+- **Movimenti a buoni** (1.14): se il conto scelto è di buoni pasto il + chiede **quanti buoni** (− / +, mai più di quelli in mano) e dove; se è welfare, il credito ricevuto in € o i voucher usati (taglio × quantità). Categoria ed etichetta si mettono da sole. Nell'elenco hanno il bollino 🎫 (es. «🎫 3 da 8 €»). Importo, verso (Uscita/Entrata) e conto di un movimento a buoni non si cambiano: si elimina e si rifà.
+
+<p><img src="img/26-spesa-buoni.jpg" width="240"></p>
 
 ## 5. Importa
 
@@ -110,10 +113,11 @@ Provati: Revolut, Satispay, BancoPosta/Postepay, BBVA, PayPal, Scalable Capital,
 
 ## 6. Conti, prestiti, obiettivi, patrimonio
 
-<p><img src="img/10-conti.jpg" width="240"> <img src="img/11-conti-prestiti.jpg" width="240"></p>
+<p><img src="img/10-conti.jpg" width="240"> <img src="img/11-conti-prestiti.jpg" width="240"> <img src="img/27-conto-buoni.jpg" width="240"></p>
 
 - **Totale sui conti** con barra divisa per conto nei loro colori; gruppi: Da spendere, Buoni e welfare, Risparmi e investimenti, Previdenza.
 - Tipi di conto: conto, carta, prepagata, app di pagamento, contanti, buoni pasto/welfare, risparmio, investimenti, previdenza. Flag "Conta nella liquidità". Valute EUR, USD, GBP, CHF.
+- **Conti a buoni** (1.14): **buoni pasto** contati in buoni interi (nell'elenco «55 buoni»), con il valore del buono che può cambiare: quelli già in mano tengono il vecchio valore e si spendono per primi. **Welfare**: credito in €, speso a voucher di taglio variabile. Il saldo in € resta sempre buoni × valore, quindi saldi, patrimonio e report non cambiano; i buoni non contano nella liquidità. Un conto che esiste già passa a buoni da «Gestisci a buoni» nella sua scheda (propone saldo ÷ valore e corregge l'avanzo); «Ricontali o torna in euro» per rifare il conto. Su un conto di buoni pasto il saldo iniziale e «Allinea al saldo della banca» non si toccano a mano.
 - **Investimenti e portafoglio titoli**: versato, valore a prezzi aggiornati, plus/minus latente, realizzato, dividendi e cedole, ripartizione; scenari Monte Carlo/PAC.
 - **Fondo pensione**: posizione dal rendiconto annuale.
 - **Mutui e prestiti**: piano di ammortamento (francese o italiano, varie frequenze), conto da cui escono le rate, rimborso anticipato con effetto su rata o durata.
@@ -131,6 +135,7 @@ Provati: Revolut, Satispay, BancoPosta/Postepay, BBVA, PayPal, Scalable Capital,
 - **Budget** per categoria con riporto dai mesi prima e previsione a fine mese.
 - **Previsione**: liquidità prevista mese per mese per 12 mesi, dalle sole voci note.
 - **Notifiche** delle scadenze (Android) programmate sul telefono, senza server.
+- **Promemoria delle spese** (1.14, Android): alle 14 e alle 22 «Ciao! Hai fatto qualche spesa oggi? Segnala su Quadra». Salta la fascia se hai già segnato un movimento (alle 14 da mezzanotte, alle 22 dalle 14); toccandolo si apre il nuovo movimento. Acceso di base, si spegne da Altro › Backup, password e impronta › Promemoria delle spese. Su iPhone: due eventi giornalieri nel Calendario (`.ics`).
 
 ## 8. Altro
 
@@ -139,7 +144,7 @@ Provati: Revolut, Satispay, BancoPosta/Postepay, BBVA, PayPal, Scalable Capital,
 
 - **Profilo**: nome, colore, modifica, eliminazione.
 - **Report (PDF ed Excel)**: periodi 1M, 2M, 3M, 5M, 1A, Tutto, sui conti scelti. Il PDF apre con la panoramica (patrimonio, liquidità libera/impegnata, torte "Dove vanno i soldi" e "Da dove arrivano", conti nei loro colori) e prosegue con tutte le tabelle; l'Excel ha gli stessi fogli.
-- **Backup, password e impronta**: backup cifrato `.finbak` (scarica/condividi), copia dei dati non cifrata in CSV e JSON, cambia password, blocca ora, password dei backup, codice di recupero, sblocco con impronta, notifiche, **Google Drive**.
+- **Backup, password e impronta**: backup cifrato `.finbak` (scarica/condividi), copia dei dati non cifrata in CSV e JSON, cambia password, blocca ora, password dei backup, codice di recupero, sblocco con impronta, notifiche delle scadenze, promemoria delle spese, **Google Drive**.
 - **Privacy e note legali**; **Consenso per la pubblicità** (solo Android con banner).
 - **Quadra senza pubblicità**: abbonamento 0,50 €/mese (solo Android).
 - **Categorie** (gruppi e voci, rinomina, elimina) e **Regole automatiche** (descrizione contiene/inizia/uguale → categoria; "Applica ai movimenti senza categoria").
@@ -162,6 +167,7 @@ Provati: Revolut, Satispay, BancoPosta/Postepay, BBVA, PayPal, Scalable Capital,
 | Sblocco biometrico | impronta (plugin nativo) | WebAuthn PRF dove c'è | Face/Touch ID da iOS 18 |
 | File salvati | Download/Quadra | download del browser | "Salva in File" |
 | Notifiche scadenze | sì, locali | no | avvisi del Calendario (`.ics`) |
+| Promemoria spese 14 e 22 | sì, locali | no | due eventi nel Calendario (`.ics`) |
 | Condividi → Quadra | sì | no | no |
 | Google Drive | sì (client Android) | serve l'ID client web | serve l'ID client web |
 | Pubblicità / abbonamento | sì | no | no |
@@ -206,6 +212,8 @@ Regole fisse: importi **sempre in centesimi interi**; date testo `AAAA-MM-GG`; m
 | Categorie automatiche | `src/domain/rules.ts`, `src/domain/dictionary.ts`, `src/domain/categories.ts` |
 | Import | `src/ui/Import.tsx`, `src/import/readers.ts`, `mapping.ts`, `structured.ts`, `src/domain/transfers.ts` (giroconti) |
 | Conti, colori | `src/ui/Accounts.tsx`, `src/domain/repo.ts`, `src/domain/overview.ts` |
+| Buoni pasto e welfare (conto a buoni, carico, spesa, conversione) | `src/domain/vouchers.ts`, `src/ui/Vouchers.tsx`; colonne `accounts.voucher/unit_cents/voucher_base` e `transactions.vouchers` (migrazione v23) |
+| Giroconto rapido ed etichette dei giroconti | `src/ui/TransferEditor.tsx`, `transferPair` in `src/ui/Selection.tsx`, `repo.addTransfer`, `TRANSFER_TAGS` in `src/domain/extras.ts`, `TagPicker` in `src/ui/TxExtras.tsx` |
 | Mutui, prestiti, obiettivi, salvadanai | `src/ui/Wealth.tsx`, `src/ui/Goals.tsx`, `src/domain/plans.ts`, `src/domain/planRepo.ts`, `src/domain/month.ts` |
 | Investimenti, titoli, pensione, scenari | `src/ui/Investments.tsx`, `Holdings.tsx`, `Pension.tsx`, `src/domain/investRepo.ts`, `holdings.ts`, `pension.ts`, `scenarios.ts` |
 | Immobili, IMU | `src/ui/Properties.tsx`, `src/domain/fisco.ts` |
@@ -215,12 +223,12 @@ Regole fisse: importi **sempre in centesimi interi**; date testo `AAAA-MM-GG`; m
 | Report PDF/Excel, export CSV/JSON | `src/ui/PeriodReport.tsx`, `src/domain/periodReport.ts`, `exportPdf.ts`, `exportData.ts`, `src/ui/ExportData.tsx` |
 | Altro, backup, feedback | `src/ui/More.tsx`, `src/platform/support.ts` |
 | Google Drive | `src/platform/drive.ts`, `account.ts`, `googleConfig.ts`, `src/ui/driveSync.ts`, `src/domain/driveFiles.ts`, `docs/google-drive.md` |
-| Notifiche | `src/platform/notify.ts`, `src/domain/notifyPlan.ts`, `src/ui/NotifyAsk.tsx` |
+| Notifiche e promemoria delle spese | `src/platform/notify.ts`, `src/domain/notifyPlan.ts`, `src/domain/dailyReminder.ts`, `src/ui/NotifyAsk.tsx` |
 | Pubblicità, abbonamento, recensione | `src/platform/ads.ts`, `billing.ts`, `review.ts`, `src/ui/NativeShell.tsx` |
 | Differenze sito/Android/iPhone | `src/platform/native.ts`, `ios.ts`, `src/ui/IosShell.tsx` |
 | Errori a schermo | `src/ui/ErrorBoundary.tsx` |
 | Plugin Android propri | `android/app/src/main/java/io/github/antrizz/quadra/` (`AccountPlugin`, `BiometricPlugin`, `FilesPlugin`, `PrintPlugin`, `ShareInPlugin`) |
-| Test automatici (Vitest, 287 casi in 41 file) | `tests/*.test.ts`, file di prova inventati in `tests/fixtures/` |
+| Test automatici (Vitest, 317 casi in 44 file) | `tests/*.test.ts`, file di prova inventati in `tests/fixtures/` |
 
 ## 14. Flussi principali, passo per passo
 
@@ -230,7 +238,11 @@ Regole fisse: importi **sempre in centesimi interi**; date testo `AAAA-MM-GG`; m
 
 **Import** → `readBankFile` (decodifica, formato standard o griglia) → `detectMapping`/`refineMapping` (colonne, segni, colonna importo zero) → anteprima → scrittura con controllo doppioni, giroconti, saldo fissato → categorie da regole + dizionario → abbinamento a rate, scadenze e abbonamenti (`matchPlans`: sicuri abbinati, dubbi salvati in `meta.match_doubts`, "No" in `meta.match_rejected`) → riepilogo con la scheda "Sono indeciso".
 
-**Giroconto rapido** → `AccountStrip` tiene l'ordine dei conti toccati → con due conti della stessa valuta (`transferPair`) il + apre `TransferEditor` → `repo.addTransfer` scrive uscita e entrata nella stessa transazione del DB e le collega (`linkTransfer`).
+**Giroconto rapido** → `AccountStrip` tiene l'ordine dei conti toccati → con due conti della stessa valuta (`transferPair`) il + apre `TransferEditor` → `repo.addTransfer` scrive uscita e entrata nella stessa transazione del DB e le collega (`linkTransfer`), con le etichette scelte su tutte e due le metà. Con un conto di buoni pasto `transferPair` non propone il giroconto e `addTransfer` lo rifiuta.
+
+**Buoni pasto** → `addVoucherMove`: righe taglio × quantità in `transactions.vouchers` (con il segno), `amount_cents` = quantità × valore, categoria ed etichetta automatiche. Buoni in mano = `voucher_base` + somma delle righe (`voucherStock`); `loose_cents` ≠ 0 vuol dire un saldo che non torna con i buoni. `updateTransaction` tiene importo e verso, `moveTransaction` rifiuta, `detectTransfers` li salta all'import.
+
+**Promemoria delle spese** → `syncNotifications` programma 14 giorni alla volta le notifiche delle 14 e delle 22 (`dailyReminder.ts`), saltando le fasce in cui `MAX(transactions.created_at)` è già dentro; il tocco apre il + (`extra.open = 'nuovo'`).
 
 **Liquidità libera** → conti con "Conta nella liquidità" → meno le uscite pianificate fino alla data (scadenze, rate, F24, abbonamenti, canoni, con il conto di ogni voce da `plan_accounts`) → barra verde/rossa.
 
@@ -251,6 +263,7 @@ npm run build          # dist/
 npm run robot          # dopo il build: robot "da estraneo" (giro completo > 10 min)
 npm run robot -- solo-flussi   # solo import e backup con password (veloce)
 npm run robot -- solo-crawl    # solo il giro di tutti i pulsanti
+npm run robot -- solo-guida    # solo la guida introduttiva: ogni passo, tasto illuminato, scheda nello schermo
 npm run iphone:check   # prova con WebKit alle misure di iPhone SE, 15, 15 Pro Max
 npm run doc:shots      # immagini di questo documento (docs/img/)
 npm run doc:pdf        # questo documento in PDF (docs/QUADRA.pdf, non salvato nel repo)
@@ -258,7 +271,7 @@ npm run store:assets   # immagini per la scheda Google Play (docs/store/)
 npm run android:sync   # build + copia in android/ (poi npx cap open android)
 ```
 
-Il **robot** (`scripts/robot.mjs`) apre i dati di esempio su un Pixel 7 simulato, tocca ogni pulsante non pericoloso e segnala errori JavaScript, schermate in errore, `NaN`/`undefined` a schermo, avvisi "Non è andata" e pagine più larghe del telefono; poi prova import e backup con password (`prova-2468`).
+Il **robot** (`scripts/robot.mjs`) apre i dati di esempio su un Pixel 7 simulato, tocca ogni pulsante non pericoloso e segnala errori JavaScript, schermate in errore, `NaN`/`undefined` a schermo, avvisi "Non è andata" e pagine più larghe del telefono; poi prova import e backup con password (`prova-2468`) e infine la guida introduttiva passo per passo. Nel contenitore di sviluppo il giro completo supera i limiti di tempo: si lancia a pezzi (`solo-crawl`, `solo-flussi`, `solo-guida`).
 Playwright: se `import 'playwright'` non si trova, collegare quello installato nel sistema (`ln -s <cartella globale>/playwright node_modules/playwright`).
 
 ## 16. Pubblicazione
@@ -280,7 +293,9 @@ Cambiare indirizzo del sito **non sposta i dati** (IndexedDB è legato all'indir
 - **Sito e Google**: il popup di Google viene bloccato se non nasce da un tocco; sul sito il collegamento a Drive si fa solo da Altro, non alla creazione del profilo. Il token web dura circa un'ora, poi serve un tocco per ricollegare.
 - **iPhone**: i dati creati in una scheda di Safari non passano all'app aggiunta alla Home; niente notifiche programmate senza server.
 - **Archivio più nuovo dell'app**: aprirlo con una versione vecchia è bloccato apposta.
-- Minori lasciati aperti: nessuno noto dopo la revisione 1.12 (Fatto sulle rate annullabile, liquidità libera negativa nel PDF e report coi soli conti scelti sono stati corretti).
+- **Buoni pasto**: tutto quello che cambia il saldo in € senza cambiare i buoni (giroconto, cambio di verso, spostamento, saldo iniziale, allinea alla banca) è bloccato dalla 1.14 (collaudo del 16/12). Un import nel conto dei buoni resta possibile ma crea euro «sciolti» (`loose_cents`).
+- **Repository**: mai `git add -A` con `node_modules` collegato con un link: il link entra nel commit e rompe la build di Android.
+- Minori lasciati aperti: un conto passato a buoni e poi tornato in euro resta di tipo «Buoni pasto e welfare» (fuori dalla liquidità) finché non si cambia il tipo a mano.
 
 ## 18. Cose in attesa
 
@@ -302,3 +317,7 @@ Cambiare indirizzo del sito **non sposta i dati** (IndexedDB è legato all'indir
 9. Attiva le notifiche e manda la notifica di prova.
 10. Tema scuro, Nascondi saldi, feedback via WhatsApp.
 11. Abbonamento a mano da 22 €; importa un file con 21,97 € e nome simile: abbinato da solo. Con 24 € o un nome diverso compare "Sono indeciso": Sì aggiorna il prezzo, No non lo richiede.
+12. Giroconto rapido: tocca due conti in alto, poi il +; ⇄ inverte; metti l'etichetta «Piano d'accumulo»: deve comparire su uscita ed entrata. Con il conto dei buoni pasto la scritta del giroconto non compare.
+13. Buoni pasto: crea il conto (valore 8 €, 10 buoni), carica 18 buoni, spendine 3, cambia valore a 9 €: «25 buoni», si spendono prima quelli da 8 €. Su un movimento a buoni Uscita/Entrata e conto sono bloccati.
+14. Promemoria delle spese: Altro › Backup, password e impronta, spegni e riaccendi; con un movimento segnato dopo le 14 la notifica delle 22 non arriva.
+15. Guida: Altro › Guida introduttiva, 11 passi, ognuno illumina il suo tasto (la scelta dei conti compare con almeno due conti).

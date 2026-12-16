@@ -2,7 +2,7 @@
 // che si aprono) e segnala errori JavaScript, schermate in errore, "NaN"/"undefined" a schermo, avvisi
 // "Non è andata" e pagine più larghe del telefono. Poi prova a fondo l'import e il backup con password.
 // Solo dati inventati (dati di esempio dell'app e file di prova). Nessun dato reale.
-// Uso: npm run build && node scripts/robot.mjs [solo-crawl|solo-flussi]
+// Uso: npm run build && node scripts/robot.mjs [solo-crawl|solo-flussi|solo-guida]
 import { createServer } from 'node:http';
 import { readFile, writeFile, mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -423,8 +423,49 @@ async function flows() {
   await b.ctx.close();
 }
 
+/** Guida introduttiva: ogni passo si apre, illumina il suo tasto (se c'è a schermo), sta nello schermo e non dà errori. */
+async function guida() {
+  const { ctx, page, errors } = await newPage();
+  await page.goto(BASE);
+  await page.click('text=dati di esempio');
+  await page.waitForSelector('.tour', { timeout: 30_000 });
+  const total = Number((await page.innerText('.tour-count')).match(/di (\d+)/)?.[1] ?? 0);
+  check(total >= 10, `guida: ${total} passi`);
+  const lit = [];
+  for (let i = 1; i <= total; i++) {
+    const count = await page.innerText('.tour-count');
+    check(count.startsWith(`${i} di`), `guida: passo ${i} («${count}»)`);
+    const title = await page.innerText('#tour-title');
+    const card = await page.locator('.tour-card').boundingBox();
+    const vh = page.viewportSize().height;
+    check(!!card && card.y >= 0 && card.y + card.height <= vh + 1, `guida «${title}»: la scheda esce dallo schermo`);
+    const spot = await page.locator('.tour-spot').boundingBox().catch(() => null);
+    if (spot) {
+      lit.push(title);
+      check(spot.y + spot.height > 0 && spot.y < vh, `guida «${title}»: tasto illuminato fuori dallo schermo`);
+      // la scheda non copre il tasto illuminato
+      check(!card || card.y >= spot.y + spot.height - 1 || card.y + card.height <= spot.y + 1, `guida «${title}»: la scheda copre il tasto`);
+    }
+    await screenIssues(page, `guida «${title}»`, errors);
+    await page.click(`.tour button:has-text("${i === total ? 'Ho capito' : 'Avanti'}")`);
+  }
+  check(!(await page.isVisible('.tour')), 'guida: si chiude con «Ho capito»');
+  for (const t of ['Cruscotto', 'Aggiungi a mano', 'Scegli i conti e fai un giroconto', 'Backup', 'Altro']) check(lit.includes(t), `guida: «${t}» illumina il suo tasto`);
+  // si rivede da Altro e si salta
+  await page.click('.tabbar button:has-text("Altro")');
+  await page.click('text=Guida introduttiva');
+  await page.waitForSelector('.tour', { timeout: 5_000 });
+  check(/^1 di/.test(await page.innerText('.tour-count')), 'guida: riparte da Altro');
+  await page.click('.tour button:has-text("Salta")');
+  check(!(await page.isVisible('.tour')), 'guida: «Salta» la chiude');
+  check(errors.length === 0, `guida: nessun errore JavaScript ${errors.join(' | ')}`);
+  console.log(`Guida: ${total} passi, ${lit.length} con il tasto illuminato`);
+  await ctx.close();
+}
+
 try {
-  if (ONLY !== 'solo-flussi') {
+  if (ONLY === 'solo-guida') await guida();
+  else if (ONLY !== 'solo-flussi') {
     {
       const { ctx, page, errors } = await newPage();
       await openDemo(page);
@@ -438,7 +479,8 @@ try {
       await ctx.close();
     }
   }
-  if (ONLY !== 'solo-crawl') await flows();
+  if (!ONLY || ONLY === 'solo-flussi') await flows();
+  if (!ONLY) await guida();
 } catch (e) {
   check(false, `il robot si è fermato: ${String(e).slice(0, 300)}`);
 } finally {

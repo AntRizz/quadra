@@ -25,14 +25,15 @@ interface Step {
 const STEPS: Step[] = [
   { title: 'Benvenuto in Quadra', text: 'In un minuto ti mostro dove trovi le cose. Puoi saltare quando vuoi e rivedere la guida da Altro › Guida introduttiva.' },
   { target: 'cruscotto', title: 'Cruscotto', text: 'La situazione a colpo d’occhio: liquidità di oggi, la torta di entrate e spese, gli avvisi e il patrimonio.' },
-  { target: 'aggiungi', title: 'Aggiungi a mano', text: 'Con il + scrivi una spesa o un’entrata appena la fai: importo, conto e categoria.' },
+  { target: 'aggiungi', title: 'Aggiungi a mano', text: 'Con il + scrivi una spesa o un’entrata appena la fai: importo, conto e categoria. Su un conto di buoni pasto ti chiedo quanti buoni, sul welfare quali voucher. Alle 14 e alle 22 ti ricordo con un messaggio di segnare le spese, se non l’hai già fatto.' },
+  { target: 'striscia', title: 'Scegli i conti e fai un giroconto', text: 'Tocca uno o più conti in alto per guardare solo quelli. Toccane due e poi il +: è un giroconto dal primo al secondo (⇄ inverte). Puoi dargli un’etichetta, come Piano d’accumulo o Conto deposito, che vale per l’uscita e per l’entrata.' },
   { target: 'importa', title: 'Importa l’estratto conto', text: 'Carica il file della banca (CSV, Excel, XML…). Se una spesa l’avevi già scritta a mano, Quadra la segnala come possibile doppione e le unisci con un tocco.' },
   { target: 'movimenti', title: 'Movimenti', text: 'Tutti i movimenti, in lista, tabella o calendario. Scegli il periodo e la categoria; dopo un import confermi le categorie e unisci i doppioni.' },
-  { target: 'conti', title: 'Conti', text: 'Conti, carte, contanti e investimenti, ognuno con il suo colore e saldo. Qui sotto trovi anche mutui, obiettivi e immobili.' },
+  { target: 'conti', title: 'Conti', text: 'Conti, carte, contanti, buoni pasto, welfare e investimenti, ognuno con il suo colore e saldo. I buoni pasto li vedi anche contati (es. 12 buoni). Qui sotto trovi anche mutui, obiettivi e immobili.' },
   { target: 'piano', title: 'Piano', text: 'Scadenze e rate, abbonamenti, affitti e noleggi, budget del mese e previsione.' },
   { target: 'occhio', title: 'Nascondi i saldi', text: 'Tocca l’occhio per coprire tutti gli importi, ad esempio se usi Quadra davanti ad altri. Ritoccalo per vederli di nuovo.' },
   { target: 'backup', title: 'Backup', text: 'I dati stanno su questo telefono (e su Google Drive, se lo colleghi). Il pallino arancione ti ricorda che ci sono modifiche non ancora salvate in un file di backup: toccalo ogni tanto.' },
-  { target: 'altro', title: 'Altro', text: 'Scarica il report in PDF o Excel, attiva le notifiche delle scadenze, cambia la password, collega Google Drive e mandaci un feedback.' },
+  { target: 'altro', title: 'Altro', text: 'Scarica il report in PDF o Excel, attiva le notifiche delle scadenze e il promemoria delle spese, cambia la password, collega Google Drive e mandaci un feedback.' },
 ];
 
 export function Tour({ onStart }: { onStart: () => void }) {

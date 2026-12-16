@@ -94,6 +94,31 @@ await shot('20-backup', () => altro('Backup'));
 await shot('21-categorie', () => altro('Categorie'));
 await shot('22-regole', () => altro('Regole'));
 await shot('23-feedback', () => altro('feedback'));
+// 1.14: giroconto rapido con etichette, buoni pasto, promemoria delle spese
+const chip = (name) => page.click(`.acc-strip .acc-chip:has-text("${name}")`);
+await shot('25-giroconto-rapido', async () => {
+  await tab('Movimenti');
+  await chip('Conto corrente');
+  await chip('Carta prepagata');
+  await page.click('button.fab');
+  await page.waitForSelector('.sheet');
+});
+await closeSheet();
+await shot('26-spesa-buoni', async () => {
+  await page.click('.acc-strip .acc-chip.all');
+  await chip('Buoni pasto');
+  await page.click('button.fab');
+  await page.waitForSelector('.sheet');
+});
+await closeSheet();
+await page.click('.acc-strip .acc-chip.all').catch(() => undefined);
+await shot('27-conto-buoni', async () => {
+  await tab('Conti');
+  await page.locator('.page .row:has-text("Buoni pasto")').first().click();
+  await page.waitForSelector('.sheet');
+});
+await closeSheet();
+// il promemoria delle spese si vede solo nell'app Android (sul sito c'è il Calendario per iPhone)
 await shot('24-cruscotto-notte', async () => {
   await tab('Altro');
   const back = page.locator('.page-head button[aria-label="Indietro"]');

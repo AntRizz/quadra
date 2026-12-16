@@ -1,6 +1,6 @@
 # Quadra · roadmap
 
-Aggiornata al **13 dicembre 2026**. Stato: **1.12.0** in main; **1.13.0** (abbinamento con tolleranza, "Sono indeciso", metodo di lavoro) in revisione.
+Aggiornata al **16 dicembre 2026**. Stato: **1.14.0** in main (giroconto rapido con etichette, buoni pasto e welfare, promemoria delle spese).
 
 Legenda: ✅ fatto · 🔄 in corso · ⏭️ prossimo · 🗓️ in programma · 🧭 in parallelo
 
@@ -35,6 +35,7 @@ Legenda: ✅ fatto · 🔄 in corso · ⏭️ prossimo · 🗓️ in programma �
 | 1.11.0 | 13/12/2026 | Accesso con **nome utente e password** locali al posto del PIN (i profili vecchi entrano col PIN come password e ricevono un nome utente dal nome): password efficace suggerita, salvataggio e lettura nel gestore password del telefono (Credential Manager, `AccountPlugin.java`) o del browser, poi impronta. **Accedi con Google** senza registrazione: backup cifrato nello spazio nascosto di Google Drive (`drive.appdata`), automatico 30 s dopo l'ultima modifica e subito all'uscita, copia corrente + una al giorno per 7 giorni (`domain/driveFiles.ts`, `ui/driveSync.ts`); al ripristino Drive per primo. Notifiche: richiesta spiegata del permesso dopo la guida, pulsante per le impostazioni di Android se bloccate. Configurazione Google: `docs/google-drive.md` |
 | 1.12.0 | 13/12/2026 | Fatta in una chat esterna e integrata qui (allineata con la PR #37, commit 400a552; il vecchio `LEGGIMI-MODIFICHE-CHAT.md` è nella cronologia): un solo Report in Altro (PDF ed Excel, periodi 1M…1A e Tutto, panoramica con patrimonio, liquidità e torte); conti nei loro colori e tolti dal Cruscotto; "Ogni quanto" con la barra comune in abbonamenti e affitti; "Fatto" sulle rate dei finanziamenti; domanda sui doppioni in Scadenze; movimenti in tabella con icone e riga di totale; pubblicità solo dopo la guida; barra di stato col tema; calendario Da incassare/Da pagare; Liquidità 1G…1A. Ripresa dalla 1.10: Elimina questo profilo anche dalla schermata di accesso. |
 | 1.13.0 | 13/12/2026 | Abbinamento movimento ↔ abbonamento o scadenza con tolleranza (importo 3% o 1 €, data 10 giorni), nomi simili (`src/domain/matching.ts`) e scheda **Sono indeciso** (Sì impara l'esercente e aggiorna il prezzo, No non richiede più). Metodo di lavoro in [COME-LAVORIAMO.md](COME-LAVORIAMO.md) (issue con etichette e milestone, un ramo e una PR per richiesta, versione solo nel rilascio), [mappa dei moduli](MAPPA-MODULI.md), modelli di issue e di PR. |
+| 1.14.0 | 16/12/2026 | Giroconto rapido (due conti in alto + il +, ⇄ inverte) e icone dei conti centrate (#45); etichette sui giroconti su tutte e due le metà (#51); buoni pasto contati in buoni interi e welfare speso a voucher, conto a buoni anche per conti esistenti, migrazione v23 (#46); promemoria delle spese alle 14 e alle 22 (#48); guida introduttiva in 11 passi e prova automatica della guida (`robot solo-guida`); collaudo incrociato: i buoni pasto non si toccano con giroconti, cambio di verso, spostamento, saldo iniziale, allinea alla banca. |
 
 ## 2. Cosa stiamo facendo e cosa faremo
 

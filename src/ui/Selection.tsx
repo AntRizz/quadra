@@ -82,7 +82,7 @@ export function AccountStrip() {
   const total = accounts.filter((a) => !sel.size || sel.has(a.id)).reduce((s, a) => s + (a.currency === 'EUR' ? a.value : 0), 0);
   return (
     <div className="acc-strip-wrap">
-      <div className="acc-strip" role="group" aria-label="Conti da guardare">
+      <div className="acc-strip" data-tour="striscia" role="group" aria-label="Conti da guardare">
         <button type="button" className={`acc-chip all ${sel.size ? '' : 'on'}`} aria-pressed={!sel.size} onClick={() => set([])}>
           <span className="acc-chip-name">Tutti</span>
           <span className="acc-chip-val">{accounts.length} conti</span>
