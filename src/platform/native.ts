@@ -25,6 +25,7 @@ function toBase64(bytes: Uint8Array): string {
 interface FilesPlugin {
   save(o: { name: string; data: string; mime: string }): Promise<{ folder: string }>;
   open(o: { name: string; data: string; mime: string; title?: string }): Promise<void>;
+  share(o: { name: string; data: string; mime: string; title?: string }): Promise<void>;
 }
 // plugin scritto nell'app Android: android/app/src/main/java/io/github/antrizz/quadra/FilesPlugin.java
 const QuadraFiles = registerPlugin<FilesPlugin>('QuadraFiles');
@@ -41,4 +42,9 @@ export async function saveToDevice(bytes: Uint8Array | string, fileName: string,
 /** Nell'app: apre il file con un'altra app ("Apri con", es. Calendario per le scadenze .ics). */
 export async function openWithApp(bytes: Uint8Array | string, fileName: string, mime: string, title?: string): Promise<void> {
   await QuadraFiles.open({ name: fileName, data: toBase64(asBytes(bytes)), mime: bareMime(mime), title });
+}
+
+/** Nell'app: manda il file a un'altra app (Drive, WhatsApp, email, Files) dalla finestra di Android. */
+export async function shareFromApp(bytes: Uint8Array | string, fileName: string, mime: string, title?: string): Promise<void> {
+  await QuadraFiles.share({ name: fileName, data: toBase64(asBytes(bytes)), mime: bareMime(mime), title });
 }

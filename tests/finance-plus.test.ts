@@ -6,7 +6,6 @@ import * as plan from '../src/domain/planRepo';
 import { earlyRepayment, loanStatus, type Loan } from '../src/domain/plans';
 import * as split from '../src/domain/splits';
 import * as h from '../src/domain/holdings';
-import { fire, simulatePac } from '../src/domain/fire';
 import { outlook } from '../src/domain/outlook';
 import { netWorthHistory } from '../src/domain/history';
 
@@ -91,27 +90,6 @@ describe('titoli e PMA', () => {
     h.deleteOp(db, second.id); // restano 12 quote, ne ho vendute 5: va bene
     expect(() => h.deleteOp(db, first.id)).toThrow(h.HoldingError);
     expect(h.listOps(db, inv).some((o) => o.id === first.id)).toBe(true);
-  });
-});
-
-describe('calcolatori', () => {
-  it('FIRE: obiettivo dal tasso di prelievo e anni per arrivarci', () => {
-    const r = fire({ annual_expenses_cents: 2_400_000, invested_cents: 0, monthly_saving_cents: 100_000, real_return: 0, withdrawal_rate: 0.04 });
-    expect(r.target_cents).toBe(60_000_000);
-    expect(r.months).toBe(600); // 600.000 € a 1.000 €/mese senza rendimento
-    const already = fire({ annual_expenses_cents: 2_400_000, invested_cents: 70_000_000, monthly_saving_cents: 0, real_return: 0.03, withdrawal_rate: 0.04 });
-    expect(already.months).toBe(0);
-    expect(already.progress).toBe(1);
-    const never = fire({ annual_expenses_cents: 2_400_000, invested_cents: 0, monthly_saving_cents: 0, real_return: 0.03, withdrawal_rate: 0.04 });
-    expect(never.months).toBeNull();
-  });
-  it('PAC: senza rendimento il valore è il versato', () => {
-    const r = simulatePac({ initial_cents: 0, amount_cents: 25_000, every_months: 1, years: 10, annual_return: 0 });
-    expect(r.paid_cents).toBe(3_000_000);
-    expect(r.value_cents).toBe(3_000_000);
-    const g = simulatePac({ initial_cents: 0, amount_cents: 25_000, every_months: 1, years: 10, annual_return: 0.05 });
-    expect(g.value_cents).toBeGreaterThan(3_800_000);
-    expect(g.path).toHaveLength(11);
   });
 });
 

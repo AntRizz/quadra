@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { AccountSelect, Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery, Help } from './common';
+import { AccountSelect, AddButton, Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery, Help } from './common';
 import * as plan from '../domain/planRepo';
+import { listAccounts } from '../domain/repo';
 import { LOAN_FREQS, LOAN_KINDS, amortization, earlyRepayment, type AmortMethod, type LoanKind } from '../domain/plans';
 import { addMonths, formatDate, formatMonth, todayIso } from '../domain/dates';
-import { formatCents } from '../domain/money';
-import { ScopeField, useScopeValue } from './Business';
+import { formatCents } from './privacy';
 import { GoalPlanFields } from './Goals';
 import { goalPlans, goalProjection, setGoalPlan } from '../domain/month';
 import { CatIcon } from './icons';
@@ -12,16 +12,16 @@ import { CatIcon } from './icons';
 // ---------- Mutui e prestiti ----------
 
 export function LoansSection() {
-  const sc = useScopeValue();
-  const loans = useQuery((d) => plan.loansWithStatus(d).filter((l) => !sc || plan.loanScopeOf(d, l) === sc), [sc]);
+  const loans = useQuery((d) => plan.loansWithStatus(d));
   const [editing, setEditing] = useState<plan.LoanWithStatus | 'new' | null>(null);
   const [detail, setDetail] = useState<plan.LoanWithStatus | null>(null);
+  const names = useQuery((d) => new Map(listAccounts(d).map((a) => [a.id, a.name] as const)));
   const total = loans.reduce((s, l) => s + l.status.residual_cents, 0);
   return (
     <>
       <div className="page-head">
         <h2>Mutui e prestiti</h2>
-        <button className="btn small" onClick={() => setEditing('new')}>+ Aggiungi</button>
+        <AddButton label="Aggiungi un mutuo o prestito" text="Aggiungi" onClick={() => setEditing('new')} />
       </div>
       {!loans.length ? (
         <Empty>Inserisci mutuo, prestiti o finanziamenti: calcolo il piano di ammortamento, il debito residuo e le prossime rate.</Empty>
@@ -36,6 +36,7 @@ export function LoansSection() {
                   <div className="row-sub">
                     {l.status.paid}/{l.status.schedule.length} rate · {l.status.next ? `prossima ${formatDate(l.status.next.date)} ${formatCents(l.status.next.payment_cents)}` : 'estinto'}
                   </div>
+                  {l.status.next && <div className={`row-sub plan-acc ${l.account_id == null ? 'todo' : ''}`}>{l.account_id != null && names.get(l.account_id) ? `Rate da ${names.get(l.account_id)}` : 'Conto delle rate da scegliere'}</div>}
                 </div>
                 <Money cents={-l.status.residual_cents} />
               </button>
@@ -49,6 +50,26 @@ export function LoansSection() {
       {detail && <LoanDetail loan={detail} onClose={() => setDetail(null)} onEdit={() => { setEditing(detail); setDetail(null); }} />}
       {editing && <LoanEditor loan={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
     </>
+  );
+}
+
+/** Conto da cui escono le rate, subito in cima alla scheda: si cambia con un tocco e vale per tutte le rate. */
+function LoanAccount({ loan }: { loan: plan.LoanWithStatus }) {
+  const { db, toast } = useApp();
+  const current = useQuery((d) => d.get<{ account_id: number | null }>('SELECT account_id FROM loans WHERE id = ?', [loan.id])?.account_id ?? null, [loan.id]);
+  const own = useQuery((d) => d.get<{ n: number }>("SELECT COUNT(*) AS n FROM plan_accounts WHERE item_key LIKE ?", [`l${loan.id}-%`])?.n ?? 0, [loan.id]);
+  const set = (id: number | null) => {
+    db.transaction(() => {
+      db.run('UPDATE loans SET account_id = ? WHERE id = ?', [id, loan.id], false);
+      db.run('DELETE FROM plan_accounts WHERE item_key LIKE ?', [`l${loan.id}-%`], false);
+    });
+    toast(id ? 'Conto delle rate cambiato.' : 'Tolto il conto delle rate.');
+  };
+  return (
+    <Field label="Da quale conto escono le rate" hint={own ? `${own === 1 ? 'Una rata ha' : `${own} rate hanno`} un conto scelto a parte (da Piano › Scadenze): scegliendo qui tornano su questo.` : 'Vale per tutte le rate. Per cambiarlo a una sola rata, toccala in Piano › Scadenze.'} group>
+      <AccountSelect value={current} onChange={set} buttons />
+      {current != null && <button type="button" className="link small" onClick={() => set(null)}>Nessun conto</button>}
+    </Field>
   );
 }
 
@@ -93,11 +114,15 @@ function Prepay({ loan }: { loan: plan.LoanWithStatus }) {
 
 function LoanDetail({ loan, onClose, onEdit }: { loan: plan.LoanWithStatus; onClose: () => void; onEdit: () => void }) {
   const s = loan.status;
+  const { db, toast } = useApp();
   const matched = useQuery((d) => plan.paidInstallments(d, loan.id), [loan.id]);
+  // rate segnate "Fatto" a mano, senza movimento: si possono annullare
+  const marked = useQuery((d) => plan.markedInstallments(d, loan.id).filter((n) => !d.get('SELECT 1 FROM transactions WHERE plan_ref = ?', [`l:${loan.id}:${n}`])), [loan.id]);
   const [all, setAll] = useState(false);
   const rows = all ? s.schedule : s.schedule.slice(Math.max(0, s.paid - 2), s.paid + 12);
   return (
     <Sheet title={loan.name} onClose={onClose}>
+      <LoanAccount loan={loan} />
       <div className="kpis">
         <div className="kpi"><span className="kpi-label">Debito residuo</span><span className="kpi-value"><Money cents={s.residual_cents} /></span></div>
         <div className="kpi"><span className="kpi-label">Rata</span><span className="kpi-value"><Money cents={(s.next ?? s.schedule[s.schedule.length - 1]).payment_cents} /></span></div>
@@ -116,7 +141,7 @@ function LoanDetail({ loan, onClose, onEdit }: { loan: plan.LoanWithStatus; onCl
           <tbody>
             {rows.map((r) => (
               <tr key={r.n} className={r.n <= s.paid ? 'paid' : r.n === s.paid + 1 ? 'next' : ''}>
-                <td>{r.n}{matched.has(r.n) ? <span className="paid-mark" title="Pagamento trovato nei movimenti"> ✓</span> : null}</td>
+                <td>{r.n}{matched.has(r.n) ? <span className="paid-mark" title="Rata pagata"> ✓</span> : null}</td>
                 <td>{formatDate(r.date)}</td>
                 <td>{formatCents(r.payment_cents)}</td>
                 <td>{formatCents(r.principal_cents)}</td>
@@ -127,7 +152,20 @@ function LoanDetail({ loan, onClose, onEdit }: { loan: plan.LoanWithStatus; onCl
           </tbody>
         </table>
       </div>
-      {matched.size > 0 && <p className="muted small">✓ = pagamento trovato tra i movimenti importati ({matched.size} rate).</p>}
+      {matched.size > 0 && <p className="muted small">✓ = rata pagata: trovata tra i movimenti o segnata con &ldquo;Fatto&rdquo; ({matched.size} rate).</p>}
+      {marked.length > 0 && (
+        <ul className="list">
+          {marked.map((n) => (
+            <li key={n} className="row">
+              <div>
+                <div className="row-title">Rata {n}/{s.schedule.length} segnata pagata a mano</div>
+                <div className="row-sub">{s.schedule[n - 1] ? formatDate(s.schedule[n - 1].date) : ''} · il movimento non è ancora arrivato</div>
+              </div>
+              <button className="btn small" onClick={() => { plan.unmarkInstallment(db, loan.id, n); toast(`Rata ${n} di nuovo da pagare.`); }}>Annulla</button>
+            </li>
+          ))}
+        </ul>
+      )}
       {!all && s.schedule.length > rows.length && <button className="btn small" onClick={() => setAll(true)}>Mostra tutte le {s.schedule.length} rate</button>}
       {s.residual_cents > 0 && <Prepay loan={loan} />}
       <div className="actions">
@@ -137,7 +175,7 @@ function LoanDetail({ loan, onClose, onEdit }: { loan: plan.LoanWithStatus; onCl
   );
 }
 
-export function LoanEditor({ loan, onClose, defaultScope }: { loan: plan.LoanWithStatus | null; onClose: () => void; defaultScope?: 'casa' | 'impresa' }) {
+export function LoanEditor({ loan, onClose }: { loan: plan.LoanWithStatus | null; onClose: () => void }) {
   const { db } = useApp();
   const [name, setName] = useState(loan?.name ?? '');
   const [kind, setKind] = useState<LoanKind>(loan?.kind ?? 'mutuo');
@@ -151,8 +189,6 @@ export function LoanEditor({ loan, onClose, defaultScope }: { loan: plan.LoanWit
   const [account, setAccount] = useState<number | null>(loan?.account_id ?? null);
   const [notes, setNotes] = useState(loan?.notes ?? '');
   const [freq, setFreq] = useState<number>(loan?.freq ?? 1);
-  const [scope, setScope] = useState<'casa' | 'impresa'>(loan?.scope ?? defaultScope ?? 'casa');
-  const hasBiz = useQuery((d) => d.getMeta('business_profile') != null);
   const [error, setError] = useState<string | null>(null);
 
   const p = inputToCents(principal);
@@ -166,7 +202,7 @@ export function LoanEditor({ loan, onClose, defaultScope }: { loan: plan.LoanWit
   function save() {
     if (!name.trim()) return setError('Dai un nome (es. Mutuo casa).');
     if (!preview || !p) return setError('Controlla capitale, tasso, durata e data della prima rata.');
-    plan.saveLoan(db, { name, kind, lender, principal_cents: p, annual_rate: r, first_date: first, months, method, account_id: account, notes, freq, scope: hasBiz ? scope : null }, loan?.id);
+    plan.saveLoan(db, { name, kind, lender, principal_cents: p, annual_rate: r, first_date: first, months, method, account_id: account, notes, freq, scope: loan?.scope ?? null }, loan?.id);
     onClose();
   }
 
@@ -183,15 +219,10 @@ export function LoanEditor({ loan, onClose, defaultScope }: { loan: plan.LoanWit
         <Field label={`Durata (${unit})`}><input inputMode="decimal" value={years} onChange={(e) => setYears(e.target.value)} placeholder={unit === 'anni' ? '25' : '60'} /></Field>
         <Field label="Unità" group><Segmented label="Unità" value={unit} onChange={setUnit} options={[{ value: 'anni', label: 'anni' }, { value: 'mesi', label: 'mesi' }]} /></Field>
       </div>
-      <Field label="Data della prima rata"><input type="date" value={first} onChange={(e) => setFirst(e.target.value)} /></Field>
+      <Field label="Data della prima rata"><input type="date" value={first} onChange={(e) => e.target.value && setFirst(e.target.value)} /></Field>
       <Field label="Rate" group hint="Molti prestiti agrari hanno rate semestrali o annuali.">
         <Segmented label="Frequenza delle rate" value={freq} onChange={setFreq} options={LOAN_FREQS.map((f) => ({ value: f.value, label: f.label }))} />
       </Field>
-      {hasBiz && (
-        <Field label="Di chi è" group>
-          <Segmented label="Di chi è il finanziamento" value={scope} onChange={setScope} options={[{ value: 'casa', label: '🏠 Casa' }, { value: 'impresa', label: '🚜 Impresa' }]} />
-        </Field>
-      )}
       <Field label="Ammortamento" group hint="Quasi tutti i mutui e prestiti in Italia sono alla francese (rata costante).">
         <Segmented label="Ammortamento" value={method} onChange={setMethod} options={[{ value: 'francese', label: 'Francese (rata fissa)' }, { value: 'italiano', label: 'Italiano' }]} />
       </Field>
@@ -215,8 +246,7 @@ export function LoanEditor({ loan, onClose, defaultScope }: { loan: plan.LoanWit
 // ---------- Salvadanai ----------
 
 export function GoalsSection() {
-  const sc = useScopeValue();
-  const goals = useQuery((d) => plan.listGoals(d, sc), [sc]);
+  const goals = useQuery((d) => plan.listGoals(d, null));
   const plans = useQuery((d) => goalPlans(d));
   const [editing, setEditing] = useState<plan.Goal | 'new' | null>(null);
   const [moving, setMoving] = useState<plan.Goal | null>(null);
@@ -224,10 +254,10 @@ export function GoalsSection() {
     <>
       <div className="page-head">
         <h2>Obiettivi</h2>
-        <button className="btn small" onClick={() => setEditing('new')}>+ Aggiungi</button>
+        <AddButton label="Aggiungi un obiettivo" text="Aggiungi" onClick={() => setEditing('new')} />
       </div>
       {!goals.length ? (
-        <GoalQuickStart onPick={(n) => setEditing({ id: 0, name: n, target_cents: 0, target_date: null, archived: 0, saved_cents: 0, scope: sc ?? 'casa' })} />
+        <GoalQuickStart onPick={(n) => setEditing({ id: 0, name: n, target_cents: 0, target_date: null, archived: 0, saved_cents: 0, scope: 'casa' })} />
       ) : (
         <ul className="list card">
           {goals.map((g) => {
@@ -243,7 +273,7 @@ export function GoalsSection() {
                     {formatCents(g.saved_cents)} di {formatCents(g.target_cents)} ({Math.round(p * 100)}%)
                     {g.target_date ? ` · entro ${formatDate(g.target_date)}` : ''}
                     {pr.plan ? ` · ${formatCents(pr.plan.monthly_cents)}/mese il ${pr.plan.day}` : need ? ` · servono ${formatCents(need)}/mese` : ''}
-                    {pr.eta && g.saved_cents < g.target_cents ? ` · ci arrivi a ${formatMonth(pr.eta.slice(0, 7))}` : g.saved_cents >= g.target_cents ? ' · raggiunto 🎉' : ''}
+                    {pr.eta && g.saved_cents < g.target_cents ? ` · ci arrivi a ${formatMonth(pr.eta.slice(0, 7))}` : g.saved_cents >= g.target_cents ? ' · raggiunto' : ''}
                   </div>
                 </button>
                 <button className="btn small" onClick={() => setMoving(g)}>± Versa</button>
@@ -252,7 +282,7 @@ export function GoalsSection() {
           })}
         </ul>
       )}
-      {editing && <GoalEditor goal={editing === 'new' ? null : editing} defaultScope={sc ?? 'casa'} onClose={() => setEditing(null)} />}
+      {editing && <GoalEditor goal={editing === 'new' ? null : editing} defaultScope="casa" onClose={() => setEditing(null)} />}
       {moving && <GoalMove goal={moving} onClose={() => setMoving(null)} />}
     </>
   );
@@ -260,7 +290,7 @@ export function GoalsSection() {
 
 function GoalEditor({ goal, onClose, defaultScope }: { goal: plan.Goal | null; onClose: () => void; defaultScope: 'casa' | 'impresa' }) {
   const { db } = useApp();
-  const [scope, setScope] = useState<'casa' | 'impresa'>(goal?.scope ?? defaultScope);
+  const scope = goal?.scope ?? defaultScope;
   const [name, setName] = useState(goal?.name ?? '');
   const [target, setTarget] = useState(goal?.target_cents ? centsToInput(goal.target_cents) : '');
   const [date, setDate] = useState(goal?.target_date ?? '');
@@ -286,8 +316,7 @@ function GoalEditor({ goal, onClose, defaultScope }: { goal: plan.Goal | null; o
         <Field label="Entro (facoltativo)"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
       </div>
       <GoalPlanFields goal={goal} monthly={monthly} day={day} onMonthly={setMonthly} onDay={setDay} target={inputToCents(target)} date={date} />
-      <ScopeField value={scope} onChange={(v) => setScope(v ?? 'casa')} />
-      <div className="help-inline"><Help>Ogni mese, il giorno scelto, Quadra mette da parte la quota nell&rsquo;obiettivo e la toglie da &ldquo;Ti restano da spendere&rdquo;. È un accantonamento: non sposta soldi tra i conti. Consiglio diffuso: un fondo emergenze pari a 3–6 mesi di spese.</Help></div>
+      <div className="help-inline"><Help>Ogni mese, il giorno scelto, Quadra mette da parte la quota nell&rsquo;obiettivo. È un accantonamento: non sposta soldi tra i conti. Consiglio diffuso: un fondo emergenze pari a 3–6 mesi di spese.</Help></div>
       {error && <p className="error">{error}</p>}
       <div className="actions">
         {goal?.id ? <button className="btn danger" onClick={() => { if (window.confirm('Eliminare questo obiettivo?')) { plan.deleteGoal(db, goal.id); onClose(); } }}>Elimina</button> : null}

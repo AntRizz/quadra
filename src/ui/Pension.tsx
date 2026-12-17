@@ -4,7 +4,7 @@ import { Columns, Donut, LineChart } from './charts';
 import { deletePensionStatement, netContributions, pensionStatements, positionTotal, savePensionStatement, type PensionStatement } from '../domain/pension';
 import { listValuations } from '../domain/investRepo';
 import { formatDate, todayIso } from '../domain/dates';
-import { formatCents } from '../domain/money';
+import { formatCents } from './privacy';
 
 type Tab = 'posizione' | 'ripartizione' | 'versamenti' | 'tempo';
 
@@ -113,7 +113,7 @@ function PensionForm({ accountId, start, onDone }: { accountId: number; start: P
   return (
     <>
       <h3>Riepilogo dal rendiconto<Help text="Copia le voci dall'area riservata del fondo (sezione Posizione). Il totale diventa il valore del fondo; il lordo versamenti diventa il versato." /></h3>
-      <Field label="Riepilogo al"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+      <Field label="Riepilogo al"><input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} /></Field>
       <div className="grid2">
         <Field label="Aderente (€)"><input inputMode="decimal" value={f.aderente} onChange={set('aderente')} /></Field>
         <Field label="Azienda (€)"><input inputMode="decimal" value={f.azienda} onChange={set('azienda')} /></Field>

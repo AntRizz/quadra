@@ -1,0 +1,41 @@
+name: Bug
+description: Qualcosa non funziona o un calcolo non torna.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "Mai cifre, nomi o file reali: copri i dati negli screenshot o usa numeri inventati."
+  - type: textarea
+    id: vedo
+    attributes:
+      label: Cosa vedi
+      description: Cosa succede, con uno screenshot se puoi.
+    validations:
+      required: true
+  - type: textarea
+    id: atteso
+    attributes:
+      label: Cosa ti aspettavi
+    validations:
+      required: true
+  - type: textarea
+    id: passi
+    attributes:
+      label: Come rifarlo
+      placeholder: "1. Apri Piano › Abbonamenti\n2. ...\n"
+  - type: dropdown
+    id: dove
+    attributes:
+      label: Dove
+      options: [App Android, Sito, iPhone, Non so]
+  - type: input
+    id: versione
+    attributes:
+      label: Versione
+      description: Altro › Novità della versione
+      placeholder: "1.13.0"
+  - type: dropdown
+    id: urgenza
+    attributes:
+      label: Quanto è urgente
+      options: [Blocca l'uso, Mi serve presto, Quando capita]

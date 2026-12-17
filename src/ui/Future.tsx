@@ -4,7 +4,7 @@ import { LineChart } from './charts';
 import { positions, priceHistory, type AssetClass } from '../domain/holdings';
 import { ASSUMPTIONS, SHOCKS, blendAssumption, simulate, type Shock } from '../domain/scenarios';
 import { addMonths, formatDate, todayIso } from '../domain/dates';
-import { formatCents } from '../domain/money';
+import { formatCents } from './privacy';
 
 const YEARS = [1, 3, 5, 10, 20, 30];
 const pct = (x: number) => `${(x * 100).toLocaleString('it-IT', { maximumFractionDigits: 1 })}%`;

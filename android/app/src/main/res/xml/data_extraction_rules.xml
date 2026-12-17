@@ -5,8 +5,10 @@
 <data-extraction-rules>
     <cloud-backup>
         <include domain="file" path="quadra-archivio.finbak" />
+        <include domain="file" path="profili/" />
     </cloud-backup>
     <device-transfer>
         <include domain="file" path="quadra-archivio.finbak" />
+        <include domain="file" path="profili/" />
     </device-transfer>
 </data-extraction-rules>

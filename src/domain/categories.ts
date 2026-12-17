@@ -138,6 +138,8 @@ export const EXTRA_CATEGORIES: CategorySeed[] = [
   { name: 'Viaggi', kind: 'uscita', children: [{ name: 'Voli' }, { name: 'Alloggi' }, { name: 'Treni e bus' }, { name: 'Noleggio auto' }, { name: 'Esperienze e tour' }] },
   { name: 'Tecnologia', kind: 'uscita', children: [{ name: 'Smartphone e accessori' }, { name: 'Computer' }, { name: 'App e software' }, { name: 'Cloud e servizi online' }] },
   { name: 'Debiti e finanziamenti', kind: 'uscita', children: [{ name: 'Rate PayPal e Klarna' }] },
+  // 1.14: spese pagate con buoni pasto e voucher welfare (categoria automatica dei conti a buoni)
+  { name: 'Spese con buoni', kind: 'uscita', children: [{ name: 'Buoni pasto' }, { name: 'Welfare' }] },
   { name: 'Risparmio e investimenti', kind: 'uscita', children: [{ name: 'Conto deposito' }, { name: 'Criptovalute' }, { name: 'Salvadanaio' }] },
   { name: 'Assicurazioni', kind: 'uscita', children: [{ name: 'Viaggio' }, { name: 'Animali' }] },
   { name: 'Varie', kind: 'uscita', children: [{ name: 'Spese postali' }, { name: 'Giochi e lotterie' }, { name: 'Feste e ricorrenze' }] },

@@ -3,7 +3,7 @@ import { listAccounts, type AccountWithBalance } from './repo';
 import { daysBetween, todayIso } from './dates';
 import { marketValue } from './investRepo';
 import * as st from './stats';
-import type { Scope } from './types';
+import { isLiquid, type Scope } from './types';
 
 export interface MonthFlow {
   month: string;
@@ -31,7 +31,6 @@ export interface Dashboard {
   currentMonth: string;
 }
 
-const LIQUID = new Set(['conto', 'carta', 'prepagata', 'contanti', 'pagamenti', 'risparmio']);
 
 /** Ultimi n mesi (incluso il corrente) come "AAAA-MM". */
 export function lastMonths(n: number, today = todayIso()): string[] {
@@ -97,7 +96,7 @@ export function buildDashboard(db: Db, today = todayIso(), scope?: Scope | 'tutt
   const anchor = latest && latest.slice(0, 7) < today.slice(0, 7) ? latest : today;
   const months = lastMonths(6, anchor);
   const currentMonth = months[months.length - 1];
-  const liquidity = accounts.filter((a) => LIQUID.has(a.kind) && a.currency === 'EUR').reduce((s, a) => s + a.balance_cents, 0);
+  const liquidity = accounts.filter((a) => isLiquid(a) && a.currency === 'EUR').reduce((s, a) => s + a.balance_cents, 0);
   const investments = accounts.filter((a) => a.kind === 'investimenti' && a.currency === 'EUR').reduce((s, a) => s + marketValue(db, a), 0);
   const uncategorized = Number(
     db.get<{ n: number }>('SELECT COUNT(*) AS n FROM transactions WHERE category_id IS NULL AND is_transfer = 0')?.n ?? 0,

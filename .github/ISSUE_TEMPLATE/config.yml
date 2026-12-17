@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Come lavoriamo su Quadra
+    url: https://github.com/AntRizz/quadra/blob/main/docs/COME-LAVORIAMO.md
+    about: Il metodo, chi decide cosa e la definizione di "fatto".

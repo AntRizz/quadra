@@ -1,9 +1,11 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { hapticSelect } from '../platform/haptics';
+import { Inbox } from 'lucide-react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Db } from '../db/database';
 import type { Session } from './session';
-import { formatCents } from '../domain/money';
+import { formatCents } from './privacy';
 import { categoryOptions, listAccounts, listCategories } from '../domain/repo';
-import { CatIcon } from './icons';
+import { AccountKindIcon, CatIcon } from './icons';
 
 interface AppCtx {
   session: Session;
@@ -35,9 +37,41 @@ export function useQuery<T>(fn: (db: Db) => T, deps: unknown[] = []): T {
   return useMemo(() => fn(db), [db, version, ...deps]);
 }
 
-export function Money({ cents, currency, signed }: { cents: number; currency?: string; signed?: boolean }) {
+/**
+ * Numero grande che cambia (altro periodo, altri conti): scorre fino al nuovo valore in meno di mezzo secondo.
+ * Alla prima comparsa resta fermo; con "riduci movimento" non si muove mai.
+ */
+function useCountUp(target: number, on: boolean): number {
+  const [v, setV] = useState(target);
+  const from = useRef(target);
+  useEffect(() => {
+    const start = from.current;
+    from.current = target;
+    const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!on || still || start === target || typeof requestAnimationFrame !== 'function') { setV(target); return; }
+    const t0 = performance.now(), dur = 420;
+    let raf = 0;
+    const step = (t: number) => {
+      const k = Math.min(1, (t - t0) / dur);
+      const e = 1 - Math.pow(1 - k, 3);
+      setV(Math.round(start + (target - start) * e));
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [target, on]);
+  return on ? v : target;
+}
+
+/** Importo a schermo. big: numero grande dei riquadri, con i centesimi più piccoli (5.176<small>,02 €</small>). */
+export function Money({ cents, currency, signed, big }: { cents: number; currency?: string; signed?: boolean; big?: boolean }) {
   const cls = cents < 0 ? 'neg' : cents > 0 && signed ? 'pos' : '';
-  return <span className={`money ${cls}`}>{signed && cents > 0 ? '+' : ''}{formatCents(cents, currency)}</span>;
+  const shownCents = useCountUp(cents, !!big);
+  const text = `${signed && cents > 0 ? '+' : ''}${formatCents(shownCents, currency)}`;
+  const cut = big ? text.lastIndexOf(',') : -1;
+  if (cut < 0) return <span className={`money ${cls}`}>{text}</span>;
+  const finalText = `${signed && cents > 0 ? '+' : ''}${formatCents(cents, currency)}`;
+  return <span className={`money big ${cls}`} aria-label={finalText}><span aria-hidden="true">{text.slice(0, cut)}</span><span className="money-cents" aria-hidden="true">{text.slice(cut)}</span></span>;
 }
 
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
@@ -80,13 +114,41 @@ export function CategorySelect({ value, onChange, allowEmpty = true, kind, extra
   return <Picker value={value} options={options} onChange={onChange} title={label} placeholder="Scegli la categoria" searchable chips />;
 }
 
-export function AccountSelect({ value, onChange, allowAll, placeholder }: { value: number | null; onChange: (id: number | null) => void; allowAll?: boolean; placeholder?: string }) {
-  const accounts = useQuery((db) => listAccounts(db));
+/** buttons: i conti sempre come pulsanti visibili, anche se sono tanti (scelta del conto nell'import). */
+export function AccountSelect({ value, onChange, allowAll, placeholder, buttons, exclude, currency }: { value: number | null; onChange: (id: number | null) => void; allowAll?: boolean; placeholder?: string; buttons?: boolean; exclude?: number | null; currency?: string }) {
+  const accounts = useQuery((db) => listAccounts(db)).filter((a) => a.id !== exclude && (!currency || a.currency === currency || a.id === value));
   const options: PickOption<number | null>[] = [
     ...(allowAll || placeholder ? [{ value: null, label: placeholder ?? 'Tutti i conti' }] : []),
     ...accounts.map((a) => ({ value: a.id, label: a.name, sub: [a.institution, formatCents(a.balance_cents, a.currency)].filter(Boolean).join(' · ') })),
   ];
+  if (buttons) return <AccountButtons accounts={accounts} value={value} onChange={onChange} />;
   return <Picker value={value} options={options} onChange={onChange} title="Conto" placeholder={placeholder ?? 'Scegli il conto'} />;
+}
+
+/** Conti come bottoni in una striscia che scorre di lato (come quella del cruscotto), uno solo acceso. */
+function AccountButtons({ accounts, value, onChange }: { accounts: ReturnType<typeof listAccounts>; value: number | null; onChange: (id: number | null) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  // il conto acceso resta visibile anche se è in fondo alla striscia
+  useEffect(() => {
+    const on = ref.current?.querySelector<HTMLElement>('.acc-chip.on');
+    const strip = ref.current;
+    if (on && strip) strip.scrollLeft = Math.max(0, on.offsetLeft - strip.offsetLeft - 16);
+  }, [value]);
+  return (
+    <div className="acc-strip-wrap acc-pick-wrap">
+      <div className="acc-strip" role="radiogroup" aria-label="Conto" ref={ref}>
+        {accounts.map((a) => {
+          const on = a.id === value;
+          return (
+            <button key={a.id} type="button" role="radio" aria-checked={on} aria-label={a.name} className={`acc-chip acc-pick ${on ? 'on' : ''}`} onClick={() => { if (!on) hapticSelect(); onChange(a.id); }} style={a.color ? { ['--acc' as string]: a.color } : undefined}>
+              <span className="acc-chip-name"><AccountKindIcon kind={a.kind} size={14} />{a.name}</span>
+              <span className="acc-chip-val">{formatCents(a.balance_cents, a.currency)}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
 
 // ---------- Scelte con pulsanti (al posto delle tendine) ----------
@@ -102,7 +164,7 @@ export interface PickOption<T> {
 }
 
 /** Pulsante che apre un pannello dal basso con le opzioni come pulsanti; con ricerca se le opzioni sono tante. */
-export function Picker<T>({ value, options, onChange, title, placeholder = 'Scegli', searchable, chips, id }: {
+export function Picker<T>({ value, options, onChange, title, placeholder = 'Scegli', searchable, chips, id, inline }: {
   value: T;
   options: PickOption<T>[];
   onChange: (v: T) => void;
@@ -111,12 +173,14 @@ export function Picker<T>({ value, options, onChange, title, placeholder = 'Sceg
   searchable?: boolean;
   chips?: boolean;
   id?: string;
+  /** sempre pulsanti visibili, senza pannello */
+  inline?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const current = options.find((o) => o.value === value);
   // poche scelte senza gruppi: bottoni subito visibili, niente pannello da aprire
-  if (options.length <= 5 && !options.some((o) => o.group) && options.every((o) => (o.short ?? o.label).length <= 28)) {
+  if (inline || options.length <= 5 && !options.some((o) => o.group) && options.every((o) => (o.short ?? o.label).length <= 28)) {
     return (
       <div className="chip-row" role="radiogroup" aria-label={title} id={id}>
         {options.map((o, i) => (
@@ -186,7 +250,7 @@ export function Segmented<T extends string | number>({ value, options, onChange,
   return (
     <div className="segmented" role="radiogroup" aria-label={label}>
       {options.map((o) => (
-        <button key={String(o.value)} type="button" role="radio" aria-checked={o.value === value} className={o.value === value ? 'on' : ''} onClick={() => onChange(o.value)}>
+        <button key={String(o.value)} type="button" role="radio" aria-checked={o.value === value} className={o.value === value ? 'on' : ''} onClick={() => { if (o.value !== value) hapticSelect(); onChange(o.value); }}>
           {o.label}
         </button>
       ))}
@@ -236,8 +300,14 @@ export function Toggle({ label, checked, onChange, sub }: { label: ReactNode; ch
   );
 }
 
+/** Stato vuoto: un'icona tenue in un cerchio e una frase che dice cosa fare. */
 export function Empty({ children }: { children: ReactNode }) {
-  return <div className="empty">{children}</div>;
+  return (
+    <div className="empty">
+      <span className="empty-ico" aria-hidden="true"><Inbox size={22} strokeWidth={1.6} /></span>
+      <div>{children}</div>
+    </div>
+  );
 }
 
 /** Converte il testo digitato in un importo in centesimi (accetta "12,50" e "12.50"). */
@@ -258,4 +328,32 @@ export function centsToInput(c: number): string {
 export function AccountDot({ color }: { color?: string | null }) {
   if (!color) return null;
   return <span className="acc-dot" style={{ background: color }} aria-hidden="true" />;
+}
+
+/**
+ * Pulsante "aggiungi" compatto: un + tondo accanto al titolo della sezione, con la parola sotto
+ * (come Seleziona in Movimenti). Al posto dei vecchi pulsanti "+ Aggiungi" larghi.
+ */
+export function AddButton({ label, onClick, text }: { label: string; onClick: () => void; text?: string }) {
+  return (
+    <button type="button" className="icon-btn labeled add-btn" onClick={onClick} aria-label={label} title={label}>
+      <span className="add-plus" aria-hidden="true">+</span>
+      {text && <span className="icon-label">{text}</span>}
+    </button>
+  );
+}
+
+const REC_SHORT: Record<string, string> = { mensile: '1M', bimestrale: '2M', trimestrale: '3M', semestrale: '6M', annuale: '1A' };
+
+/** "Ogni quanto", con la stessa barra dei periodi usata nel resto dell'app (1M, 2M, 3M, 6M, 1A). */
+export function RecurrenceBar<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[] }) {
+  return (
+    <div className="period-bar" role="radiogroup" aria-label="Ogni quanto">
+      {options.map((o) => (
+        <button key={o.value} type="button" role="radio" aria-checked={value === o.value} aria-label={o.label} className={value === o.value ? 'on' : ''} onClick={() => onChange(o.value)}>
+          {REC_SHORT[o.value] ?? o.label}
+        </button>
+      ))}
+    </div>
+  );
 }

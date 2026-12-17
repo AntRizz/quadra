@@ -213,11 +213,20 @@ export interface Reminder {
   notes: string | null;
   done: number; // 1 = scadenza singola già sbrigata
   scope?: 'casa' | 'impresa' | null; // vuoto = dal conto o dalla categoria
+  /** 'abbonamento' = inserito o seguito nella sezione Abbonamenti */
+  kind?: string | null;
+  /** esercente degli addebiti riconosciuti dall'import a cui è collegato */
+  sub_key?: string | null;
+  /** abbonamento interrotto: data dell'ultimo pagamento (dopo non scade più) */
+  end_date?: string | null;
+  /** affitti e noleggi: dettagli del contratto (JSON) */
+  details?: string | null;
 }
 
 /** Date in cui scade il promemoria nell'intervallo [from, to]. */
-export function occurrences(r: Pick<Reminder, 'due_date' | 'recurrence' | 'done'>, from: string, to: string): string[] {
+export function occurrences(r: Pick<Reminder, 'due_date' | 'recurrence' | 'done' | 'end_date'>, from: string, to0: string): string[] {
   if (r.done) return [];
+  const to = r.end_date && r.end_date < to0 ? r.end_date : to0;
   const step = recMonths(r.recurrence);
   if (!step) return r.due_date >= from && r.due_date <= to ? [r.due_date] : [];
   const day = Number(r.due_date.slice(8, 10));
@@ -229,9 +238,11 @@ export function occurrences(r: Pick<Reminder, 'due_date' | 'recurrence' | 'done'
 }
 
 /** Dopo il pagamento: la scadenza ricorrente passa alla prossima, quella singola si chiude. */
-export function nextDue(r: Pick<Reminder, 'due_date' | 'recurrence'>): string | null {
+export function nextDue(r: Pick<Reminder, 'due_date' | 'recurrence' | 'end_date'>): string | null {
   const step = recMonths(r.recurrence);
-  return step ? addMonths(r.due_date, step, Number(r.due_date.slice(8, 10))) : null;
+  const next = step ? addMonths(r.due_date, step, Number(r.due_date.slice(8, 10))) : null;
+  // abbonamento interrotto: dopo l'ultimo pagamento non ci sono altre scadenze
+  return next && r.end_date && next > r.end_date ? null : next;
 }
 
 /** Scadenze proposte all'utente (contesto italiano): basta confermare data e importo. */

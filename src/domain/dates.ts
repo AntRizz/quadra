@@ -38,6 +38,13 @@ export function parseDate(input: unknown, order: 'dmy' | 'mdy' = 'dmy'): string 
   return null;
 }
 
+/** true se è una data vera "AAAA-MM-GG" (non vuota, non 31/02). */
+export function isIsoDate(s: unknown): s is string {
+  if (typeof s !== 'string') return false;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  return !!m && toIso(+m[1], +m[2], +m[3]) === s;
+}
+
 export function todayIso(): string {
   const d = new Date();
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;

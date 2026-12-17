@@ -1,5 +1,5 @@
 // Dati di esempio per provare Quadra senza importare nulla: una famiglia inventata, sei mesi di movimenti,
-// un mutuo, scadenze, budget (uno con riporto), un salvadanaio, un portafoglio titoli e uno scontrino diviso. Vivono solo in memoria: niente viene salvato sul telefono.
+// un mutuo, scadenze, budget (uno con riporto), un salvadanaio, un portafoglio titoli, i buoni pasto e uno scontrino diviso. Vivono solo in memoria: niente viene salvato sul telefono.
 import type { Db } from '../db/database';
 import { addDays, addMonths } from './dates';
 import { addTransaction, createAccount, detectTransfers } from './repo';
@@ -7,6 +7,7 @@ import { addGoalMove, saveGoal, saveLoan, saveReminder, setBudget, setBudgetRoll
 import { addOp, setPrice } from './holdings';
 import { setValuation } from './investRepo';
 import { splitTransaction } from './splits';
+import { addVoucherMove, setOpeningVouchers } from './vouchers';
 
 function catId(db: Db, name: string): number | null {
   return db.get<{ id: number }>('SELECT id FROM categories WHERE name = ? ORDER BY id LIMIT 1', [name])?.id ?? null;
@@ -97,6 +98,17 @@ export function seedDemo(db: Db, today: string): void {
   if (risto) {
     setBudget(db, risto, 100_00);
     setBudgetRollover(db, risto, true, ym(addMonths(today, -3)));
+  }
+  // buoni pasto da 8 €: 18 al mese con lo stipendio, spesi a 2-3 alla volta al supermercato
+  const bp = createAccount(db, { name: 'Buoni pasto', kind: 'buoni', opening_balance_cents: 12 * 8_00, opening_date: start });
+  setOpeningVouchers(db, bp, 'pasto', 8_00, 12);
+  for (let i = 0; i <= 6; i++) {
+    const m = ym(addMonths(start, i));
+    if (day(m, 27) <= today) addVoucherMove(db, { account_id: bp, date: day(m, 27), count: 18, direction: 'carico' });
+    for (let w = 0; w < 4; w++) {
+      const d = day(m, 6 + w * 7);
+      if (d <= today) addVoucherMove(db, { account_id: bp, date: d, count: 2 + (w % 2), direction: 'spesa', description: 'Supermercato con buoni' });
+    }
   }
   const g = saveGoal(db, { name: 'Vacanze estive', target_cents: 1500_00, target_date: `${Number(today.slice(0, 4)) + 1}-07-01`, scope: 'casa' });
   addGoalMove(db, g, 400_00, addDays(today, -20), 'Primo accantonamento');

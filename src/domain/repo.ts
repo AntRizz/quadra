@@ -4,7 +4,7 @@ import { categorize, merchantKey, ruleMatches, type DictionaryResolver, type His
 import { dictionaryMatches } from './dictionary';
 import { EXTRA_CATEGORIES } from './categories';
 import { findTransferPairs, type TransferCandidate } from './transfers';
-import { addDays } from './dates';
+import { addDays, isIsoDate } from './dates';
 import { businessCategories, isAgricultural, type BusinessProfile } from './business';
 import type { Account, AccountKind, Category, CategorySource, Direction, MatchType, Rule, Scope, Transaction } from './types';
 
@@ -45,21 +45,31 @@ export interface AccountInput {
   scope?: Scope;
   color?: string | null;
   note?: string | null;
+  /** Conta nella liquidità: true/false, null = secondo il tipo, assente = non cambia. */
+  liquid?: boolean | null;
 }
+
+const liquidValue = (v: boolean | null | undefined) => (v == null ? null : v ? 1 : 0);
 
 export function createAccount(db: Db, a: AccountInput): number {
   return db.run(
-    'INSERT INTO accounts (name, kind, institution, currency, opening_balance_cents, opening_date, scope, color, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [a.name.trim(), a.kind, a.institution ?? null, a.currency ?? 'EUR', a.opening_balance_cents ?? 0, a.opening_date ?? null, a.scope ?? 'casa', a.color ?? null, a.note?.trim() || null],
+    'INSERT INTO accounts (name, kind, institution, currency, opening_balance_cents, opening_date, scope, color, note, liquid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [a.name.trim(), a.kind, a.institution ?? null, a.currency ?? 'EUR', a.opening_balance_cents ?? 0, a.opening_date ?? null, a.scope ?? 'casa', a.color ?? null, a.note?.trim() || null, liquidValue(a.liquid)],
   );
 }
 
 export function updateAccount(db: Db, id: number, a: AccountInput & { archived?: boolean }) {
+  const prev = db.get<{ ob: number; od: string | null }>('SELECT opening_balance_cents AS ob, opening_date AS od FROM accounts WHERE id = ?', [id]);
+  // saldo iniziale riscritto a mano: il vecchio punto fermo preso dal saldo scritto non vale più
+  if (prev && (Number(prev.ob) !== (a.opening_balance_cents ?? 0) || prev.od !== (a.opening_date ?? null))) {
+    db.run('DELETE FROM import_batches WHERE account_id = ? AND file_name = ? AND rows_total = 0', [id, OPENING_ANCHOR_FILE]);
+  }
   db.run(
     `UPDATE accounts SET name = ?, kind = ?, institution = ?, currency = ?, opening_balance_cents = ?, opening_date = ?, archived = ?, scope = ?, color = ?, note = ?
       WHERE id = ?`,
     [a.name.trim(), a.kind, a.institution ?? null, a.currency ?? 'EUR', a.opening_balance_cents ?? 0, a.opening_date ?? null, a.archived ? 1 : 0, a.scope ?? 'casa', a.color ?? null, a.note?.trim() || null, id],
   );
+  if (a.liquid !== undefined) db.run('UPDATE accounts SET liquid = ? WHERE id = ?', [liquidValue(a.liquid), id]);
 }
 
 export function deleteAccount(db: Db, id: number) {
@@ -124,11 +134,16 @@ export interface TxRow extends Transaction {
   tag_names?: string | null;
   warranty_until?: string | null;
   split_count?: number; // parti in cui è stato diviso (scontrino su più categorie)
+  shared_count?: number; // persone con cui è condiviso (spesa condivisa: quote degli altri)
 }
 
 export interface TxFilter {
   accountId?: number;
+  /** più conti insieme (la striscia dei conti scelti) */
+  accountIds?: number[];
   month?: string; // AAAA-MM
+  /** dal giorno (compreso), AAAA-MM-GG */
+  from?: string;
   categoryId?: number | 'nessuna';
   review?: boolean;
   search?: string;
@@ -143,6 +158,14 @@ export function listTransactions(db: Db, f: TxFilter = {}): TxRow[] {
   if (f.accountId) {
     where.push('t.account_id = ?');
     params.push(f.accountId);
+  }
+  if (f.accountIds?.length) {
+    where.push(`t.account_id IN (${f.accountIds.map(() => '?').join(',')})`);
+    params.push(...f.accountIds);
+  }
+  if (f.from) {
+    where.push('t.date >= ?');
+    params.push(f.from);
   }
   if (f.month) {
     where.push("substr(t.date, 1, 7) = ?");
@@ -170,7 +193,8 @@ export function listTransactions(db: Db, f: TxFilter = {}): TxRow[] {
             pa.name AS peer_account_name, a.scope AS acc_scope, c.scope AS cat_scope,
             (SELECT COUNT(*) FROM attachments x WHERE x.tx_id = t.id) AS att_count,
             (SELECT group_concat(g.name, ', ') FROM tx_tags tt JOIN tags g ON g.id = tt.tag_id WHERE tt.tx_id = t.id) AS tag_names,
-            (SELECT COUNT(*) FROM transactions st WHERE st.split_of = t.id) AS split_count
+            (SELECT COUNT(*) FROM transactions st WHERE st.split_of = t.id AND st.plan_ref IS NULL) AS split_count,
+            (SELECT COUNT(*) FROM transactions st WHERE st.split_of = t.id AND st.plan_ref LIKE 'p:%:o') AS shared_count
        FROM transactions t
        JOIN accounts a ON a.id = t.account_id
        LEFT JOIN categories c ON c.id = t.category_id
@@ -194,6 +218,7 @@ export interface ManualTxInput {
 }
 
 export function addTransaction(db: Db, t: ManualTxInput): number {
+  if (!isIsoDate(t.date)) throw new Error('Data del movimento non valida.');
   return db.run(
     `INSERT INTO transactions (account_id, date, amount_cents, description, category_id, category_source, notes)
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -202,12 +227,79 @@ export function addTransaction(db: Db, t: ManualTxInput): number {
 }
 
 export function updateTransaction(db: Db, id: number, t: Omit<ManualTxInput, 'account_id'>) {
+  if (!isIsoDate(t.date)) throw new Error('Data del movimento non valida.');
+  // movimento a buoni: importo e verso restano quelli dei buoni (quantità × valore)
+  const locked = db.get<{ amount_cents: number }>('SELECT amount_cents FROM transactions WHERE id = ? AND vouchers IS NOT NULL', [id]);
+  if (locked) t = { ...t, amount_cents: Number(locked.amount_cents) };
   db.run(
     `UPDATE transactions SET date = ?, amount_cents = ?, description = ?, category_id = ?,
             category_source = CASE WHEN ? IS NULL THEN NULL ELSE 'manuale' END, notes = ?, review = NULL
       WHERE id = ?`,
     [t.date, t.amount_cents, t.description.trim(), t.category_id, t.category_id, t.notes ?? null, id],
   );
+}
+
+export class MoveError extends Error {}
+
+/**
+ * Sposta un movimento su un altro conto (conto sbagliato): insieme alle sue parti (scontrino diviso,
+ * quote della spesa condivisa), così il totale resta unito. Il saldo dei due conti cambia come se
+ * il movimento fosse stato scritto subito sul conto giusto. Eccezione, come per l'import (1.4.2):
+ * un movimento importato da un file, più vecchio del saldo fissato di un conto, è già dentro quel
+ * saldo e lì resta solo nello storico; il saldo fissato non cambia.
+ * Restituisce quanti movimenti ha spostato e se il saldo di qualche conto è rimasto fermo.
+ */
+export function moveTransaction(db: Db, id: number, toAccount: number): { moved: number; history: boolean } {
+  const tx = db.get<{ id: number; account_id: number; split_of: number | null }>('SELECT id, account_id, split_of FROM transactions WHERE id = ?', [id]);
+  if (!tx) throw new MoveError('Movimento non trovato.');
+  if (db.get('SELECT 1 AS x FROM transactions WHERE id = ? AND vouchers IS NOT NULL', [id])) throw new MoveError('Un movimento a buoni non si sposta: eliminalo e rifallo sull’altro conto.');
+  const rootId = tx.split_of ?? tx.id;
+  const group = db.all<{ id: number; account_id: number; date: string; amount_cents: number; imported: number; peer_account: number | null }>(
+    `SELECT t.id, t.account_id, t.date, t.amount_cents, (t.import_batch_id IS NOT NULL) AS imported,
+            (SELECT p.account_id FROM transactions p WHERE p.id = t.transfer_peer_id) AS peer_account
+       FROM transactions t WHERE t.id = ? OR t.split_of = ?`,
+    [rootId, rootId],
+  );
+  const from = group.find((g) => g.id === rootId)?.account_id ?? tx.account_id;
+  if (from === toAccount) return { moved: 0, history: false };
+  const src = getAccount(db, from);
+  const dst = getAccount(db, toAccount);
+  if (!dst) throw new MoveError('Conto non trovato.');
+  if (src && src.currency !== dst.currency) throw new MoveError(`${dst.name} è in ${dst.currency}: si può spostare solo su un conto in ${src.currency}.`);
+  if (group.some((g) => g.peer_account === toAccount)) throw new MoveError(`È un giroconto con ${dst.name}: non può stare sullo stesso conto.`);
+  return db.transaction(() => {
+    let history = false;
+    // saldo fissato: i movimenti importati più vecchi restano fuori dal saldo di entrambi i conti
+    for (const [acc, sign] of [[from, 1], [toAccount, -1]] as const) {
+      const at = anchorDate(db, acc);
+      const old = at ? group.filter((g) => Number(g.imported) && g.date <= at) : [];
+      if (!old.length) continue;
+      if (openingAnchor(db, acc)) pinOpening(db, acc);
+      const cents = old.reduce((s, g) => s + Number(g.amount_cents), 0);
+      if (cents) db.run('UPDATE accounts SET opening_balance_cents = opening_balance_cents + ? WHERE id = ?', [sign * cents, acc], false);
+      history = true;
+    }
+    try {
+      db.run(`UPDATE transactions SET account_id = ? WHERE id IN (${group.map(() => '?').join(',')})`, [toAccount, ...group.map((g) => g.id)], false);
+    } catch {
+      throw new MoveError(`Su ${dst.name} c'è già lo stesso movimento importato dalla banca.`);
+    }
+    // l'impronta della banca resta legata al conto del file: reimportandolo, il movimento non ricompare lì.
+    // Solo il primo spostamento conta (il conto del file); tornando su quel conto il segno si toglie.
+    const ids = group.map((g) => g.id);
+    const marks = `(${ids.map(() => '?').join(',')})`;
+    const marked = new Set(db.all<{ tx_id: number }>(`SELECT tx_id FROM moved_imports WHERE tx_id IN ${marks}`, ids).map((r) => Number(r.tx_id)));
+    db.run(`DELETE FROM moved_imports WHERE account_id = ? AND tx_id IN ${marks}`, [toAccount, ...ids], false);
+    for (const g of group) {
+      if (marked.has(g.id)) continue;
+      db.run(
+        'INSERT OR REPLACE INTO moved_imports (account_id, import_hash, tx_id) SELECT ?, import_hash, id FROM transactions WHERE id = ? AND import_hash IS NOT NULL',
+        [from, g.id],
+        false,
+      );
+    }
+    return { moved: group.length, history };
+  });
 }
 
 export function setCategory(db: Db, id: number, categoryId: number | null) {
@@ -229,6 +321,38 @@ export function linkTransfer(db: Db, outId: number, inId: number) {
   db.transaction(() => {
     db.run('UPDATE transactions SET transfer_peer_id = ?, is_transfer = 1, category_id = NULL, category_source = NULL WHERE id = ?', [inId, outId], false);
     db.run('UPDATE transactions SET transfer_peer_id = ?, is_transfer = 1, category_id = NULL, category_source = NULL WHERE id = ?', [outId, inId], false);
+  });
+}
+
+export class TransferError extends Error {}
+export const VOUCHER_TRANSFER_MSG = 'I buoni pasto non si spostano con un giroconto: sul conto dei buoni usa «Spendo buoni» o «Mi arrivano buoni».';
+
+/**
+ * Giroconto scritto a mano tra due conti propri: un'uscita sul primo e un'entrata sul secondo,
+ * collegate tra loro. Non conta né come spesa né come entrata. Stessa valuta, importo positivo.
+ * Restituisce gli id [uscita, entrata].
+ */
+export function addTransfer(db: Db, t: { from: number; to: number; amount_cents: number; date: string; description?: string; notes?: string | null; tag_ids?: number[] }): [number, number] {
+  if (t.from === t.to) throw new TransferError('Scegli due conti diversi.');
+  if (!Number.isInteger(t.amount_cents) || t.amount_cents <= 0) throw new TransferError('Importo non valido (es. 50,00).');
+  if (!isIsoDate(t.date)) throw new TransferError('Data del giroconto non valida.');
+  const a = getAccount(db, t.from);
+  const b = getAccount(db, t.to);
+  if (!a || !b) throw new TransferError('Conto non trovato.');
+  if (a.currency !== b.currency) throw new TransferError(`I due conti hanno valute diverse (${a.currency} e ${b.currency}): scrivi due movimenti separati.`);
+  // buoni pasto: si contano in buoni interi, un giroconto in € li scombinerebbe (e non si girano in banca)
+  if (a.voucher === 'pasto' || b.voucher === 'pasto') throw new TransferError(VOUCHER_TRANSFER_MSG);
+  const desc = t.description?.trim() || 'Giroconto';
+  return db.transaction(() => {
+    const outId = addTransaction(db, { account_id: a.id, date: t.date, amount_cents: -t.amount_cents, description: desc, category_id: null, notes: t.notes ?? null });
+    const inId = addTransaction(db, { account_id: b.id, date: t.date, amount_cents: t.amount_cents, description: desc, category_id: null, notes: t.notes ?? null });
+    linkTransfer(db, outId, inId);
+    // etichette su tutte e due le metà: il giroconto si ritrova sia dal lato uscita sia dal lato entrata
+    for (const tag of new Set(t.tag_ids ?? [])) {
+      db.run('INSERT INTO tx_tags (tx_id, tag_id) VALUES (?, ?)', [outId, tag], false);
+      db.run('INSERT INTO tx_tags (tx_id, tag_id) VALUES (?, ?)', [inId, tag], false);
+    }
+    return [outId, inId] as [number, number];
   });
 }
 
@@ -409,6 +533,8 @@ export interface ImportSummary {
   total: number;
   inserted: number;
   duplicates: number;
+  /** Righe già presenti perché il movimento era stato spostato su un altro conto (comprese in duplicates). */
+  moved?: number;
   categorized: number;
   transfers: number;
   batchId: number;
@@ -418,6 +544,8 @@ export interface ImportSummary {
    * resta allineato a quello (aligned_to) e after_cents dice quanto risulta alla data di questo file.
    */
   balance?: { date: string; file_cents: number; app_cents: number; adjusted_cents: number; after_cents: number; aligned_to: string } | null;
+  /** Movimenti importati con data non successiva al saldo fissato del conto: vanno nello storico, il saldo di oggi non cambia. */
+  older?: { count: number; date: string } | null;
 }
 
 /**
@@ -425,6 +553,15 @@ export interface ImportSummary {
  * il conto si allinea a questo saldo, anche dopo import di file più vecchi.
  * Restituisce la correzione applicata al saldo iniziale.
  */
+/**
+ * Data di un saldo fissato (estratto o scritto a mano) più recente di `date`, se c'è.
+ * Vale sempre il più recente: un saldo scritto per un giorno più vecchio non cambierebbe niente.
+ */
+export function newerFixedBalance(db: Db, accountId: number, date: string): string | null {
+  const d = db.get<{ d: string | null }>('SELECT MAX(balance_date) AS d FROM import_batches WHERE account_id = ?', [accountId])?.d ?? null;
+  return d && d > date ? d : null;
+}
+
 export function setBalanceOn(db: Db, accountId: number, date: string, balanceCents: number): number {
   return db.transaction(() => {
     const batchId = db.run(
@@ -455,6 +592,65 @@ export function realignBalance(db: Db, accountId: number): { date: string; adjus
   return { date: a.d, adjusted_cents: diff };
 }
 
+/** Nome del punto fermo creato dal saldo scritto nel conto (configurazione guidata o scheda del conto). */
+export const OPENING_ANCHOR_FILE = 'Saldo inserito nel conto';
+
+/**
+ * Il saldo scritto nel conto con la sua data è un punto fermo: i movimenti più vecchi ci sono già
+ * dentro, quindi importarli dopo non deve cambiare il saldo di oggi.
+ * Se il saldo è stato scritto quel giorno stesso (configurazione guidata), vale a fine giornata e
+ * comprende i movimenti di quel giorno; se è di una data passata, vale a inizio giornata
+ * ("saldo prima del primo movimento"). Serve solo finché il conto non ha altri saldi fissati
+ * (file con saldo, "Allinea al saldo della banca").
+ */
+export function openingAnchor(db: Db, accountId: number): { date: string; balance_cents: number; older: number } | null {
+  const a = db.get<{ ob: number; od: string | null; created: string }>(
+    'SELECT opening_balance_cents AS ob, opening_date AS od, created_at AS created FROM accounts WHERE id = ?',
+    [accountId],
+  );
+  if (!a?.od) return null;
+  if (db.get('SELECT 1 AS x FROM import_batches WHERE account_id = ? AND balance_date IS NOT NULL LIMIT 1', [accountId])) return null;
+  const date = a.od >= String(a.created).slice(0, 10) ? a.od : addDays(a.od, -1);
+  // senza altri punti fermi il saldo iniziale è ancora quello scritto: valeva il giorno indicato,
+  // più i movimenti di quel giorno già presenti se vale a fine giornata
+  const r = db.get<{ same: number; older: number }>(
+    `SELECT COALESCE(SUM(CASE WHEN date >= ? AND date <= ? THEN amount_cents END), 0) AS same,
+            COUNT(CASE WHEN date < ? THEN 1 END) AS older
+       FROM transactions WHERE account_id = ?`,
+    [a.od, date, a.od, accountId],
+  );
+  return { date, balance_cents: Number(a.ob) + Number(r?.same ?? 0), older: Number(r?.older ?? 0) };
+}
+
+/**
+ * Fissa il saldo scritto nel conto come punto fermo (se serve) e riallinea il conto: i movimenti
+ * precedenti restano nello storico ma non cambiano il saldo. Si annulla come un import.
+ * Restituisce la correzione applicata al saldo iniziale, o null se non c'era niente da fissare.
+ */
+export function fixOpeningAnchor(db: Db, accountId: number): { date: string; adjusted_cents: number } | null {
+  return db.transaction(() => pinOpening(db, accountId));
+}
+
+function pinOpening(db: Db, accountId: number): { date: string; adjusted_cents: number } | null {
+  const o = openingAnchor(db, accountId);
+  if (!o) return null;
+  const batchId = db.run(
+    `INSERT INTO import_batches (account_id, file_name, rows_total, rows_new, rows_duplicate, balance_date, balance_file_cents)
+     VALUES (?, ?, 0, 0, 0, ?, ?)`,
+    [accountId, OPENING_ANCHOR_FILE, o.date, o.balance_cents],
+    false,
+  );
+  const r = realignBalance(db, accountId)!;
+  if (r.adjusted_cents) db.run('UPDATE import_batches SET balance_adjust_cents = ? WHERE id = ?', [r.adjusted_cents, batchId], false);
+  return { date: o.date, adjusted_cents: r.adjusted_cents };
+}
+
+/** Data del saldo fissato più recente del conto (file, saldo della banca o saldo scritto nel conto). */
+export function anchorDate(db: Db, accountId: number): string | null {
+  const r = db.get<{ d: string | null }>('SELECT MAX(balance_date) AS d FROM import_batches WHERE account_id = ?', [accountId]);
+  return r?.d ?? openingAnchor(db, accountId)?.date ?? null;
+}
+
 /** Saldo del conto calcolato dall'app a una certa data (compresa). */
 export function balanceAt(db: Db, accountId: number, date: string): number {
   const r = db.get<{ b: number }>(
@@ -477,6 +673,10 @@ export function importRows(
   const dict = dictionaryResolver(db);
   const self = selfTransferCheck(db);
   return db.transaction(() => {
+    // movimenti più vecchi del saldo scritto nel conto: quel saldo diventa il punto fermo prima di inserirli
+    const opening = openingAnchor(db, accountId);
+    const firstNew = rows.reduce<string | null>((m, r) => (m == null || r.date < m ? r.date : m), null);
+    if (opening && firstNew != null && firstNew <= opening.date) pinOpening(db, accountId);
     const batchId = db.run(
       'INSERT INTO import_batches (account_id, file_name, rows_total, rows_new, rows_duplicate) VALUES (?, ?, ?, 0, 0)',
       [accountId, fileName, rows.length],
@@ -484,7 +684,14 @@ export function importRows(
     );
     const newIds: number[] = [];
     let categorized = 0;
+    // movimenti di questo file che erano stati spostati su un altro conto: già presenti, non si rimettono qui
+    const moved = new Set(db.all<{ h: string }>('SELECT import_hash AS h FROM moved_imports WHERE account_id = ?', [accountId]).map((m) => m.h));
+    let movedCount = 0;
     for (const r of rows) {
+      if (moved.has(r.import_hash)) {
+        movedCount++;
+        continue;
+      }
       const c = r.transfer || self(r.description)
         ? { category_id: null, source: null, mark_transfer: true }
         : categorize(rules, history, { description: r.description, amount_cents: r.amount_cents, account_id: accountId }, dict);
@@ -524,7 +731,72 @@ export function importRows(
       const r = realignBalance(db, accountId);
       if (r && r.adjusted_cents !== 0) db.run('UPDATE import_batches SET balance_adjust_cents = ? WHERE id = ?', [r.adjusted_cents, batchId], false);
     }
-    return { total: rows.length, inserted: newIds.length, duplicates: rows.length - newIds.length, categorized, transfers, batchId, balance };
+    // movimenti nuovi non più recenti del saldo fissato (che non è il saldo di questo file): solo storico
+    let older: ImportSummary['older'] = null;
+    const fixed = db.get<{ d: string | null }>('SELECT MAX(balance_date) AS d FROM import_batches WHERE account_id = ? AND id <> ?', [accountId, batchId])?.d ?? null;
+    if (fixed && newIds.length && !(endBalance && endBalance.date >= fixed)) {
+      const n = db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM transactions WHERE id IN (${newIds.map(() => '?').join(',')}) AND date <= ?`, [...newIds, fixed]);
+      if (n?.n) older = { count: Number(n.n), date: fixed };
+    }
+    return { total: rows.length, inserted: newIds.length, duplicates: rows.length - newIds.length, moved: movedCount, categorized, transfers, batchId, balance, older };
+  });
+}
+
+export interface ImportPreview {
+  total: number;
+  /** righe che entreranno come movimenti nuovi */
+  inserted: number;
+  /** righe già importate (stessa impronta della banca), saltate */
+  already: number;
+  /** righe saltate perché il movimento era stato spostato su un altro conto */
+  moved: number;
+  /** righe nuove che sembrano lo stesso movimento di uno già presente (a mano o da un altro file) */
+  duplicates: number;
+  /** di questi, quanti si possono unire con un tocco (vedi safeDuplicates) */
+  safeDuplicates: number;
+  /** righe nuove che vanno solo nello storico (più vecchie del saldo fissato) */
+  older: number;
+  balanceBefore: number;
+  balanceAfter: number;
+  /** saldo del file, se c'è, con la data */
+  fileBalance: { date: string; cents: number } | null;
+}
+
+/** Saldo del conto come lo mostra l'app (tutti i movimenti). */
+function accountBalance(db: Db, accountId: number): number {
+  const r = db.get<{ b: number }>(
+    'SELECT a.opening_balance_cents + COALESCE((SELECT SUM(amount_cents) FROM transactions WHERE account_id = a.id), 0) AS b FROM accounts a WHERE a.id = ?',
+    [accountId],
+  );
+  return Number(r?.b ?? 0);
+}
+
+/**
+ * Anteprima esatta di un import: lo esegue davvero e poi lo annulla, così i numeri sono quelli che
+ * si avranno confermando (doppioni, righe solo nello storico, saldo prima e dopo).
+ */
+export function previewImport(
+  db: Db,
+  accountId: number,
+  rows: ParsedRow[],
+  endBalance?: { date: string; balance_cents: number } | null,
+): ImportPreview {
+  const before = accountBalance(db, accountId);
+  return db.dryRun(() => {
+    const s = importRows(db, accountId, rows, 'anteprima', endBalance);
+    const dup = db.get<{ n: number }>("SELECT COUNT(*) AS n FROM transactions WHERE import_batch_id = ? AND review = 'doppione'", [s.batchId])?.n ?? 0;
+    return {
+      total: s.total,
+      inserted: s.inserted,
+      already: s.duplicates - (s.moved ?? 0),
+      moved: s.moved ?? 0,
+      duplicates: Number(dup),
+      safeDuplicates: dup ? safeDuplicates(db, s.batchId).length : 0,
+      older: s.older?.count ?? 0,
+      balanceBefore: before,
+      balanceAfter: accountBalance(db, accountId),
+      fileBalance: endBalance ? { date: endBalance.date, cents: endBalance.balance_cents } : null,
+    };
   });
 }
 
@@ -543,7 +815,7 @@ export function detectTransfers(db: Db, ids: number[]): number {
   const maxDate = fresh.reduce((m, t) => (t.date > m ? t.date : m), fresh[0].date);
   const pool = db.all<TransferCandidate>(
     `SELECT id, account_id, date, amount_cents, description, 0 AS is_transfer FROM transactions
-      WHERE date BETWEEN ? AND ? AND transfer_peer_id IS NULL AND plan_ref IS NULL`,
+      WHERE date BETWEEN ? AND ? AND transfer_peer_id IS NULL AND plan_ref IS NULL AND vouchers IS NULL`,
     [addDays(minDate, -3), addDays(maxDate, 3)],
   );
   const pairs = findTransferPairs(fresh, pool);
@@ -556,7 +828,7 @@ export function detectTransfers(db: Db, ids: number[]): number {
 
 export function listImportBatches(db: Db) {
   return db.all<{ id: number; account_name: string; file_name: string; imported_at: string; rows_total: number; rows_new: number; rows_duplicate: number }>(
-    `SELECT b.*, a.name AS account_name FROM import_batches b JOIN accounts a ON a.id = b.account_id ORDER BY b.id DESC LIMIT 20`,
+    `SELECT b.*, a.name AS account_name FROM import_batches b JOIN accounts a ON a.id = b.account_id ORDER BY b.id DESC LIMIT 300`,
   );
 }
 
@@ -580,13 +852,17 @@ export function undoImport(db: Db, batchId: number) {
 }
 
 /** Aggiornamenti una tantum dei dati esistenti (es. applicare il dizionario a movimenti già importati). */
-const DATA_VERSION = '4';
+const DATA_VERSION = '6';
 export function upgradeData(db: Db): boolean {
   const from = Number(db.getMeta('data_version') ?? 0);
   if (from >= Number(DATA_VERSION)) return false;
   if (from < 2) categorizeUncategorized(db);
   if (from < 3) db.transaction(() => fixBusinessLoanCategory(db));
   if (from < 4) db.transaction(() => addCatalogCategories(db));
+  // v5 (1.8.0): l'aiuto AI è stato tolto; la chiave API salvata non deve restare nell'archivio né nei backup futuri
+  if (from < 5) db.run("DELETE FROM meta WHERE key = 'ai_settings'", [], false);
+  // v6 (1.14): categorie "Spese con buoni › Buoni pasto / Welfare" anche negli archivi già esistenti
+  if (from < 6 && from >= 4) db.transaction(() => addCatalogCategories(db));
   db.setMeta('data_version', DATA_VERSION);
   return true;
 }
@@ -690,20 +966,196 @@ export const REVIEW_LABEL: Record<ReviewReason, string> = {
   doppione: 'Possibile doppione',
 };
 
+/** Giorni di distanza entro cui un movimento importato può essere lo stesso di uno già presente. */
+const DUP_DAYS_IMPORTED = 3; // tra due file della banca le date coincidono quasi sempre
+const DUP_DAYS_MANUAL = 5; // a mano si scrive la data della spesa, la banca quella di addebito (carte: anche 3-5 giorni dopo)
+
+export interface DuplicateMatch {
+  id: number;
+  date: string;
+  description: string;
+  manual: boolean; // inserito a mano (non da un file)
+}
+
+/**
+ * Il movimento già presente che probabilmente è lo stesso di `txId`: stesso conto, stesso importo, data vicina.
+ * La descrizione non conta (a mano "Spesa Coop", in banca "POS 1234 COOP ALLEANZA 3.0"). Prima quelli scritti a mano,
+ * poi il più vicino di data. Non si propongono movimenti già abbinati a un altro, né parti di uno scontrino diviso.
+ */
+export function duplicateMatch(db: Db, txId: number, batchId?: number | null, exclude: number[] = []): DuplicateMatch | null {
+  return duplicateCandidates(db, txId, batchId, exclude, 1)[0] ?? null;
+}
+
+/** Tutti i movimenti già presenti che potrebbero essere lo stesso di `txId`, il più probabile per primo. */
+function duplicateCandidates(db: Db, txId: number, batchId?: number | null, exclude: number[] = [], limit = 10): DuplicateMatch[] {
+  const t = db.get<{ account_id: number; date: string; amount_cents: number; import_batch_id: number | null }>(
+    'SELECT account_id, date, amount_cents, import_batch_id FROM transactions WHERE id = ?',
+    [txId],
+  );
+  if (!t) return [];
+  const batch = batchId ?? t.import_batch_id ?? -1;
+  return db.all<{ id: number; date: string; description: string; manual: number }>(
+    `SELECT id, date, description, (import_hash IS NULL) AS manual FROM transactions
+      WHERE account_id = ? AND amount_cents = ? AND id <> ? AND split_of IS NULL
+        AND (import_batch_id IS NULL OR import_batch_id <> ?)
+        -- scritto a mano e già unito al suo movimento della banca: ha già trovato la sua riga
+        AND NOT (import_hash IS NOT NULL AND import_batch_id IS NULL)
+        ${exclude.length ? `AND id NOT IN (${exclude.map(() => '?').join(',')})` : ''}
+        AND date BETWEEN date(?, '-${Math.max(DUP_DAYS_MANUAL, DUP_DAYS_IMPORTED)} days') AND date(?, '+${Math.max(DUP_DAYS_MANUAL, DUP_DAYS_IMPORTED)} days')
+        AND abs(julianday(date) - julianday(?)) <= CASE WHEN import_hash IS NULL THEN ${DUP_DAYS_MANUAL} ELSE ${DUP_DAYS_IMPORTED} END
+      ORDER BY manual DESC, abs(julianday(date) - julianday(?)), id
+      LIMIT ${Math.max(1, Math.floor(limit))}`,
+    [t.account_id, t.amount_cents, txId, batch, ...exclude, t.date, t.date, t.date, t.date],
+  ).map((r) => ({ id: r.id, date: r.date, description: r.description, manual: !!r.manual }));
+}
+
+/**
+ * Doppioni "sicuri", da unire tutti insieme senza guardarli uno per uno: c'è un solo movimento che può
+ * essere il gemello, nessun'altra riga della coda punta allo stesso, e o è scritto a mano (la banca
+ * lo conferma) o è dello stesso giorno (stesso movimento in due file). I casi dubbi restano in coda.
+ */
+export function safeDuplicates(db: Db, batchId?: number | null): { id: number; keep: number }[] {
+  const rows = db.all<{ id: number }>(
+    `SELECT id FROM transactions WHERE review = 'doppione'${batchId != null ? ' AND import_batch_id = ?' : ''} ORDER BY date, id`,
+    batchId != null ? [batchId] : [],
+  );
+  const pairs: { id: number; keep: number; date: string; other: string }[] = [];
+  const target = new Map<number, number>();
+  for (const r of rows) {
+    const c = duplicateCandidates(db, r.id, null, [], 2);
+    if (c.length !== 1) continue;
+    const me = db.get<{ date: string }>('SELECT date FROM transactions WHERE id = ?', [r.id]);
+    if (!me) continue;
+    if (!c[0].manual && c[0].date !== me.date) continue;
+    // il gemello è a sua volta un possibile doppione di un altro: catena, meglio guardarla a mano
+    if (db.get<{ r: string | null }>('SELECT review AS r FROM transactions WHERE id = ?', [c[0].id])?.r === 'doppione') continue;
+    target.set(c[0].id, (target.get(c[0].id) ?? 0) + 1);
+    pairs.push({ id: r.id, keep: c[0].id, date: me.date, other: c[0].date });
+  }
+  return pairs.filter((p) => target.get(p.keep) === 1).map(({ id, keep }) => ({ id, keep }));
+}
+
+/** Unisce tutti i doppioni sicuri (vedi safeDuplicates). Restituisce quanti ne ha uniti. */
+export function mergeSafeDuplicates(db: Db, batchId?: number | null): number {
+  const pairs = safeDuplicates(db, batchId);
+  if (!pairs.length) return 0;
+  db.transaction(() => {
+    for (const p of pairs) {
+      const both = db.get<{ n: number }>('SELECT COUNT(*) AS n FROM transactions WHERE id IN (?, ?)', [p.id, p.keep])?.n;
+      if (Number(both) === 2) mergeDuplicate(db, p.id, p.keep);
+    }
+  });
+  return pairs.length;
+}
+
 export function markReview(db: Db, ids: number[], batchId?: number) {
   if (!ids.length) return;
-  const rows = db.all<{ id: number; account_id: number; date: string; amount_cents: number; category_id: number | null; category_source: string | null; is_transfer: number }>(
-    `SELECT id, account_id, date, amount_cents, category_id, category_source, is_transfer FROM transactions WHERE id IN (${ids.map(() => '?').join(',')})`,
+  const rows = db.all<{ id: number; category_id: number | null; category_source: string | null; is_transfer: number }>(
+    `SELECT id, category_id, category_source, is_transfer FROM transactions WHERE id IN (${ids.map(() => '?').join(',')})`,
     ids,
   );
+  // ogni movimento già presente fa da doppione a una riga sola del file: due caffè uguali in banca
+  // e uno solo scritto a mano danno un doppione, non due
+  const claimed: number[] = [];
   for (const r of rows) {
-    const dup = db.get<{ id: number }>(
-      `SELECT id FROM transactions WHERE account_id = ? AND amount_cents = ? AND id <> ? AND (import_batch_id IS NULL OR import_batch_id <> ?)
-         AND julianday(date) BETWEEN julianday(?) - 3 AND julianday(?) + 3 LIMIT 1`,
-      [r.account_id, r.amount_cents, r.id, batchId ?? -1, r.date, r.date],
-    );
+    const dup = duplicateMatch(db, r.id, batchId, claimed);
+    if (dup) claimed.push(dup.id);
     const reason: ReviewReason | null = dup ? 'doppione' : r.is_transfer ? null : r.category_id == null ? 'senza_categoria' : r.category_source === 'dizionario' ? 'proposta' : null;
     if (reason) db.run('UPDATE transactions SET review = ? WHERE id = ?', [reason, r.id], false);
+  }
+}
+
+/**
+ * "Sono lo stesso movimento": tiene una riga sola.
+ * - Se l'altro è stato scritto a mano, resta quello (con categoria, note, scontrini, etichette e collegamenti),
+ *   prende data e impronta della banca (così un nuovo import dello stesso file lo salta) e la descrizione
+ *   della banca finisce nelle note. La riga importata si cancella.
+ * - Se erano due import (due file con lo stesso movimento), si cancella quello nuovo.
+ * Restituisce l'id del movimento rimasto.
+ */
+export function mergeDuplicate(db: Db, importedId: number, keepId: number): number {
+  const imp = db.get<Transaction>('SELECT * FROM transactions WHERE id = ?', [importedId]);
+  const keep = db.get<Transaction>('SELECT * FROM transactions WHERE id = ?', [keepId]);
+  if (!imp || !keep) throw new Error('Movimento non trovato.');
+  if (imp.account_id !== keep.account_id || imp.amount_cents !== keep.amount_cents) throw new Error('Conto o importo diversi: non sono lo stesso movimento.');
+  db.transaction(() => {
+    db.run('UPDATE transactions SET transfer_peer_id = NULL, is_transfer = 0 WHERE transfer_peer_id = ?', [importedId], false);
+    db.run('DELETE FROM transactions WHERE id = ?', [importedId], false);
+    if (keep.import_hash == null && imp.import_hash != null) {
+      const bank = imp.description.trim();
+      const notes = bank && bank !== keep.description.trim() && !(keep.notes ?? '').includes(bank)
+        ? [keep.notes?.trim(), `In banca: ${bank}`].filter(Boolean).join('\n')
+        : keep.notes;
+      const useBankCategory = keep.category_id == null && !keep.is_transfer && imp.category_id != null;
+      db.run(
+        // import_batch_id resta vuoto: annullare quell'import non deve cancellare un movimento scritto a mano
+        `UPDATE transactions SET date = ?, import_hash = ?, notes = ?, review = NULL,
+                category_id = CASE WHEN ? THEN ? ELSE category_id END,
+                category_source = CASE WHEN ? THEN ? ELSE category_source END,
+                is_transfer = CASE WHEN ? THEN 1 ELSE is_transfer END
+          WHERE id = ?`,
+        [imp.date, imp.import_hash, notes ?? null, useBankCategory ? 1 : 0, imp.category_id, useBankCategory ? 1 : 0, imp.category_source,
+          keep.category_id == null && !keep.is_transfer && imp.is_transfer ? 1 : 0, keepId],
+        false,
+      );
+    } else {
+      db.run('UPDATE transactions SET review = NULL WHERE id = ?', [keepId], false);
+    }
+    if (imp.import_batch_id != null) {
+      db.run('UPDATE import_batches SET rows_new = max(0, rows_new - 1), rows_duplicate = rows_duplicate + 1 WHERE id = ?', [imp.import_batch_id], false);
+    }
+    keepFixedBalance(db, keep.account_id);
+    recheckDuplicates(db, keep.account_id, keep.amount_cents);
+  });
+  return keepId;
+}
+
+/** Elimina un doppione importato: come "Unisci", il saldo fissato dalla banca non si sposta. */
+export function deleteDuplicate(db: Db, id: number) {
+  const t = db.get<{ account_id: number; amount_cents: number; import_batch_id: number | null }>(
+    'SELECT account_id, amount_cents, import_batch_id FROM transactions WHERE id = ?',
+    [id],
+  );
+  if (!t) return;
+  db.transaction(() => {
+    db.run('UPDATE transactions SET transfer_peer_id = NULL, is_transfer = 0 WHERE transfer_peer_id = ?', [id], false);
+    db.run('DELETE FROM transactions WHERE id = ?', [id], false);
+    if (t.import_batch_id != null) {
+      db.run('UPDATE import_batches SET rows_new = max(0, rows_new - 1), rows_duplicate = rows_duplicate + 1 WHERE id = ?', [t.import_batch_id], false);
+    }
+    keepFixedBalance(db, t.account_id);
+    recheckDuplicates(db, t.account_id, t.amount_cents);
+  });
+}
+
+/**
+ * Dopo aver tolto un doppione: se il conto ha un saldo fissato (file con saldo, saldo della banca,
+ * saldo scritto) il conto torna su quel saldo. All'import il doppione era già stato compensato nel
+ * saldo iniziale; ora quella correzione si toglie, anche da quella registrata sul punto fermo,
+ * così "Annulla import" rimette il conto com'era.
+ */
+function keepFixedBalance(db: Db, accountId: number) {
+  const a = db.get<{ id: number }>(
+    'SELECT id FROM import_batches WHERE account_id = ? AND balance_date IS NOT NULL ORDER BY balance_date DESC, id DESC LIMIT 1',
+    [accountId],
+  );
+  if (!a) return;
+  const r = realignBalance(db, accountId);
+  if (r && r.adjusted_cents !== 0) {
+    db.run('UPDATE import_batches SET balance_adjust_cents = balance_adjust_cents + ? WHERE id = ?', [r.adjusted_cents, a.id], false);
+  }
+}
+
+/** I possibili doppioni con lo stesso importo che non hanno più un movimento gemello escono dalla coda dei doppioni. */
+function recheckDuplicates(db: Db, accountId: number, amount: number) {
+  const left = db.all<{ id: number; category_id: number | null; category_source: string | null; is_transfer: number }>(
+    "SELECT id, category_id, category_source, is_transfer FROM transactions WHERE account_id = ? AND amount_cents = ? AND review = 'doppione'",
+    [accountId, amount],
+  );
+  for (const r of left) {
+    if (duplicateMatch(db, r.id)) continue;
+    const reason: ReviewReason | null = r.is_transfer ? null : r.category_id == null ? 'senza_categoria' : r.category_source === 'dizionario' ? 'proposta' : null;
+    db.run('UPDATE transactions SET review = ? WHERE id = ?', [reason, r.id], false);
   }
 }
 

@@ -38,6 +38,9 @@ jobs:
           cache: npm
       - if: steps.check.outputs.ok == 'true'
         run: npm ci && npm test && npm run build
+        env:
+          # ID client web di Google (backup su Google Drive dal sito e da iPhone). Non è un segreto.
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
       - name: Crea il progetto Cloudflare la prima volta
         if: steps.check.outputs.ok == 'true'
         run: npx --yes wrangler@4 pages project create quadra --production-branch=main || echo "Progetto già esistente."

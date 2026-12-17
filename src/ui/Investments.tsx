@@ -1,3 +1,5 @@
+import { Ic } from './icons';
+import { Landmark, TrendingUp } from 'lucide-react';
 import { isValued } from '../domain/types';
 import { useState } from 'react';
 import { PensionPanel } from './Pension';
@@ -7,7 +9,7 @@ import { Empty, Field, Money, Segmented, Sheet, centsToInput, inputToCents, useA
 import * as repo from '../domain/repo';
 import * as inv from '../domain/investRepo';
 import { formatDate, todayIso } from '../domain/dates';
-import { formatCents } from '../domain/money';
+import { formatCents } from './privacy';
 
 const pct = (x: number | null) => (x == null ? '—' : `${x >= 0 ? '+' : ''}${(x * 100).toLocaleString('it-IT', { maximumFractionDigits: 1, minimumFractionDigits: 1 })}%`);
 
@@ -26,7 +28,7 @@ export function InvestmentsSection() {
           <li key={a.id}>
             <button className="row" onClick={() => setOpen(a.id)}>
               <div>
-                <div className="row-title">{a.kind === 'previdenza' ? '🏦' : '📈'} {a.name}</div>
+                <div className="row-title"><Ic i={a.kind === 'previdenza' ? Landmark : TrendingUp} /> {a.name}</div>
                 <div className="row-sub">
                   {s.valued_at
                     ? <>versati {formatCents(s.contributed_cents)} · {s.gain_cents >= 0 ? 'guadagno' : 'perdita'} <span className={s.gain_cents >= 0 ? 'pos' : 'neg'}>{formatCents(s.gain_cents)} ({pct(s.gain_pct)})</span>{s.annual_return != null ? ` · ${pct(s.annual_return)} annuo` : ''}</>
@@ -88,7 +90,7 @@ function InvestmentDetail({ account, status: s, onClose }: { account: repo.Accou
       <h3>Aggiorna il valore</h3>
       <div className="grid2">
         <Field label={pension ? 'Valore della posizione (€)' : 'Valore totale (€)'}><input inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} placeholder={centsToInput(s.value_cents)} /></Field>
-        <Field label="Alla data"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+        <Field label="Alla data"><input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} /></Field>
       </div>
       {pension && <Field label="Totale versato (€)" hint="Facoltativo: tuo + azienda + TFR, come nel rendiconto."><input inputMode="decimal" value={paid} onChange={(e) => setPaid(e.target.value)} placeholder={centsToInput(s.contributed_cents)} /></Field>}
       {error && <p className="error">{error}</p>}

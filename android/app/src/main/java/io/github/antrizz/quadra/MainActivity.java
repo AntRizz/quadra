@@ -12,6 +12,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(BiometricPlugin.class);
         registerPlugin(ShareInPlugin.class);
         registerPlugin(FilesPlugin.class);
+        registerPlugin(AccountPlugin.class);
         super.onCreate(savedInstanceState);
         ShareInPlugin.receive(this, getIntent());
     }

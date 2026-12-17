@@ -5,9 +5,7 @@ import { Db, NewerSchemaError } from '../src/db/database';
 import { MIGRATIONS } from '../src/db/schema';
 import * as repo from '../src/domain/repo';
 import * as plan from '../src/domain/planRepo';
-import * as inv from '../src/domain/invoices';
 import { saveBusinessProfile } from '../src/domain/business';
-import { yearFlows } from '../src/domain/tax';
 import { parseAmount } from '../src/domain/money';
 
 let SQL: SqlJsStatic;
@@ -41,38 +39,6 @@ describe('annullare un import', () => {
   });
 });
 
-describe('fatture e movimenti cancellati', () => {
-  it('se sparisce il movimento che la pagava, la fattura torna aperta', () => {
-    const db = Db.create(SQL);
-    saveBusinessProfile(db, { name: 'Prova', regime: 'semplificato', inps: 'artigiani', vat_number: '01234567890' });
-    const a = repo.createAccount(db, { name: 'Aziendale', kind: 'conto', scope: 'impresa' });
-    const s = repo.importRows(db, a, [row('2026-03-10', 12200, 'Bonifico cliente', 1)], 'x.csv');
-    db.run(`INSERT INTO invoices (direction, doc_type, number, date, counterpart, taxable_cents, vat_cents, total_cents, withholding_cents, source, dedupe)
-            VALUES ('emessa','TD01','1','2026-03-01','Cliente',10000,2200,12200,0,'manuale','d1')`);
-    expect(inv.matchPayments(db)).toBe(1);
-    expect(inv.listInvoices(db, { open: true })).toHaveLength(0);
-    repo.undoImport(db, s.batchId);
-    expect(inv.listInvoices(db, { open: true })).toHaveLength(1);
-  });
-});
-
-describe('ritenuta d’acconto', () => {
-  it('nel forfettario non riduce i ricavi; sulle note di credito il da incassare ha il segno giusto', () => {
-    const db = Db.create(SQL);
-    saveBusinessProfile(db, { name: 'Prova', regime: 'forfettario', inps: 'gestione_separata', vat_number: '01234567890' });
-    const ins = (n: string, total: number, wh: number, paid: string | null, type = 'TD01') =>
-      db.run(`INSERT INTO invoices (direction, doc_type, number, date, counterpart, taxable_cents, vat_cents, total_cents, withholding_cents, paid_date, source, dedupe)
-              VALUES ('emessa',?,?,'2026-03-01','Cliente',?,0,?,?,?,'manuale',?)`, [type, n, total, total, wh, paid, n]);
-    ins('1', 100000, 20000, '2026-03-20');
-    ins('2', 50000, 10000, null);
-    ins('3', -10000, 2000, null, 'TD04');
-    const f = yearFlows(db, 2026, '2026-12-31');
-    expect(f.revenue).toBe(100000);
-    // 500 − 100 di ritenuta, meno la nota di credito 100 − 20
-    expect(f.to_collect).toBe(40000 - 8000);
-  });
-});
-
 describe('rate non mensili', () => {
   it('in agenda il numero di rate è quello vero (10 semestrali in 5 anni, non 60)', () => {
     const db = Db.create(SQL);
@@ -101,25 +67,6 @@ describe('IMU nel fine settimana', () => {
 });
 
 describe('rate dei finanziamenti dell’impresa', () => {
-  it('abbinate vanno su una categoria d’impresa; nei costi entra solo la quota interessi', async () => {
-    const { legs } = await import('../src/domain/ambiti');
-    const db = Db.create(SQL);
-    saveBusinessProfile(db, { name: 'Prova', regime: 'semplificato', inps: 'artigiani', vat_number: '01234567890' });
-    const a = repo.createAccount(db, { name: 'Aziendale', kind: 'conto', scope: 'impresa' });
-    const id = plan.saveLoan(db, { name: 'Furgone', kind: 'finanziamento', lender: null, principal_cents: 1200000, annual_rate: 6, first_date: '2026-02-01', months: 12, method: 'italiano', account_id: a, notes: null, freq: 1 });
-    const first = plan.loansWithStatus(db, '2026-01-15').find((l) => l.id === id)!.status.schedule[0];
-    expect(first.payment_cents).toBe(100000 + 6000);
-    const s = repo.importRows(db, a, [row('2026-02-01', -first.payment_cents, 'Rata finanziamento', 1)], 'x.csv');
-    expect(plan.matchPlans(db, [s.batchId ? db.get<{ id: number }>('SELECT id FROM transactions')!.id : 0]).installments).toBe(1);
-    const tx = db.get<{ category_id: number; plan_ref: string }>('SELECT category_id, plan_ref FROM transactions')!;
-    const cat = db.get<{ name: string; scope: string }>('SELECT name, scope FROM categories WHERE id = ?', [tx.category_id])!;
-    expect(cat).toEqual({ name: 'Rate dei finanziamenti', scope: 'impresa' });
-    // nella vista Impresa è una spesa dell'impresa, non un prelievo del titolare
-    expect(legs(db, '2026-01-01', '2026-12-31', 'impresa').map((l) => l.kind)).toEqual(['flow']);
-    // costi: solo i 60 € di interessi della rata di febbraio, non i 1.060 € della rata
-    expect(yearFlows(db, 2026, '2026-02-15').costs).toBe(6000);
-  });
-
   it('i dati già salvati si correggono all’apertura (rata abbinata finita su "Prestito personale")', () => {
     const db = Db.create(SQL);
     saveBusinessProfile(db, { name: 'Prova', regime: 'semplificato', inps: 'artigiani' });

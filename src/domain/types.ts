@@ -14,6 +14,19 @@ export const ACCOUNT_KINDS: { value: AccountKind; label: string }[] = [
   { value: 'previdenza', label: 'Fondo pensione' },
 ];
 
+/** Tipi di conto che possono contare nella liquidità (soldi spendibili subito). */
+export const LIQUID_KINDS = new Set<string>(['conto', 'carta', 'prepagata', 'contanti', 'pagamenti', 'risparmio']);
+
+/** Conta nel default: tutti tranne conti deposito e libretti, che sono risparmi messi da parte. */
+export const liquidByDefault = (kind: string) => LIQUID_KINDS.has(kind) && kind !== 'risparmio';
+
+/**
+ * Il conto conta nella liquidità? La scelta scritta nel conto vince, altrimenti decide il tipo.
+ * Investimenti, buoni e fondo pensione non contano mai.
+ */
+export const isLiquid = (a: { kind: string; liquid?: number | null }) =>
+  LIQUID_KINDS.has(a.kind) && (a.liquid == null ? liquidByDefault(a.kind) : a.liquid === 1);
+
 /** Conti che valgono quanto dice l'ultima valutazione (non il saldo dei movimenti). */
 export const isValued = (kind: string) => kind === 'investimenti' || kind === 'previdenza';
 
@@ -32,7 +45,17 @@ export interface Account {
   color?: string | null;
   /** A cosa serve il conto (es. "Domiciliazioni"). */
   note?: string | null;
+  /** 1 = conta nella liquidità, 0 = no (risparmio messo da parte), null = secondo il tipo. */
+  liquid?: number | null;
+  /** Conto a buoni: 'pasto' (si conta in buoni interi) o 'welfare' (credito in €, spese a voucher). */
+  voucher?: VoucherMode | null;
+  /** Valore attuale del buono pasto in centesimi. */
+  unit_cents?: number | null;
+  /** Buoni posseduti quando il conto è passato a buoni (JSON [{v, n}]). */
+  voucher_base?: string | null;
 }
+
+export type VoucherMode = 'pasto' | 'welfare';
 
 /** Di casa (famiglia) o dell'impresa. */
 export type Scope = 'casa' | 'impresa';
@@ -64,6 +87,7 @@ export interface Transaction {
   job_id?: number | null;
   review?: string | null; // motivo per cui è nella coda "Da rivedere"
   split_of?: number | null; // parte di uno scontrino diviso: id del movimento originale
+  vouchers?: string | null; // movimento a buoni: righe taglio × quantità (JSON [{v, n}])
 }
 
 export type MatchType = 'contiene' | 'inizia' | 'uguale';

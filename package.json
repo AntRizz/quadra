@@ -1,7 +1,7 @@
 {
   "name": "quadra",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.14.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,18 +10,27 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "android:sync": "npm run build && cap sync android",
-    "android:icons": "node scripts/android-icons.cjs"
+    "android:icons": "node scripts/android-icons.cjs",
+    "ios:icons": "node scripts/ios-icons.cjs",
+    "iphone:check": "node scripts/iphone-check.mjs",
+    "robot": "node scripts/robot.mjs",
+    "store:assets": "node scripts/store-assets.mjs",
+    "doc:shots": "node scripts/doc-shots.mjs",
+    "doc:pdf": "node scripts/doc-pdf.mjs"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "1.8.0",
+    "@capacitor-community/admob": "8.4.2",
+    "@capacitor-community/in-app-review": "8.0.0",
     "@capacitor/android": "8.6.2",
     "@capacitor/core": "8.6.2",
     "@capacitor/filesystem": "8.1.5",
-    "@capacitor/local-notifications": "^8.3.1",
+    "@capacitor/haptics": "8.0.2",
+    "@capacitor/local-notifications": "8.3.1",
     "@capacitor/share": "8.0.3",
     "@fontsource-variable/inter": "^5.3.0",
     "@fontsource-variable/source-serif-4": "^5.3.1",
     "cordova-plugin-purchase": "13.20.0",
+    "jspdf": "4.2.1",
     "lucide-react": "1.74.0",
     "papaparse": "^5.7.1",
     "react": "^19.3.1",
@@ -37,6 +46,7 @@
     "@types/sql.js": "^1.16.0",
     "@vitejs/plugin-react": "^6.3.0",
     "fake-indexeddb": "^6.2.8",
+    "marked": "^18.4.1",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
     "vitest": "^5.1.1"

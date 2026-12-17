@@ -42,21 +42,34 @@ I segreti della chiave Android (`QUADRA_KEYSTORE_*`) restano dove sono: non camb
 2. A fine giro, l'indirizzo è nel pannello Cloudflare → *Workers & Pages* → *quadra*:
    di solito `https://quadra.pages.dev`; se il nome è già preso, Cloudflare aggiunge un suffisso (es. `quadra-abc.pages.dev`).
 
+## 4b. Google Drive sul nuovo indirizzo
+
+Il backup su Google Drive dal sito (e da iPhone) funziona solo dagli indirizzi autorizzati nel client web di Google.
+Google Cloud Console → *API e servizi* → *Credenziali* → il client **Web** di Quadra →
+*Origini JavaScript autorizzate* → *Aggiungi URI* → il nuovo indirizzo (es. `https://quadra.pages.dev`) → *Salva*.
+Lascia anche `https://antrizz.github.io` finché non hai finito di spostarti. L'app Android non ne ha bisogno.
+
 ## 5. Spostare l'app sul telefono
 
 1. Apri il nuovo indirizzo con Chrome → ⋮ → *Installa app*.
 2. Crea il PIN e **ripristina il backup** del punto 1. Controlla conti, saldi e scadenze.
 3. Solo quando è tutto a posto, disinstalla la vecchia app (icona di antrizz.github.io).
+4. **iPhone** (Safari): stesso giro. Apri il nuovo indirizzo → Condividi → *Aggiungi alla schermata Home*, ripristina il backup, poi togli la vecchia icona.
+5. **App Android (APK o Play)**: non serve nulla, i file sono dentro l'app e i dati restano dove sono.
+6. Tester che usano il sito: mandagli il nuovo indirizzo e ricorda loro di fare il backup **prima** del punto 6.
 
 ## 6. Repository privato
 
 *Settings* → *General* → in fondo *Danger Zone* → *Change repository visibility* → *Make private* → conferma.
 
 Cosa succede:
-- il vecchio sito `antrizz.github.io/quadra` smette di funzionare (per questo il punto 5 va fatto prima);
+- il vecchio sito `antrizz.github.io/quadra` smette di funzionare e chi lo apre vede un errore: i dati restano nel telefono
+  ma non si raggiungono più finché il repository non torna pubblico (per questo il punto 5 va fatto prima);
 - `pages.yml` si salta da solo; Cloudflare continua ad aggiornarsi a ogni push su `main`;
 - le Actions dei repository privati consumano i minuti gratuiti: 2.000 al mese con GitHub Free.
-  Una modifica in `main` ne usa circa 4 (APK + sito), una PR circa 2: ampio margine;
+  Al ritmo di dicembre 2026 (circa 15 giri di workflow al giorno, 1-2 minuti l'uno, arrotondati al minuto per job)
+  si stimano 1.000-1.200 minuti al mese: ci si sta, ma il consumo va guardato in *Settings* → *Billing*.
+  Oltre i 2.000 le Actions si fermano fino al mese dopo, a meno di impostare un budget a pagamento;
 - l'APK di prova (release *apk-di-prova*, rami `apk` e `apk-pr`) si scarica solo da un browser collegato a GitHub
   con un account che ha accesso al repository;
 - la collaborazione con antoniorizzuto49 (e quindi Claude) resta attiva.

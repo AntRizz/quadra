@@ -428,6 +428,49 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE accounts ADD COLUMN color TEXT;
   ALTER TABLE accounts ADD COLUMN note TEXT;
   `,
+  // v19: il conto conta nella liquidità? NULL = secondo il tipo (conti deposito e libretti esclusi)
+  `
+  ALTER TABLE accounts ADD COLUMN liquid INTEGER;
+  `,
+  // v20: movimento importato spostato su un altro conto: reimportando il file del conto d'origine
+  // non deve ricomparire lì (l'impronta della banca è unica solo dentro lo stesso conto)
+  `
+  CREATE TABLE moved_imports (
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    import_hash TEXT NOT NULL,
+    tx_id INTEGER NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
+    PRIMARY KEY (account_id, import_hash)
+  );
+  CREATE INDEX idx_moved_tx ON moved_imports(tx_id);
+  -- ricerca dei possibili doppioni (stesso conto e importo, data vicina): import e anteprima veloci anche con file lunghi
+  CREATE INDEX idx_tx_dup ON transactions(account_id, amount_cents, date);
+  `,
+  // v21: abbonamenti, affitti e noleggi inseriti a mano (scadenze con kind = 'abbonamento'), collegati poi agli addebiti
+  // riconosciuti dall'import (sub_key = esercente) e interrompibili (end_date = ultimo pagamento)
+  `
+  ALTER TABLE reminders ADD COLUMN kind TEXT;
+  ALTER TABLE reminders ADD COLUMN sub_key TEXT;
+  ALTER TABLE reminders ADD COLUMN end_date TEXT;
+  ALTER TABLE reminders ADD COLUMN details TEXT;
+  UPDATE reminders SET kind = 'abbonamento' WHERE notes = 'Abbonamento riconosciuto dai movimenti';
+  `,
+  // v22: conto di una sola voce pianificata (una rata, una scadenza, l'acconto IMU) diverso da quello della serie;
+  // account_id NULL = per questa voce nessun conto. Cancellando il conto la voce torna al conto della serie.
+  `
+  CREATE TABLE plan_accounts (
+    item_key TEXT PRIMARY KEY,
+    account_id INTEGER REFERENCES accounts(id) ON DELETE CASCADE
+  );
+  `,
+  // v23: conti a buoni (buoni pasto e welfare). voucher = 'pasto' | 'welfare'; unit_cents = valore attuale del
+  // buono pasto; voucher_base = buoni posseduti quando il conto è passato a buoni (JSON [{v, n}]).
+  // Sui movimenti vouchers = righe taglio × quantità (JSON [{v, n}], n con il segno dell'importo).
+  `
+  ALTER TABLE accounts ADD COLUMN voucher TEXT;
+  ALTER TABLE accounts ADD COLUMN unit_cents INTEGER;
+  ALTER TABLE accounts ADD COLUMN voucher_base TEXT;
+  ALTER TABLE transactions ADD COLUMN vouchers TEXT;
+  `,
 ];
 
 /** SQL per caricare le categorie di partenza (solo al primo avvio). */

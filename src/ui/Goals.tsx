@@ -1,41 +1,44 @@
-// Obiettivi con quota mensile e "Ti restano da spendere" (idee di Pennii, rifatte per Quadra).
-import { Field, Help, Money, centsToInput, inputToCents, useQuery } from './common';
+// Obiettivi con quota mensile (idee di Pennii, rifatte per Quadra).
+import { useState } from 'react';
+import { Field, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
 import { LineChart } from './charts';
 import * as plan from '../domain/planRepo';
-import { goalPlans, goalProjection, leftToSpend, type GoalPlan } from '../domain/month';
+import { expectedMonthlyIncome, goalPlans, goalProjection, incomePlan, setIncomePlan, type GoalPlan, type IncomePlan } from '../domain/month';
 import { formatDate, formatMonth, todayIso } from '../domain/dates';
-import { formatCents } from '../domain/money';
+import { formatCents } from './privacy';
 import { CatIcon } from './icons';
 
-/** Quanto resta da spendere fino a fine mese, tolte spese fatte, scadenze in arrivo e quote degli obiettivi. */
-export function LeftToSpendCard({ accounts }: { accounts: number[] | null }) {
-  const l = useQuery((db) => leftToSpend(db, todayIso(), accounts), [accounts?.join()]);
-  if (!l.income_cents && !l.spent_cents) return null;
-  const used = l.income_cents > 0 ? Math.min(1, (l.spent_cents + l.bills_cents + l.goals_cents) / l.income_cents) : 1;
-  const spentW = l.income_cents ? (l.spent_cents / l.income_cents) * 100 : 0;
-  const billsW = l.income_cents ? (l.bills_cents / l.income_cents) * 100 : 0;
-  const goalsW = l.income_cents ? (l.goals_cents / l.income_cents) * 100 : 0;
+/** Entrata attesa del mese (la stessa della configurazione guidata), modificabile quando si vuole. */
+export function IncomeSheet({ onClose }: { onClose: () => void }) {
+  const { db, toast } = useApp();
+  const cur = useQuery((d) => incomePlan(d));
+  const [freq, setFreq] = useState<IncomePlan['freq']>(cur?.freq ?? 'mensile');
+  const [amount, setAmount] = useState(cur ? centsToInput(cur.amount_cents) : '');
+  const [day, setDay] = useState(String(cur?.day ?? 27));
+  const [error, setError] = useState<string | null>(null);
+  const cents = amount.trim() ? inputToCents(amount) : 0;
+  function save() {
+    if (cents == null || cents < 0) return setError('Importo non valido (es. 1.800).');
+    const d = Math.round(Number(day));
+    if (freq === 'mensile' && cents > 0 && !(d >= 1 && d <= 31)) return setError('Giorno del mese da 1 a 31.');
+    const p: IncomePlan | null = cents > 0 ? { amount_cents: cents, freq, day: freq === 'mensile' ? d : null } : null;
+    setIncomePlan(db, p);
+    toast(p ? `Entrata attesa: ${formatCents(expectedMonthlyIncome(p))} al mese.` : 'Entrata attesa tolta.');
+    onClose();
+  }
   return (
-    <div className={`card left-card ${l.left_cents < 0 ? 'over' : ''}`}>
-      <div className="left-head">
-        <span className="kpi-label">Ti restano da spendere · {formatMonth(l.month)}
-          <Help text={`Entrate del mese ${formatCents(l.income_cents)}${l.income_expected ? ' (quella attesa: non è ancora arrivata tutta)' : ''} − spese fatte ${formatCents(l.spent_cents)} − scadenze e rate fino a fine mese ${formatCents(l.bills_cents)} − quote degli obiettivi ancora da mettere da parte ${formatCents(l.goals_cents)}.`} />
-        </span>
-        <span className="left-days">{l.days_left} {l.days_left === 1 ? 'giorno' : 'giorni'}</span>
-      </div>
-      <div className="left-value"><Money cents={l.left_cents} /> <span className="muted small">di {formatCents(l.income_cents)}</span></div>
-      <div className="left-bar" aria-hidden="true">
-        <span className="spent" style={{ width: `${Math.min(100, spentW)}%` }} />
-        <span className="bills" style={{ width: `${Math.min(100 - Math.min(100, spentW), billsW)}%` }} />
-        <span className="goals" style={{ width: `${Math.max(0, Math.min(100 - spentW - billsW, goalsW))}%` }} />
-      </div>
-      <div className="nw-bar-legend">
-        <span><i style={{ background: 'var(--s2)' }} />Spese {formatCents(l.spent_cents)}</span>
-        {l.bills_cents > 0 && <span><i style={{ background: 'var(--s4)' }} />Da pagare {formatCents(l.bills_cents)}</span>}
-        {l.goals_cents > 0 && <span><i style={{ background: 'var(--s1)' }} />Obiettivi {formatCents(l.goals_cents)}</span>}
-      </div>
-      {l.left_cents > 0 && used < 1 && <p className="left-per-day">circa <b>{formatCents(l.per_day_cents)}</b> al giorno</p>}
-    </div>
+    <Sheet title="Entrata del mese" onClose={onClose}>
+      <Field label="Come arriva" group>
+        <Segmented label="Frequenza" value={freq} onChange={setFreq} options={[{ value: 'mensile', label: 'Ogni mese' }, { value: 'quindicinale', label: '2 settimane' }, { value: 'settimanale', label: 'Settimana' }, { value: 'irregolare', label: 'Irregolare' }]} />
+      </Field>
+      <Field label={freq === 'irregolare' ? 'In media al mese (€)' : 'Quanto arriva ogni volta (€)'}>
+        <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="es. 1.800" />
+      </Field>
+      {freq === 'mensile' && <Field label="Il giorno del mese"><input inputMode="numeric" value={day} onChange={(e) => setDay(e.target.value.replace(/\D/g, '').slice(0, 2))} /></Field>}
+      <p className="muted small">Serve per il ritmo di spesa e le previsioni: finché lo stipendio non arriva, Quadra conta quello atteso. Lascia vuoto per toglierla.</p>
+      {error && <p className="error">{error}</p>}
+      <div className="modal-actions"><button className="btn primary" onClick={save}>Salva</button></div>
+    </Sheet>
   );
 }
 

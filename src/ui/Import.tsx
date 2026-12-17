@@ -1,14 +1,21 @@
+import { Ic } from './icons';
+import { ChevronLeft } from 'lucide-react';
+import { FileUp } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { AccountSelect, Empty, Field, Money, Picker, Segmented, useApp, useQuery, Help } from './common';
 import * as repo from '../domain/repo';
 import { matchPlans, type MatchResult } from '../domain/planRepo';
 import { matchPeople } from '../domain/peopleRepo';
-import { applyMapping, detectMapping, fileBalance, fixZeroAmountColumn, refineMapping, headerLabels, headerSignature, zeroAmountCheck, type ColumnMapping, type Grid } from '../import/mapping';
+import { linkManualSubscriptions } from '../domain/subscriptions';
+import { type ParsedRow, applyMapping, detectMapping, fileBalance, fixZeroAmountColumn, refineMapping, headerLabels, headerSignature, zeroAmountCheck, type ColumnMapping, type Grid } from '../import/mapping';
 import { readBankFile } from '../import/readers';
 import type { StructuredResult } from '../import/structured';
-import { formatDate } from '../domain/dates';
+import { formatDate, formatMonth } from '../domain/dates';
 import type { Tab } from './App';
-import { AiColumnsButton, AiOrganizeButton } from './AiOrganize';
+import { SafeDuplicatesButton } from './Transactions';
+import { pickerAccept } from '../platform/ios';
+import { maybeAskReview } from '../platform/review';
+import { MatchDoubts } from './MatchDoubts';
 
 export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; incoming?: File | null }) {
   const { db, toast } = useApp();
@@ -24,11 +31,8 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
   const [summary, setSummary] = useState<(repo.ImportSummary & { matched?: MatchResult; people?: number }) | null>(null);
 
   const account = accounts.find((a) => a.id === accountId);
-  // movimenti dell'ultimo import ancora da sistemare (senza categoria o con categoria solo proposta)
-  const aiIds = useQuery(
-    (d) => (summary ? d.all<{ id: number }>("SELECT id FROM transactions WHERE import_batch_id = ? AND review IN ('senza_categoria', 'proposta')", [summary.batchId]).map((r) => r.id) : []),
-    [summary?.batchId],
-  );
+  // saldo già fissato nel conto (scritto nella configurazione, da un file o dalla banca)
+  const fixedDate = useQuery((d) => (accountId ? repo.anchorDate(d, accountId) : null), [accountId, summary?.batchId]);
 
   async function onFile(f: File | undefined) {
     setError(null);
@@ -84,7 +88,9 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
     repo.saveImportProfile(db, accountId, { ...mapping, headerSig: grid ? headerSignature(grid, mapping.headerRow) : undefined });
     setSummary(s);
     setGrid(null);
-    toast(`Importati ${s.inserted} movimenti.`);
+    const subsLinked = linkManualSubscriptions(db);
+    toast(`Importati ${s.inserted} movimenti.${subsLinked ? ` Riconosciuti ${subsLinked === 1 ? '1 abbonamento o contratto inserito' : `${subsLinked} abbonamenti o contratti inseriti`} a mano.` : ''}`);
+    if (s.inserted > 0) setTimeout(() => void maybeAskReview(), 2500);
   }
 
   function doImportStructured() {
@@ -94,13 +100,16 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
     const s = { ...s0, matched: matchPlans(db, ids), people: matchPeople(db, ids) };
     setSummary(s);
     setStructured(null);
-    toast(`Importati ${s.inserted} movimenti.`);
+    const subsLinked = linkManualSubscriptions(db);
+    toast(`Importati ${s.inserted} movimenti.${subsLinked ? ` Riconosciuti ${subsLinked === 1 ? '1 abbonamento o contratto inserito' : `${subsLinked} abbonamenti o contratti inseriti`} a mano.` : ''}`);
+    if (s.inserted > 0) setTimeout(() => void maybeAskReview(), 2500);
   }
 
   if (!accounts.length) {
     return (
       <section className="page">
-        <h1>Importa movimenti</h1>
+        <div className="page-head"><button type="button" className="back-link" onClick={() => go('movimenti')}><ChevronLeft size={18} strokeWidth={1.8} aria-hidden="true" />Movimenti</button></div>
+      <h1>Importa movimenti</h1>
         <div className="card">
           <p>Prima crea il conto in cui importare i movimenti.</p>
           <button className="btn primary" onClick={() => go('conti')}>Aggiungi un conto</button>
@@ -111,18 +120,19 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
 
   return (
     <section className="page">
+      <div className="page-head"><button type="button" className="back-link" onClick={() => go('movimenti')}><ChevronLeft size={18} strokeWidth={1.8} aria-hidden="true" />Movimenti</button></div>
       <h1>Importa movimenti</h1>
       <div className="card">
         <div className="help-inline"><Help>Il file viene letto solo su questo telefono: non viene caricato da nessuna parte.</Help></div>
         {pendingFile && <p className="ok-note">Ho ricevuto <b>{pendingFile.name}</b>: scegli il conto e lo leggo.</p>}
-        <Field label="1. In quale conto?">
-          <AccountSelect value={accountId} onChange={(id) => { setAccountId(id); setGrid(null); setStructured(null); setSummary(null); }} placeholder="Scegli il conto" />
+        <Field label="1. In quale conto?" group>
+          <AccountSelect value={accountId} onChange={(id) => { setAccountId(id); setGrid(null); setStructured(null); setSummary(null); }} placeholder="Scegli il conto" buttons />
         </Field>
         {accountId && (
           <Field label="2. File della banca" hint="CSV, Excel (.xlsx) o estratto conto standard CAMT.053 (XML), MT940, OFX, QIF. Dal sito o dall'app della banca: lista movimenti, esporta.">
             <span className="file-btn">
-              <input type="file" accept=".csv,.txt,.xlsx,.xls,.xml,.ofx,.qfx,.qif,.camt,.053,.sta,.mt940,.940,text/csv,text/xml,application/xml" onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ''; }} />
-              <span className="file-btn-face" aria-hidden="true">📄 {fileName && (grid || structured) ? fileName : 'Scegli il file'}</span>
+              <input type="file" accept={pickerAccept('.csv,.txt,.xlsx,.xls,.xml,.ofx,.qfx,.qif,.camt,.053,.sta,.mt940,.940,text/csv,text/xml,application/xml')} onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ''; }} />
+              <span className="file-btn-face" aria-hidden="true"><Ic i={FileUp} /> {fileName && (grid || structured) ? fileName : 'Scegli il file'}</span>
             </span>
           </Field>
         )}
@@ -132,7 +142,6 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
       {grid && mapping && parsed && (
         <div className="card">
           <h2>3. Controlla le colonne</h2>
-          <AiColumnsButton grid={grid} onMapping={(m) => { setMapping(refineMapping(grid, m)); setError(null); }} />
           <MappingEditor grid={grid} mapping={mapping} onChange={setMapping} />
           <h3>Anteprima</h3>
           <p className="small">
@@ -174,8 +183,9 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
           {parsed.rows.some((r) => r.currency && r.currency !== (account?.currency ?? 'EUR')) && (
             <p className="warn">Alcune righe sono in una valuta diversa da quella del conto: verranno importate con l&rsquo;importo originale.</p>
           )}
+          <ImportPreviewBox accountId={accountId} rows={parsed.rows} endBalance={fileBal} fixedDate={fixedDate} currency={account?.currency} />
           <button className="btn primary wide" disabled={!parsed.rows.length} onClick={doImport}>
-            Importa {parsed.rows.length} movimenti in {account?.name}
+            Conferma: importa in {account?.name}
           </button>
         </div>
       )}
@@ -204,8 +214,9 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
               </li>
             ))}
           </ul>
+          <ImportPreviewBox accountId={accountId} rows={structured.rows} endBalance={structured.endBalance ?? null} fixedDate={fixedDate} currency={account?.currency} />
           <button className="btn primary wide" onClick={doImportStructured}>
-            Importa {structured.rows.length} movimenti in {account?.name}
+            Conferma: importa in {account?.name}
           </button>
         </div>
       )}
@@ -215,7 +226,7 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
           <h2>Fatto</h2>
           <ul className="plain">
             <li>{summary.inserted} movimenti nuovi</li>
-            <li>{summary.duplicates} già presenti, saltati</li>
+            <li>{summary.duplicates} già presenti, saltati{summary.moved ? ` (${summary.moved} spostati su un altro conto)` : ''}</li>
             <li>{summary.categorized} categorizzati automaticamente</li>
             <li>{summary.transfers} giroconti riconosciuti</li>
             {summary.matched && summary.matched.reminders + summary.matched.installments > 0 && (
@@ -225,7 +236,13 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
                 {summary.matched.reminders ? `${summary.matched.reminders} scadenze` : ''} riconosciute come pagate
               </li>
             )}
+            {!!summary.matched?.doubts && <li>{summary.matched.doubts === 1 ? '1 movimento' : `${summary.matched.doubts} movimenti`} da confermare: sono indeciso, guarda qui sotto</li>}
             {!!summary.people && <li>{summary.people} restituzioni di prestiti tra persone riconosciute</li>}
+            {summary.older && (
+              <li>
+                {summary.older.count === 1 ? '1 movimento è' : `${summary.older.count} movimenti sono`} del {formatDate(summary.older.date)} o precedenti, già compresi nel saldo fissato a quella data: {summary.older.count === 1 ? 'è entrato' : 'sono entrati'} nello storico e nei grafici, il saldo di oggi non è cambiato.
+              </li>
+            )}
             {summary.balance && (
               <li>
                 Saldo al {formatDate(summary.balance.date)} secondo il file: <Money cents={summary.balance.file_cents} />
@@ -237,31 +254,69 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
             )}
           </ul>
           <div className="actions left">
-            <AiOrganizeButton ids={aiIds} />
+            <SafeDuplicatesButton batchId={summary.batchId} />
             <button className="btn" onClick={() => go('movimenti')}>Vai ai movimenti</button>
           </div>
         </div>
       )}
+      {summary && <MatchDoubts />}
 
       <div className="card">
         <h2>Import recenti</h2>
-        {!batches.length ? (
-          <Empty>Nessun import ancora.</Empty>
-        ) : (
-          <ul className="list">
-            {batches.map((b) => (
-              <li key={b.id} className="row">
-                <div>
-                  <div className="row-title">{b.file_name}</div>
-                  <div className="row-sub">{b.account_name} · {b.imported_at.slice(0, 16).replace('T', ' ')} · {b.rows_new} nuovi, {b.rows_duplicate} doppioni</div>
-                </div>
-                <button className="btn small" onClick={() => { if (window.confirm('Annullare questo import? I movimenti aggiunti verranno cancellati.')) repo.undoImport(db, b.id); }}>Annulla</button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <RecentImports batches={batches} />
       </div>
     </section>
+  );
+}
+
+/**
+ * Import recenti: i file importati raggruppati per mese (gli ultimi 3 mesi, poi "Mostra tutti"). I saldi scritti a mano non
+ * portano movimenti: restano nascosti in fondo, da aprire solo se serve annullarne uno.
+ */
+function RecentImports({ batches }: { batches: ReturnType<typeof repo.listImportBatches> }) {
+  const { db } = useApp();
+  const [all, setAll] = useState(false);
+  const [manual, setManual] = useState(false);
+  const isManual = (b: (typeof batches)[number]) => b.file_name === 'Saldo inserito a mano' && !b.rows_new;
+  const files = batches.filter((b) => !isManual(b));
+  const hand = batches.filter(isManual);
+  // raggruppati per mese, i più recenti in alto
+  const months: { month: string; items: typeof files }[] = [];
+  for (const b of files) {
+    const m = b.imported_at.slice(0, 7);
+    const g = months.find((x) => x.month === m);
+    if (g) g.items.push(b);
+    else months.push({ month: m, items: [b] });
+  }
+  const when = (iso: string) => `${formatDate(iso.slice(0, 10))} ${iso.slice(11, 16)}`;
+  const row = (b: (typeof batches)[number]) => (
+    <li key={b.id} className="row">
+      <div>
+        <div className="row-title">{isManual(b) ? `Saldo scritto a mano · ${b.account_name}` : b.file_name}</div>
+        <div className="row-sub">{isManual(b) ? when(b.imported_at) : `${b.account_name} · ${when(b.imported_at)} · ${b.rows_new} nuovi, ${b.rows_duplicate} doppioni`}</div>
+      </div>
+      <button className="btn small" onClick={() => { if (window.confirm(isManual(b) ? 'Annullare questo saldo scritto a mano?' : 'Annullare questo import? I movimenti aggiunti verranno cancellati.')) repo.undoImport(db, b.id); }}>Annulla</button>
+    </li>
+  );
+  if (!batches.length) return <Empty>Nessun import ancora.</Empty>;
+  return (
+    <>
+      {files.length ? months.slice(0, all ? undefined : 3).map((g) => (
+        <div key={g.month} className="day">
+          <div className="day-head">{formatMonth(g.month)} · {g.items.length === 1 ? '1 file' : `${g.items.length} file`}</div>
+          <ul className="list">{g.items.map(row)}</ul>
+        </div>
+      )) : <p className="muted small">Nessun file importato ancora.</p>}
+      {months.length > 3 && <button className="link small" onClick={() => setAll(!all)}>{all ? 'Mostra solo gli ultimi mesi' : `Mostra tutti i mesi (${months.length})`}</button>}
+      {hand.length > 0 && (
+        <>
+          <button className="link small" onClick={() => setManual(!manual)} aria-expanded={manual}>
+            {manual ? 'Nascondi i saldi scritti a mano' : `Saldi scritti a mano (${hand.length})`}
+          </button>
+          {manual && <ul className="list">{hand.map(row)}</ul>}
+        </>
+      )}
+    </>
   );
 }
 
@@ -326,6 +381,56 @@ function MappingEditor({ grid, mapping, onChange }: { grid: Grid; mapping: Colum
         <input type="checkbox" checked={mapping.invertSign} onChange={(e) => set({ invertSign: e.target.checked })} />
         Inverti i segni (alcune carte di credito scrivono le spese come numeri positivi)
       </label>
+    </div>
+  );
+}
+
+/**
+ * Riepilogo prima di confermare: l'import viene provato e annullato, quindi i numeri sono quelli veri
+ * (righe nuove, già presenti, possibili doppioni, solo storico) con il saldo del conto prima e dopo.
+ */
+function ImportPreviewBox({ accountId, rows, endBalance, fixedDate, currency }: {
+  accountId: number | null;
+  rows: ParsedRow[];
+  endBalance: { date: string; balance_cents: number } | null;
+  fixedDate: string | null;
+  currency?: string;
+}) {
+  const p = useQuery((d) => {
+    if (!accountId || !rows.length) return null;
+    try {
+      return repo.previewImport(d, accountId, rows, endBalance);
+    } catch {
+      return null;
+    }
+  }, [accountId, rows, endBalance?.date, endBalance?.balance_cents]);
+  if (!p) return null;
+  const delta = p.balanceAfter - p.balanceBefore;
+  return (
+    <div className="notice import-preview" aria-live="polite">
+      <h3>Prima di confermare</h3>
+      <ul className="plain">
+        <li><b>{p.inserted}</b> {p.inserted === 1 ? 'movimento nuovo' : 'movimenti nuovi'} su {p.total} righe</li>
+        {p.already > 0 && <li>{p.already === 1 ? '1 già importato prima: saltato' : `${p.already} già importati prima: saltati`}</li>}
+        {p.moved > 0 && <li>{p.moved === 1 ? '1 già presente su un altro conto (l’avevi spostato): saltato' : `${p.moved} già presenti su un altro conto (li avevi spostati): saltati`}</li>}
+        {p.duplicates > 0 && (
+          <li>
+            {p.duplicates} {p.duplicates === 1 ? 'sembra uguale' : 'sembrano uguali'} a movimenti che hai già (scritti a mano o da un altro file): finiscono in «Da rivedere»
+            {p.safeDuplicates > 0 ? `, ${p.safeDuplicates === p.duplicates ? 'tutti' : p.safeDuplicates} da unire con un tocco` : ''}
+          </li>
+        )}
+        {p.older > 0 && fixedDate && (
+          <li>{p.older} del {formatDate(fixedDate)} o precedenti: vanno nello storico e nei grafici, non cambiano il saldo di oggi</li>
+        )}
+        <li>
+          Saldo del conto: <Money cents={p.balanceBefore} currency={currency} /> → <b><Money cents={p.balanceAfter} currency={currency} /></b>
+          {delta !== 0 ? <> (<Money cents={delta} currency={currency} signed />)</> : ' (invariato)'}
+        </li>
+        {p.fileBalance && (
+          <li className="muted">Il saldo segue quello scritto nel file al {formatDate(p.fileBalance.date)}: <Money cents={p.fileBalance.cents} currency={currency} />.</li>
+        )}
+      </ul>
+      {p.inserted === 0 && <p className="small">Niente di nuovo da aggiungere: questo file è già tutto in Quadra.</p>}
     </div>
   );
 }

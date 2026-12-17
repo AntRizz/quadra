@@ -1,12 +1,14 @@
 // Grafici in SVG puro, senza librerie: torta ad anello, linea con cursore (come i titoli), barre.
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { GROUP, formatCents } from '../domain/money';
+import { GROUP } from '../domain/money';
+import { amountsHidden, formatCents } from './privacy';
 
 /** 8 colori in ordine fisso (validati per daltonismo, chiaro e scuro); il nono in poi va in "Altro". */
 export const SERIES = 8;
 export const seriesVar = (i: number) => (i < SERIES ? `var(--s${i + 1})` : 'var(--s-other)');
 
 export function compactEuro(cents: number): string {
+  if (amountsHidden()) return '••• €';
   const v = cents / 100;
   const a = Math.abs(v);
   if (a >= 1_000_000) return `${(v / 1_000_000).toLocaleString('it-IT', { maximumFractionDigits: 1 })} M€`;

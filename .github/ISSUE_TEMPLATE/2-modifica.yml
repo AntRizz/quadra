@@ -1,0 +1,21 @@
+name: Piccola modifica
+description: Un testo, un comportamento o un dettaglio da cambiare.
+labels: ["piccola modifica"]
+body:
+  - type: textarea
+    id: ora
+    attributes:
+      label: Com'è ora
+    validations:
+      required: true
+  - type: textarea
+    id: vorrei
+    attributes:
+      label: Come lo vorresti
+    validations:
+      required: true
+  - type: dropdown
+    id: urgenza
+    attributes:
+      label: Quanto è urgente
+      options: [Mi serve presto, Quando capita]

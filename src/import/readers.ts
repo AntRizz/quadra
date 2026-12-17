@@ -25,7 +25,11 @@ export async function readFileToGrid(file: File): Promise<Grid> {
   const name = file.name.toLowerCase();
   if (name.endsWith('.xlsx')) {
     const { readSheet } = await import('read-excel-file/browser');
-    return (await readSheet(file)) as Grid;
+    try {
+      return (await readSheet(file)) as Grid;
+    } catch {
+      throw new UnsupportedFileError('Non riesco ad aprire questo Excel: forse è danneggiato, protetto da password o non è davvero un .xlsx. Scaricalo di nuovo dalla banca, o in formato CSV.');
+    }
   }
   if (name.endsWith('.xls')) {
     throw new UnsupportedFileError(
@@ -51,7 +55,15 @@ export async function readBankFile(file: File): Promise<ReadResult> {
     if (/\.(xml|ofx|qfx|qif|sta|mt940|940)$/.test(name)) {
       throw new UnsupportedFileError('Non riconosco questo file come estratto conto CAMT.053, MT940, OFX o QIF. Prova a scaricare la lista movimenti in CSV o Excel.');
     }
-    return { kind: 'grid', grid: parseCsvText(text) };
+    return { kind: 'grid', grid: nonEmpty(parseCsvText(text)) };
   }
-  return { kind: 'grid', grid: await readFileToGrid(file) };
+  return { kind: 'grid', grid: nonEmpty(await readFileToGrid(file)) };
+}
+
+/** Un file senza nemmeno una cella piena non si mostra come tabella da sistemare: si dice che è vuoto. */
+function nonEmpty(g: Grid): Grid {
+  if (!g.some((row) => row?.some((c) => c != null && String(c).replace(/[;,\t|\s]/g, '') !== ''))) {
+    throw new UnsupportedFileError('Il file è vuoto: scarica di nuovo la lista movimenti dalla banca.');
+  }
+  return g;
 }

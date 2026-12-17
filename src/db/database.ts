@@ -61,17 +61,60 @@ export class Db {
     return this.raw.getRowsModified();
   }
 
-  /** Più scritture tutte insieme: o vanno tutte a buon fine o nessuna. */
+  private txDepth = 0;
+
+  /** Più scritture tutte insieme: o vanno tutte a buon fine o nessuna. Si può annidare (savepoint). */
   transaction<T>(fn: () => T): T {
+    if (this.txDepth > 0) {
+      const sp = `sp${this.txDepth}`;
+      this.raw.run(`SAVEPOINT ${sp}`);
+      this.txDepth++;
+      try {
+        const r = fn();
+        this.raw.run(`RELEASE ${sp}`);
+        return r;
+      } catch (e) {
+        this.raw.run(`ROLLBACK TO ${sp}`);
+        this.raw.run(`RELEASE ${sp}`);
+        throw e;
+      } finally {
+        this.txDepth--;
+      }
+    }
     this.raw.run('BEGIN');
+    this.txDepth = 1;
     try {
       const r = fn();
       this.raw.run('COMMIT');
+      this.txDepth = 0;
       this.changed();
       return r;
     } catch (e) {
+      this.txDepth = 0;
       this.raw.run('ROLLBACK');
       throw e;
+    }
+  }
+
+  /**
+   * Prova delle scritture e poi le annulla tutte (anteprima di un import): restituisce il risultato di fn
+   * senza toccare i dati e senza avvisare nessuno.
+   */
+  dryRun<T>(fn: () => T): T {
+    const sp = `dry${this.txDepth}`;
+    const outer = this.txDepth === 0;
+    this.raw.run(outer ? 'BEGIN' : `SAVEPOINT ${sp}`);
+    const depth = this.txDepth;
+    this.txDepth++;
+    try {
+      return fn();
+    } finally {
+      this.txDepth = depth;
+      if (outer) this.raw.run('ROLLBACK');
+      else {
+        this.raw.run(`ROLLBACK TO ${sp}`);
+        this.raw.run(`RELEASE ${sp}`);
+      }
     }
   }
 

@@ -2,4 +2,5 @@
 <!-- Android 11 e precedenti: stessa regola di data_extraction_rules.xml, solo l'archivio cifrato. -->
 <full-backup-content>
     <include domain="file" path="quadra-archivio.finbak" />
+        <include domain="file" path="profili/" />
 </full-backup-content>

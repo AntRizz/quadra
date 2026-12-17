@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Empty, Field, Money, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery, Help } from './common';
+import { Empty, Field, Money, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery, Help, AddButton } from './common';
 import * as people from '../domain/peopleRepo';
 import { daysUntil } from '../domain/plans';
 import { formatDate, todayIso } from '../domain/dates';
-import { formatCents } from '../domain/money';
+import { formatCents } from './privacy';
 import type { TxRow } from '../domain/repo';
+import { SettleSheet, sendReminder } from './Shared';
 
 const DIR_OPTIONS = [
   { value: 'dato' as const, label: 'Ho prestato' },
@@ -24,7 +25,7 @@ export function PeopleSection() {
     <>
       <div className="page-head">
         <h2>Prestiti tra persone</h2>
-        <button className="btn small" onClick={() => setEditing('new')}>+ Aggiungi</button>
+        <AddButton label="Aggiungi un prestito tra persone" text="Aggiungi" onClick={() => setEditing('new')} />
       </div>
       {!loans.length ? (
         <Empty>Soldi prestati ad amici o parenti, o che ti hanno prestato: tieni il conto di quanto manca. Le restituzioni con il nome della persona vengono riconosciute all&rsquo;import.</Empty>
@@ -79,8 +80,10 @@ function PersonDetail({ id, onClose, onEdit }: { id: number; onClose: () => void
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(todayIso());
   const [error, setError] = useState<string | null>(null);
+  const [settle, setSettle] = useState(false);
   if (!loan) return null;
   const l = loan;
+  if (settle) return <SettleSheet loanId={l.id} onClose={() => setSettle(false)} />;
   function repay() {
     const c = inputToCents(amount.replace(/^-/, '')) ?? (amount.trim() ? null : l.residual_cents);
     if (c == null || c <= 0) return setError('Importo non valido.');
@@ -115,12 +118,18 @@ function PersonDetail({ id, onClose, onEdit }: { id: number; onClose: () => void
           </ul>
         </>
       )}
+      {!l.closed && l.direction === 'dato' && (
+        <div className="actions">
+          <button className="btn" onClick={() => sendReminder(db, l)}>Ricordaglielo su WhatsApp</button>
+          <button className="btn primary" onClick={() => setSettle(true)}>Ha pagato: scegli il conto</button>
+        </div>
+      )}
       {!l.closed && (
         <>
-          <h3>{l.direction === 'dato' ? 'Mi ha restituito' : 'Ho restituito'}</h3>
+          <h3>{l.direction === 'dato' ? 'Mi ha restituito (senza conto)' : 'Ho restituito'}</h3>
           <div className="grid2">
             <Field label="Importo (€)"><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={centsToInput(l.residual_cents)} /></Field>
-            <Field label="Data"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+            <Field label="Data"><input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} /></Field>
           </div>
           {error && <p className="error">{error}</p>}
           <button className="btn primary wide" onClick={repay}>Registra {amount.trim() ? '' : 'tutto il residuo'}</button>
@@ -168,7 +177,7 @@ export function PersonEditor({ loan, fromTx, onClose }: { loan: people.PersonLoa
       {!fromTx && (
         <div className="grid2">
           <Field label="Importo (€)"><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" /></Field>
-          <Field label="Data"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+          <Field label="Data"><input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} /></Field>
         </div>
       )}
       <Field label="Da restituire entro (facoltativo)"><input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>

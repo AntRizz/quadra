@@ -1,34 +1,93 @@
-import { useState } from 'react';
-import { AccountSelect, CategorySelect, Empty, Field, Money, Picker, Segmented, Sheet, type PickOption, centsToInput, inputToCents, useApp, useQuery, Help } from './common';
+import { Ic } from './icons';
+import { Handshake, Link2, Paperclip, Scissors, Search, ShieldCheck, Tag, Ticket } from 'lucide-react';
+import { CircleHelp, Upload } from 'lucide-react';
+import { hapticSelect, hapticSuccess, hapticTap, hapticWarning } from '../platform/haptics';
+import { useEffect, useRef, useState } from 'react';
+import { VoucherMoveForm, voucherSummary } from './Vouchers';
+import { voucherStock } from '../domain/vouchers';
+import { CircleCheck, X, ArrowLeftRight } from 'lucide-react';
+import { PERIODS, isPeriod, periodFrom, type Period } from '../domain/periods';
+import { CatIcon } from './icons';
+import { accountColor } from '../domain/overview';
+import { AccountSelect, CategorySelect, Empty, Field, Money, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery, Help } from './common';
 import * as repo from '../domain/repo';
-import { setCategoryShare, shouldAskShare } from '../domain/ambiti';
 import * as people from '../domain/peopleRepo';
 import { LinkRepayment, PersonEditor } from './People';
 import { merchantKey } from '../domain/rules';
-import { formatDate, todayIso } from '../domain/dates';
-import { lastMonths } from '../domain/reports';
-import { formatMonth } from '../domain/dates';
-import { CalendarView } from './Calendar';
-import * as work from '../domain/work';
-import { businessProfile } from '../domain/business';
+import { formatDate, isIsoDate, todayIso } from '../domain/dates';
+import { CalendarView, calendarDay } from './Calendar';
+import { AccountStrip, useSelectedAccounts, useSetSelectedAccounts } from './Selection';
 import { Receipts, PendingReceipts, saveReceipt } from './Receipts';
 import * as extras from '../domain/extras';
 import * as splits from '../domain/splits';
-import { formatCents } from '../domain/money';
-import { TagsSheet, TagPicker, WarrantiesSheet, WarrantyField, SavedFilters, BulkBar } from './TxExtras';
-import { AiOrganizeButton } from './AiOrganize';
+import { formatCents } from './privacy';
+import { TagPicker, WarrantyField, BulkBar } from './TxExtras';
+import { SettleSheet, ShareDoneSheet, ShareFields, SharedCredits, emptyShare, parseShares, shareProblem, type ShareRow } from './Shared';
 
 const VKEY = 'quadra-tx-view';
+const PKEY = 'quadra-tx-period';
+
+/**
+ * Pressione lunga (mezzo secondo) su un elemento: chiama onLong e fa ignorare il clic che segue.
+ * Si annulla se il dito si sposta (sta scorrendo la lista) o si alza prima.
+ */
+export function useLongPress(onLong: (id: number) => void, ms = 500) {
+  const timer = useRef<number | null>(null);
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const firedRef = useRef(false);
+  const cancel = () => {
+    if (timer.current != null) window.clearTimeout(timer.current);
+    timer.current = null;
+    start.current = null;
+  };
+  useEffect(() => cancel, []);
+  return {
+    bind: (id: number) => ({
+      onPointerDown: (e: React.PointerEvent) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        firedRef.current = false;
+        start.current = { x: e.clientX, y: e.clientY };
+        if (timer.current != null) window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(() => {
+          timer.current = null;
+          firedRef.current = true;
+          hapticTap();
+          onLong(id);
+        }, ms);
+      },
+      onPointerMove: (e: React.PointerEvent) => {
+        const s0 = start.current;
+        if (s0 && Math.hypot(e.clientX - s0.x, e.clientY - s0.y) > 10) cancel();
+      },
+      onPointerUp: () => { if (timer.current != null) cancel(); },
+      onPointerCancel: cancel,
+      onPointerLeave: () => { if (timer.current != null) cancel(); },
+      // il menu del browser (copia, condividi) non deve aprirsi sopra la selezione
+      onContextMenu: (e: React.MouseEvent) => { if (firedRef.current || timer.current != null) e.preventDefault(); },
+    }),
+    /** true una sola volta, subito dopo una pressione lunga: il clic va ignorato */
+    fired: () => {
+      const f = firedRef.current;
+      firedRef.current = false;
+      return f;
+    },
+  };
+}
 type TxView = 'lista' | 'tabella' | 'calendario';
 
-export function Transactions({ initialUncategorized }: { initialUncategorized?: boolean }) {
-  const [accountId, setAccountId] = useState<number | null>(null);
-  const [month, setMonth] = useState<string>('');
+export function Transactions({ initialUncategorized, onImport }: { initialUncategorized?: boolean; onImport?: () => void }) {
+  const accountIds = useSelectedAccounts();
+  const accountId = accountIds?.length === 1 ? accountIds[0] : null;
+  // periodo come nelle altre schermate: Tutto, 1M, 2M, 3M, 5M, 1A
+  const [period, setPeriod] = useState<Period | ''>(() => {
+    try { const v = localStorage.getItem(PKEY); return isPeriod(v) ? v : ''; } catch { return ''; }
+  });
+  const choosePeriod = (v: Period | '') => {
+    setPeriod(v);
+    try { if (v) localStorage.setItem(PKEY, v); else localStorage.removeItem(PKEY); } catch { /* comodità */ }
+  };
   const [cat, setCat] = useState<number | 'nessuna' | null>(initialUncategorized ? 'nessuna' : null);
-  const [search, setSearch] = useState('');
-  const [tagId, setTagId] = useState<number | null>(null);
   const [selected, setSelected] = useState<Set<number> | null>(null);
-  const [sheet, setSheet] = useState<'etichette' | 'garanzie' | null>(null);
   const [limit, setLimit] = useState(100);
   const [review, setReview] = useState(false);
   const { db } = useApp();
@@ -49,17 +108,19 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
     try { localStorage.setItem(VKEY, v); } catch { /* comodità */ }
   };
   const rows = useQuery(
-    (db) => repo.listTransactions(db, { accountId: accountId ?? undefined, month: month || undefined, categoryId: cat ?? undefined, tagId: tagId ?? undefined, search, limit, review: review && toReview > 0 }),
-    [accountId, month, cat, tagId, search, limit, review, toReview],
+    (db) => repo.listTransactions(db, { accountIds: accountIds ?? undefined, from: period ? periodFrom(period) : undefined, categoryId: cat ?? undefined, limit, review: review && toReview > 0 }),
+    [accountIds?.join(), period, cat, limit, review, toReview],
   );
-  const tags = useQuery((d) => extras.listTags(d));
-  const warranties = useQuery((d) => extras.listWarranties(d).length);
   const active = useQuery((d) => { const id = extras.activeTag(d); return id ? extras.listTags(d).find((t) => t.id === id) ?? null : null; });
-  const filter: extras.TxFilterState = { accountId, month, cat, search, tagId };
-  const applyFilter = (f: extras.TxFilterState) => { setAccountId(f.accountId); setMonth(f.month); setCat(f.cat); setSearch(f.search); setTagId(f.tagId); };
   const toggle = (id: number) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  // tenere premuto un movimento lo seleziona e apre la selezione multipla, come nelle altre app
+  const press = useLongPress((id) => setSelected((s) => { const n = new Set(s); n.add(id); return n; }));
+  // durante la selezione il + in basso si nasconde, per non coprire la barra delle azioni
+  useEffect(() => {
+    document.documentElement.classList.toggle('selecting', !!selected);
+    return () => document.documentElement.classList.remove('selecting');
+  }, [!!selected]);
   const hasAccounts = useQuery((db) => repo.listAccounts(db).length > 0);
-  const months = lastMonths(24).reverse();
 
   const groups: { date: string; items: repo.TxRow[] }[] = [];
   for (const r of rows) {
@@ -72,37 +133,44 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
     <section className="page">
       <div className="page-head">
         <h1>Movimenti</h1>
-        {hasAccounts && (
-          <span className="head-actions">
-            {view === 'lista' && rows.length > 0 && <button className="btn" onClick={() => setSelected(selected ? null : new Set())}>{selected ? 'Fine' : 'Seleziona'}</button>}
-            <button className="btn primary" onClick={() => setEditing('new')}>+ Nuovo</button>
-          </span>
+        {onImport && (
+          <button className="icon-btn labeled import-btn" data-tour="importa" onClick={onImport} aria-label="Importa l’estratto conto" title="Importa l’estratto conto">
+            <Upload size={20} strokeWidth={1.7} aria-hidden="true" />
+            <span className="icon-label">Importa</span>
+          </button>
+        )}
+        {hasAccounts && view === 'lista' && rows.length > 0 && (
+          <button
+            className={`icon-btn labeled select-btn ${selected ? 'on' : ''}`}
+            onClick={() => setSelected(selected ? null : new Set())}
+            aria-pressed={!!selected}
+            aria-label={selected ? 'Esci dalla selezione' : 'Seleziona più movimenti'}
+            title={selected ? 'Esci dalla selezione' : 'Seleziona (o tieni premuto un movimento)'}
+          >
+            {selected ? <X size={20} strokeWidth={1.8} aria-hidden="true" /> : <CircleCheck size={20} strokeWidth={1.7} aria-hidden="true" />}
+            <span className="icon-label">{selected ? 'Fine' : 'Seleziona'}</span>
+          </button>
         )}
       </div>
       <div className="view-switch">
-        <Segmented<TxView> label="Vista" value={view} onChange={setView} options={[{ value: 'lista', label: '☰ Lista' }, { value: 'tabella', label: '▤ Tabella' }, { value: 'calendario', label: '▦ Calendario' }]} />
+        <Segmented<TxView> label="Vista" value={view} onChange={setView} options={[{ value: 'lista', label: 'Lista' }, { value: 'tabella', label: 'Tabella' }, { value: 'calendario', label: 'Calendario' }]} />
       </div>
       {view === 'calendario' ? (
         <>
-          <div className="filters"><AccountSelect value={accountId} onChange={setAccountId} allowAll /></div>
-          <CalendarView accountId={accountId} onOpen={setEditing} />
+          <AccountStrip />
+          <CalendarView accountId={accountIds} onOpen={setEditing} onNew={() => setEditing('new')} />
         </>
       ) : (<>
-      <div className="filters">
-        <input type="search" placeholder="Cerca nella descrizione" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <AccountSelect value={accountId} onChange={setAccountId} allowAll />
-        <Picker value={month} onChange={setMonth} title="Mese" options={[{ value: '', label: 'Tutti i mesi' }, ...months.map((m) => ({ value: m, label: formatMonth(m), group: m.slice(0, 4) }))]} chips />
-        <CategoryFilter value={cat} onChange={setCat} />
-        {tags.length > 0 && <Picker value={tagId} onChange={setTagId} title="Etichetta" options={[{ value: null, label: 'Tutte le etichette' }, ...tags.map((t) => ({ value: t.id as number | null, label: t.name, sub: `${t.count}` }))]} chips />}
+      <AccountStrip />
+      <div className="period-bar tx-period" role="radiogroup" aria-label="Periodo">
+        {[{ value: '' as Period | '', label: 'Tutto' }, ...PERIODS].map((p) => (
+          <button key={p.label} role="radio" aria-checked={period === p.value} className={period === p.value ? 'on' : ''} onClick={() => choosePeriod(p.value)}>{p.label}</button>
+        ))}
       </div>
-      <SavedFilters current={filter} onApply={applyFilter} />
-      <div className="tx-tools">
-        <button className="btn small" onClick={() => setSheet('etichette')}>🏷 Etichette</button>
-        {warranties > 0 && <button className="btn small" onClick={() => setSheet('garanzie')}>🛡 Garanzie ({warranties})</button>}
-      </div>
+      <CategoryChips value={cat} onChange={setCat} />
       {active && (
         <div className="notice small review-bar">
-          <span>🏷 Etichetta attiva: <b>{active.name}</b>. Va da sola sui movimenti che aggiungi a mano.</span>
+          <span><Ic i={Tag} /> Etichetta attiva: <b>{active.name}</b>. Va da sola sui movimenti che aggiungi a mano.</span>
           <button className="btn small" onClick={() => extras.setActiveTag(db, null)}>Spegni</button>
         </div>
       )}
@@ -112,13 +180,13 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
           <div className="notice small review-bar">
             <span>🔎 <b>{toReview}</b> da rivedere: tocca per correggere, ✓ se va bene.</span>
             <span className="head-actions">
+              <SafeDuplicatesButton small />
               <button className="btn small" onClick={() => repo.confirmReview(db, rows.filter((r) => r.review === 'proposta').map((r) => r.id))}>✓ Conferma i proposti</button>
-              <AiOrganizeButton ids={rows.filter((r) => r.review === 'senza_categoria' || r.review === 'proposta').map((r) => r.id)} label="✨ Organizza con l’AI" />
               <button className="btn small" onClick={() => setReview(false)}>Chiudi</button>
             </span>
           </div>
         ) : (
-          <button className="banner soft" onClick={() => setReview(true)}>🔎 {toReview} movimenti importati da rivedere →</button>
+          <button className="banner soft" onClick={() => setReview(true)}><Ic i={Search} /> {toReview} movimenti importati da rivedere →</button>
         )
       )}
       {cat === 'nessuna' && <GroupCategorizer accountId={accountId} />}
@@ -133,37 +201,44 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
           <ul className="list">
             {g.items.map((t) => (
               <li key={t.id} className={[t.review ? 'review-row' : '', selected?.has(t.id) ? 'picked' : ''].join(' ').trim() || undefined}>
-                <button className="row tx" onClick={() => (selected ? toggle(t.id) : setEditing(t))} aria-pressed={selected ? selected.has(t.id) : undefined}>
+                <button className="row tx" {...press.bind(t.id)} onClick={() => { if (press.fired()) return; if (selected) toggle(t.id); else setEditing(t); }} aria-pressed={selected ? selected.has(t.id) : undefined}>
                   {selected && <span className={`tick ${selected.has(t.id) ? 'on' : ''}`} aria-hidden="true">{selected.has(t.id) ? '✓' : ''}</span>}
+                  <TxIcon t={t} />
                   <div className="tx-main">
-                    <div className="row-title">{t.att_count ? <span aria-label="con scontrino">📎 </span> : null}{t.description || '(senza descrizione)'}</div>
+                    <div className="row-title">{t.att_count ? <><Ic i={Paperclip} label="con scontrino" /> </> : null}{t.description || '(senza descrizione)'}</div>
                     <div className="row-sub">
-                      {t.account_name} ·{' '}
-                      {t.is_transfer ? (
-                        <span className="chip transfer">Giroconto{t.peer_account_name ? (t.amount_cents < 0 ? ` → ${t.peer_account_name}` : ` ← ${t.peer_account_name}`) : ''}</span>
+                      {t.is_transfer && t.plan_ref?.startsWith('p:') ? (
+                        <span>{t.split_of != null ? t.notes || 'quota condivisa' : t.amount_cents < 0 ? 'prestito o credito' : 'restituzione'}</span>
+                      ) : t.is_transfer ? (
+                        <span>Giroconto{t.peer_account_name ? (t.amount_cents < 0 ? ` → ${t.peer_account_name}` : ` ← ${t.peer_account_name}`) : ''}</span>
                       ) : t.category_label ? (
-                        <span className={`chip ${t.category_source === 'storico' || t.category_source === 'dizionario' ? 'guess' : ''}`} title={t.category_source === 'storico' ? 'Proposta da movimenti simili' : t.category_source === 'dizionario' ? 'Proposta automatica: tocca per confermare' : undefined}>
-                          {t.category_label}
+                        <span className={t.category_source === 'storico' || t.category_source === 'dizionario' ? 'guess' : undefined} title={t.category_source === 'storico' ? 'Proposta da movimenti simili' : t.category_source === 'dizionario' ? 'Proposta automatica: tocca per confermare' : undefined}>
+                          {t.category_label.split(' › ').pop()}
                         </span>
                       ) : null}
-                      {!t.is_transfer && t.category_label && t.cat_scope && t.acc_scope && t.cat_scope !== t.acc_scope ? (
-                        <span className="cross-tag">{t.cat_scope === 'impresa' ? 'dell’impresa, pagato da casa' : 'di casa, pagato dall’impresa'}</span>
-                      ) : null}
                       {t.is_transfer || t.category_label ? null : <span className="chip todo">Da categorizzare</span>}
-                      {t.review ? <span className="chip todo">{repo.REVIEW_LABEL[t.review as repo.ReviewReason]}</span> : null}
-                      {t.tag_names ? t.tag_names.split(', ').map((n) => <span key={n} className="chip tag">🏷 {n}</span>) : null}
-                      {t.warranty_until && t.warranty_until >= todayIso() ? <span className="chip" title={`In garanzia fino al ${formatDate(t.warranty_until)}`}>🛡</span> : null}
-                      {t.split_of != null ? <span className="chip" title="Parte di uno scontrino diviso">✂ parte</span> : t.split_count ? <span className="chip" title="Scontrino diviso su più categorie">✂ diviso in {t.split_count + 1}</span> : null}
+                      <span className="tx-accname"> · {t.account_name}</span>
                     </div>
+                    {(t.review || t.vouchers || t.tag_names || (t.warranty_until && t.warranty_until >= todayIso()) || t.shared_count || t.split_of != null || t.split_count) ? (
+                      <div className="tx-meta">
+                        {t.review ? <span className="chip todo">{repo.REVIEW_LABEL[t.review as repo.ReviewReason]}</span> : null}
+                        {t.vouchers ? <span title="Movimento a buoni"><Ic i={Ticket} /> {voucherSummary(t.vouchers)}</span> : null}
+                        {t.tag_names ? t.tag_names.split(', ').map((n) => <span key={n} className="tag"><Ic i={Tag} /> {n}</span>) : null}
+                        {t.warranty_until && t.warranty_until >= todayIso() ? <span title={`In garanzia fino al ${formatDate(t.warranty_until)}`}><Ic i={ShieldCheck} /> garanzia</span> : null}
+                        {t.shared_count ? <span className="shared" title="Spesa condivisa"><Ic i={Handshake} /> condivisa con {t.shared_count}</span> : null}
+                        {t.split_of != null ? (t.plan_ref ? null : <span title="Parte di uno scontrino diviso"><Ic i={Scissors} /> parte</span>) : t.split_count ? <span title="Scontrino diviso su più categorie"><Ic i={Scissors} /> diviso in {t.split_count + 1}</span> : null}
+                      </div>
+                    ) : null}
                   </div>
                   <Money cents={t.amount_cents} signed />
                 </button>
-                {t.review && !selected && (
+                {t.review === 'doppione' && !selected ? (
+                  <DuplicateActions id={t.id} />
+                ) : t.review && !selected ? (
                   <span className="review-actions">
-                    {t.review === 'doppione' && <button className="btn small danger" onClick={() => repo.deleteTransaction(db, t.id)} aria-label="Elimina il doppione">Elimina</button>}
                     <button className="btn small" onClick={() => repo.confirmReview(db, [t.id])} aria-label="Va bene">✓</button>
                   </span>
-                )}
+                ) : null}
               </li>
             ))}
           </ul>
@@ -174,31 +249,95 @@ export function Transactions({ initialUncategorized }: { initialUncategorized?: 
       )}
       </>)}
       {selected && <BulkBar ids={[...selected]} allIds={rows.map((r) => r.id)} onSelect={(ids) => setSelected(new Set(ids))} onDone={() => setSelected(null)} />}
-      {sheet === 'etichette' && <TagsSheet onClose={() => setSheet(null)} onFilter={(id) => { setTagId(id); setSheet(null); }} />}
-      {sheet === 'garanzie' && <WarrantiesSheet onClose={() => setSheet(null)} onOpen={(id) => { const r = db.get<repo.TxRow>('SELECT t.*, a.name AS account_name FROM transactions t JOIN accounts a ON a.id = t.account_id WHERE t.id = ?', [id]); setSheet(null); if (r) setEditing(r); }} />}
-      {editing && <TxEditor tx={editing === 'new' ? null : editing} defaultAccount={accountId} onClose={() => setEditing(null)} />}
+      {editing && <TxEditor tx={editing === 'new' ? null : editing} defaultAccount={accountId} defaultDate={editing === 'new' && view === 'calendario' ? calendarDay() : null} onClose={() => setEditing(null)} />}
     </section>
   );
 }
 
-function CategoryFilter({ value, onChange }: { value: number | 'nessuna' | null; onChange: (v: number | 'nessuna' | null) => void }) {
-  const cats = useQuery((db) => repo.listCategories(db));
-  const options: PickOption<number | 'nessuna' | null>[] = [
-    { value: null, label: 'Tutte le categorie' },
-    { value: 'nessuna', label: 'Da categorizzare' },
-  ];
-  for (const g of cats.filter((c) => c.parent_id == null)) {
-    options.push({ value: g.id, label: `${g.name} (tutto)`, short: 'Tutto', group: g.name });
-    for (const c of cats.filter((x) => x.parent_id === g.id)) options.push({ value: c.id, label: `${g.name} › ${c.name}`, short: c.name, group: g.name });
-  }
-  return <Picker value={value} onChange={onChange} title="Categoria" options={options} searchable chips />;
+/**
+ * "Unisci tutti i doppioni sicuri": quelli con un solo gemello possibile, senza dubbi (vedi repo.safeDuplicates).
+ * Quelli dubbi restano in «Da rivedere», da guardare uno per uno.
+ */
+export function SafeDuplicatesButton({ batchId, small }: { batchId?: number; small?: boolean }) {
+  const { db, toast } = useApp();
+  const n = useQuery((d) => repo.safeDuplicates(d, batchId).length, [batchId]);
+  const all = useQuery((d) => d.get<{ n: number }>(`SELECT COUNT(*) AS n FROM transactions WHERE review = 'doppione'${batchId != null ? ' AND import_batch_id = ?' : ''}`, batchId != null ? [batchId] : [])?.n ?? 0, [batchId]);
+  if (!n) return null;
+  const merge = () => {
+    try {
+      const done = repo.mergeSafeDuplicates(db, batchId);
+      const left = all - done;
+      toast(`${done === 1 ? 'Unito 1 doppione' : `Uniti ${done} doppioni`}.${left > 0 ? ` ${left} da guardare uno per uno.` : ''}`);
+    } catch (e) {
+      toast(`Non è andata: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+  return (
+    <button className={`btn ${small ? 'small' : 'primary'}`} onClick={merge}>
+      <Ic i={Link2} /> Unisci {n === all ? (n === 1 ? 'il doppione sicuro' : `tutti i ${n} doppioni`) : `${n} doppioni sicuri`}
+    </button>
+  );
 }
 
-export function TxEditor({ tx, defaultAccount, onClose }: { tx: repo.TxRow | null; defaultAccount: number | null; onClose: () => void }) {
+/** Possibile doppione: mostra con quale movimento coincide e permette di unirli (o dire che sono diversi). */
+function DuplicateActions({ id }: { id: number }) {
   const { db, toast } = useApp();
-  const firstAccount = useQuery((d) => repo.listAccounts(d)[0]?.id ?? null);
-  const [accountId, setAccountId] = useState<number | null>(tx?.account_id ?? defaultAccount ?? firstAccount);
-  const [date, setDate] = useState(tx?.date ?? todayIso());
+  const other = useQuery((d) => repo.duplicateMatch(d, id), [id]);
+  return (
+    <span className="review-actions dup">
+      {other ? (
+        <span className="small muted dup-of">
+          Sembra lo stesso di &laquo;{other.description || 'senza descrizione'}&raquo; del {formatDate(other.date)}{other.manual ? ', scritto a mano' : ''}
+        </span>
+      ) : null}
+      {other ? (
+        <button className="btn small primary" onClick={() => { repo.mergeDuplicate(db, id, other.id); toast(other.manual ? 'Uniti: resta il tuo movimento, con la data della banca.' : 'Uniti: tolto il doppione.'); }}>Unisci</button>
+      ) : (
+        <button className="btn small danger" onClick={() => repo.deleteDuplicate(db, id)} aria-label="Elimina il doppione">Elimina</button>
+      )}
+      <button className="btn small" onClick={() => repo.confirmReview(db, [id])}>Sono diversi</button>
+    </span>
+  );
+}
+
+/**
+ * Bollini delle categorie principali dell'app (non le etichette scritte a mano): uno solo acceso,
+ * in una riga che scorre di lato. "Da categorizzare" compare solo se ce ne sono.
+ */
+function CategoryChips({ value, onChange }: { value: number | 'nessuna' | null; onChange: (v: number | 'nessuna' | null) => void }) {
+  const cats = useQuery((db) => repo.listCategories(db).filter((c) => c.parent_id == null));
+  const todo = useQuery((db) => db.get<{ n: number }>('SELECT COUNT(*) AS n FROM transactions WHERE category_id IS NULL AND is_transfer = 0')?.n ?? 0);
+  const all = useQuery((db) => repo.listCategories(db));
+  // una sottocategoria scelta altrove (es. dal cruscotto) accende il suo gruppo
+  const onId = typeof value === 'number' ? all.find((c) => c.id === value)?.parent_id ?? value : value;
+  const opts: { value: number | 'nessuna' | null; label: string }[] = [
+    { value: null, label: 'Tutte' },
+    ...(todo > 0 || value === 'nessuna' ? [{ value: 'nessuna' as const, label: `Da categorizzare (${todo})` }] : []),
+    ...cats.map((c) => ({ value: c.id as number | 'nessuna' | null, label: c.name })),
+  ];
+  return (
+    <div className="cat-strip" role="radiogroup" aria-label="Categoria">
+      {opts.map((o) => {
+        const on = o.value === onId;
+        return (
+          <button key={String(o.value)} type="button" role="radio" aria-checked={on} className={`chip-opt ${on ? 'on' : ''}`} onClick={() => onChange(on && o.value != null ? null : o.value)}>
+            {typeof o.value === 'number' && <CatIcon name={o.label} size={14} />}{o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function TxEditor({ tx, defaultAccount, defaultDate, onClose }: { tx: repo.TxRow | null; defaultAccount: number | null; defaultDate?: string | null; onClose: () => void }) {
+  const { db, toast } = useApp();
+  // conto proposto: quello scelto in alto (un solo bottone acceso), altrimenti si sceglie (o l'unico conto che c'è)
+  const chosen = useSelectedAccounts();
+  const setChosen = useSetSelectedAccounts();
+  const single = chosen?.length === 1 ? chosen[0] : null;
+  const onlyAccount = useQuery((d) => { const a = repo.listAccounts(d); return a.length === 1 ? a[0].id : null; });
+  const [accountId, setAccountId] = useState<number | null>(tx?.account_id ?? defaultAccount ?? single ?? onlyAccount);
+  const [date, setDate] = useState(tx?.date ?? defaultDate ?? todayIso());
   const [amount, setAmount] = useState(tx ? centsToInput(Math.abs(tx.amount_cents)) : '');
   const [isExpense, setIsExpense] = useState(tx ? tx.amount_cents < 0 : true);
   const [description, setDescription] = useState(tx?.description ?? '');
@@ -208,58 +347,134 @@ export function TxEditor({ tx, defaultAccount, onClose }: { tx: repo.TxRow | nul
   const [error, setError] = useState<string | null>(null);
   const [personSheet, setPersonSheet] = useState<'nuovo' | 'restituzione' | null>(null);
   const [pending, setPending] = useState<Uint8Array[]>([]);
-  const [askShare, setAskShare] = useState<{ id: number; name: string } | null>(null);
   const [splitting, setSplitting] = useState<number | null>(null);
   const parts = useQuery((d) => (tx ? splits.splitParts(d, tx.id) : []), [tx?.id]);
-  const isPart = tx?.split_of != null;
-  const jobs = useQuery((d) => (businessProfile(d) ? work.listJobs(d) : []));
-  const [jobId, setJobId] = useState<number | null>(tx?.job_id ?? null);
+  // spesa condivisa: le quote degli altri sono parti con plan_ref "p:…:o" (vedi peopleRepo)
+  const isSharedPart = tx?.split_of != null && !!tx.plan_ref?.startsWith('p:');
+  const isPart = tx?.split_of != null && !isSharedPart;
+  const sharedOf = isSharedPart ? tx!.split_of! : tx?.id ?? null;
+  const sharedCount = useQuery((d) => (sharedOf ? people.sharedCredits(d, sharedOf).length : 0), [sharedOf]);
+  const [sharing, setSharing] = useState(false);
+  const [shareRows, setShareRows] = useState<ShareRow[]>([emptyShare()]);
+  const [settling, setSettling] = useState<number | null>(null);
+  const [shareDone, setShareDone] = useState<number[] | null>(null);
   const [tagIds, setTagIds] = useState<number[]>(() => (tx ? extras.tagIdsOf(db, tx.id) : (() => { const a = extras.activeTag(db); return a ? [a] : []; })()));
   const [warranty, setWarranty] = useState<string | null>(tx?.warranty_until ?? null);
   const link = useQuery((d) => (tx ? people.loanOfTransaction(d, d.get<{ plan_ref: string | null }>('SELECT plan_ref FROM transactions WHERE id = ?', [tx.id])?.plan_ref) : null), [tx?.id]);
 
+  // giroconto: il conto dell'altra metà non si offre; spostamento solo tra conti della stessa valuta
+  const peerAccount = useQuery((d) => (tx?.transfer_peer_id ? d.get<{ a: number }>('SELECT account_id AS a FROM transactions WHERE id = ?', [tx.transfer_peer_id])?.a ?? null : null), [tx?.transfer_peer_id]);
+  const txCurrency = useQuery((d) => (tx ? repo.getAccount(d, tx.account_id)?.currency : undefined), [tx?.account_id]);
+  // conto a buoni: il nuovo movimento si scrive in buoni (pasto) o a voucher (welfare)
+  const voucherMode = useQuery((d) => (accountId ? voucherStock(d, accountId)?.mode ?? null : null), [accountId]);
+  const vSummary = tx ? voucherSummary(tx.vouchers) : null;
+  const moveHint = isPart || isSharedPart || parts.length > 0
+    ? 'Si sposta tutto lo scontrino, con le sue parti e le quote.'
+    : 'Salva per spostarlo: il saldo dei due conti si aggiorna.';
+
   function save() {
     let cents = inputToCents(amount.replace(/^-/, ''));
     if (cents == null || cents === 0) return setError('Importo non valido (es. 12,50).');
-    if (!accountId) return setError('Scegli un conto.');
+    if (!accountId) return setError('Scegli su che conto: tocca uno dei conti.');
+    if (vSummary && tx && accountId !== tx.account_id) return setError('Un movimento a buoni non si sposta: eliminalo e rifallo sull’altro conto.');
     cents = isExpense ? -Math.abs(cents) : Math.abs(cents);
-    const id = tx
-      ? (repo.updateTransaction(db, tx.id, { date, amount_cents: cents, description, category_id: category, notes }), tx.id)
-      : repo.addTransaction(db, { account_id: accountId, date, amount_cents: cents, description, category_id: category, notes });
-    for (const b of pending) saveReceipt(db, id, b);
-    if (tx || tagIds.length) extras.setTxTags(db, id, tagIds);
-    if (warranty !== (tx?.warranty_until ?? null)) extras.setWarranty(db, id, isExpense ? warranty : null);
-    if (jobs.length && jobId !== (tx?.job_id ?? null)) work.setTransactionJob(db, id, jobId);
-    const similar = category && !makeRule ? repo.applyToSimilar(db, id) : 0;
-    if (similar) toast(`Stessa categoria proposta per altri ${similar} movimenti simili.`);
-    if (makeRule && category) {
-      const pattern = merchantKey(description);
-      if (pattern) {
-        const rid = repo.createRule(db, { match_type: 'contiene', pattern, category_id: category, direction: isExpense ? 'uscite' : 'entrate' });
-        const n = repo.applyRuleToExisting(db, rid);
-        toast(`Regola creata per "${pattern}". ${n ? `Applicata a ${n} movimenti già presenti.` : ''}`);
-      }
+    let shares: people.ShareInput[] = [];
+    if (sharing && isExpense) {
+      const parsed = parseShares(shareRows);
+      if (typeof parsed === 'string') return setError(parsed);
+      const problem = shareProblem(Math.abs(cents), parsed, !!tx && (parts.length > 0 || sharedCount > 0));
+      if (problem) return setError(problem);
+      shares = parsed;
     }
-    const ask = shouldAskShare(db, category);
-    if (ask && isExpense) return setAskShare(ask);
+    if (!isIsoDate(date)) return setError('Scegli la data del movimento.');
+    // tutto insieme: se una parte non va (spostamento, quote) non resta salvato niente, e un secondo
+    // tocco su Salva non crea un doppione
+    let movedTo: string | null = null;
+    let loanIds: number[] = [];
+    const notes2: string[] = [];
+    try {
+      db.transaction(() => {
+        // conto sbagliato: si sposta il movimento (con le sue parti) prima di salvare il resto
+        if (tx && accountId !== tx.account_id) {
+          const r = repo.moveTransaction(db, tx.id, accountId);
+          const name = repo.getAccount(db, accountId)?.name ?? 'l’altro conto';
+          if (r.moved) movedTo = r.history ? `Spostato su ${name}. È più vecchio del saldo fissato: resta nello storico e quel saldo non cambia.` : `Spostato su ${name}: saldi dei due conti aggiornati.`;
+        }
+        const newId = tx
+          ? (repo.updateTransaction(db, tx.id, { date, amount_cents: cents, description, category_id: category, notes }), tx.id)
+          : repo.addTransaction(db, { account_id: accountId, date, amount_cents: cents, description, category_id: category, notes });
+        for (const b of pending) saveReceipt(db, newId, b);
+        if (tx || tagIds.length) extras.setTxTags(db, newId, tagIds);
+        // giroconto: le etichette valgono per tutte e due le metà
+        if (tx?.transfer_peer_id) extras.setTxTags(db, tx.transfer_peer_id, tagIds);
+        if (warranty !== (tx?.warranty_until ?? null)) extras.setWarranty(db, newId, isExpense ? warranty : null);
+        const similar = category && !makeRule ? repo.applyToSimilar(db, newId) : 0;
+        if (similar) notes2.push(`Stessa categoria proposta per altri ${similar} movimenti simili.`);
+        if (makeRule && category) {
+          const pattern = merchantKey(description);
+          if (pattern) {
+            const rid = repo.createRule(db, { match_type: 'contiene', pattern, category_id: category, direction: isExpense ? 'uscite' : 'entrate' });
+            const n = repo.applyRuleToExisting(db, rid);
+            notes2.push(`Regola creata per "${pattern}". ${n ? `Applicata a ${n} movimenti già presenti.` : ''}`);
+          }
+        }
+        if (shares.length) loanIds = people.shareExpense(db, newId, shares, description);
+        return newId;
+      });
+    } catch (e) {
+      return setError(e instanceof Error ? e.message : String(e));
+    }
+    hapticSuccess();
+    for (const m of notes2) toast(m);
+    // nuovo movimento su un altro conto rispetto a quello acceso in alto: si accende quello scelto
+    if (!tx && single != null && accountId !== single) {
+      setChosen([accountId]);
+      toast(`Movimento su ${repo.listAccounts(db).find((a) => a.id === accountId)?.name ?? 'un altro conto'}: ora guardi quel conto.`);
+    }
+    if (movedTo) toast(movedTo);
+    if (loanIds.length) return setShareDone(loanIds);
     onClose();
   }
 
   function remove() {
-    if (!tx || !window.confirm('Eliminare questo movimento?')) return;
+    if (!tx) return;
+    hapticWarning();
+    if (!window.confirm('Eliminare questo movimento?')) return;
     repo.deleteTransaction(db, tx.id);
     onClose();
   }
 
-  if (askShare) return <SharePrompt category={askShare} onClose={onClose} />;
+  if (shareDone) return <ShareDoneSheet loanIds={shareDone} onClose={onClose} />;
+  if (settling != null) return <SettleSheet loanId={settling} onClose={() => setSettling(null)} />;
   if (splitting != null) return <SplitEditor parentId={splitting} onClose={onClose} />;
   // il foglio del prestito sostituisce quello del movimento (niente fogli sovrapposti)
   if (tx && personSheet === 'nuovo') return <PersonEditor loan={null} fromTx={tx} onClose={onClose} />;
   if (tx && personSheet === 'restituzione') return <LinkRepayment tx={tx} onClose={onClose} />;
 
+  if (!tx && voucherMode) {
+    return (
+      <Sheet title="Nuovo movimento" onClose={onClose}>
+        <Field label="Conto" group>
+          <AccountSelect value={accountId} onChange={setAccountId} buttons />
+        </Field>
+        <div className="seg" role="group" aria-label="Tipo">
+          <button className={isExpense ? 'on' : ''} onClick={() => setIsExpense(true)}>{voucherMode === 'pasto' ? 'Spendo buoni' : 'Uso voucher'}</button>
+          <button className={!isExpense ? 'on' : ''} onClick={() => setIsExpense(false)}>{voucherMode === 'pasto' ? 'Mi arrivano buoni' : 'Credito ricevuto'}</button>
+        </div>
+        <VoucherMoveForm key={`${accountId}-${isExpense}`} accountId={accountId!} direction={isExpense ? 'spesa' : 'carico'} defaultDate={date} onDone={onClose} />
+      </Sheet>
+    );
+  }
+
   return (
     <Sheet title={tx ? 'Movimento' : 'Nuovo movimento'} onClose={onClose}>
-      {link ? (
+      {vSummary && <p className="small muted">Movimento a buoni: {vSummary}. Per cambiare quanti buoni, eliminalo e rifallo.</p>}
+      {sharedOf && sharedCount > 0 ? (
+        <>
+          {isSharedPart && <p className="small muted">È la quota di un&rsquo;altra persona nella spesa condivisa: non è una tua spesa.</p>}
+          <SharedCredits txId={sharedOf} onSettle={setSettling} />
+        </>
+      ) : link ? (
         <div className="card soft">
           <p>
             {link.role === 'origine'
@@ -291,48 +506,60 @@ export function TxEditor({ tx, defaultAccount, onClose }: { tx: repo.TxRow | nul
           <button className="btn small" onClick={() => setSplitting(tx!.id)}>Modifica la divisione</button>
         </div>
       ) : null}
-      {!tx && (
-        <Field label="Conto">
-          <AccountSelect value={accountId} onChange={setAccountId} />
-        </Field>
-      )}
-      <div className="seg" role="group" aria-label="Tipo">
-        <button className={isExpense ? 'on' : ''} onClick={() => setIsExpense(true)}>Uscita</button>
-        <button className={!isExpense ? 'on' : ''} onClick={() => setIsExpense(false)}>Entrata</button>
+      {/* importo grande in alto, come nelle app di banca: è la prima cosa che si scrive */}
+      <div className={`amount-hero ${isExpense ? 'out' : 'in'}`}>
+        <div className="seg" role="group" aria-label="Tipo">
+          <button className={isExpense ? 'on' : ''} onClick={() => { hapticSelect(); setIsExpense(true); }} disabled={!!vSummary && !isExpense}>Uscita</button>
+          <button className={!isExpense ? 'on' : ''} onClick={() => { hapticSelect(); setIsExpense(false); }} disabled={!!vSummary && isExpense}>Entrata</button>
+        </div>
+        <label className="amount-input">
+          <span className="sr-only">Importo (€)</span>
+          <span className="amount-sign" aria-hidden="true">{isExpense ? '−' : '+'}</span>
+          <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" aria-label="Importo (€)" autoFocus={!tx} disabled={isPart || isSharedPart || parts.length > 0 || sharedCount > 0 || !!vSummary} />
+          <span className="amount-cur" aria-hidden="true">€</span>
+        </label>
       </div>
-      <div className="grid2">
-        <Field label="Importo (€)">
-          <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" disabled={isPart || parts.length > 0} />
-        </Field>
-        <Field label="Data">
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-        </Field>
-      </div>
+      <Field label="Conto" group>
+        <AccountSelect value={accountId} onChange={setAccountId} buttons exclude={peerAccount} currency={tx ? txCurrency : undefined} />
+      </Field>
+      {tx && accountId !== tx.account_id && <p className="small muted move-hint">{moveHint}</p>}
       <Field label="Descrizione">
         <input value={description} onChange={(e) => setDescription(e.target.value)} />
       </Field>
       {!tx?.is_transfer && (
-        <Field label="Categoria" hint={tx?.category_source === 'storico' || tx?.category_source === 'dizionario' ? 'Proposta automatica: salva per confermarla o cambiala.' : undefined}>
+        <Field label="Categoria" group hint={tx?.category_source === 'storico' || tx?.category_source === 'dizionario' ? 'Proposta automatica: salva per confermarla o cambiala.' : undefined}>
+          <CategoryTiles value={category} onChange={setCategory} kind={isExpense ? 'uscita' : 'entrata'} />
           <CategorySelect value={category} onChange={setCategory} kind={isExpense ? 'uscita' : 'entrata'} />
         </Field>
       )}
+      <Field label="Data">
+        <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
+      </Field>
       {category && description && !tx?.is_transfer && (
         <label className="check">
           <input type="checkbox" checked={makeRule} onChange={(e) => setMakeRule(e.target.checked)} />
           Usa sempre questa categoria per &ldquo;{merchantKey(description) || description}&rdquo;
         </label>
       )}
-      {jobs.length > 0 && !tx?.is_transfer && (
-        <Field label="Lavoro (appezzamento o commessa)">
-          <Picker value={jobId} onChange={setJobId} title="Lavoro" options={[{ value: null, label: 'Nessuno' }, ...jobs.map((j) => ({ value: j.id as number | null, label: j.name, sub: j.kind === 'appezzamento' ? j.crop ?? undefined : j.client ?? undefined }))]} />
-        </Field>
+      {isExpense && !tx?.is_transfer && !tx?.plan_ref && !isPart && !isSharedPart && (
+        <>
+          <label className="check share-check">
+            <input type="checkbox" checked={sharing} onChange={(e) => setSharing(e.target.checked)} />
+            {sharedCount > 0 ? 'Aggiungi un’altra persona alla spesa condivisa' : 'Spesa condivisa: ho pagato anche per altri'}
+          </label>
+          {sharing && <ShareFields rows={shareRows} onChange={setShareRows} total_cents={inputToCents(amount.replace(/^-/, '')) ?? 0} />}
+        </>
       )}
-      <TagPicker value={tagIds} onChange={setTagIds} />
-      {isExpense && !tx?.is_transfer && <WarrantyField date={date} value={warranty} onChange={setWarranty} />}
-      <Field label="Note">
-        <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
-      </Field>
-      {tx ? <Receipts txId={tx.id} /> : <PendingReceipts items={pending} onChange={setPending} />}
+      {/* il resto serve di rado: chiuso finché non c'è qualcosa dentro */}
+      <details className="more-details" open={!!(tagIds.length || warranty || notes || tx?.att_count || pending.length) || undefined}>
+        <summary>Altri dettagli <span className="muted small">etichette, garanzia, note, scontrino</span></summary>
+        <TagPicker value={tagIds} onChange={setTagIds} {...(tx?.is_transfer ? { suggest: extras.TRANSFER_TAGS, hint: 'Vale per tutte e due le metà del giroconto.' } : {})} />
+        {isExpense && !tx?.is_transfer && <WarrantyField date={date} value={warranty} onChange={setWarranty} />}
+        <Field label="Note">
+          <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
+        </Field>
+        {tx ? <Receipts txId={tx.id} /> : <PendingReceipts items={pending} onChange={setPending} />}
+      </details>
       {error && <p className="error">{error}</p>}
       <div className="actions">
         {tx && <button className="btn danger" onClick={remove}>Elimina</button>}
@@ -391,31 +618,6 @@ function GroupCategorizer({ accountId }: { accountId: number | null }) {
       </ul>
       {!all && groups.some((g) => g.count === 1) && <button className="btn small" onClick={() => setAll(true)}>Mostra anche i movimenti singoli</button>}
     </div>
-  );
-}
-
-/** Spesa promiscua: alla prima volta chiede quanta parte è dell'azienda e la ricorda per la categoria. */
-function SharePrompt({ category, onClose }: { category: { id: number; name: string }; onClose: () => void }) {
-  const { db, toast } = useApp();
-  const [free, setFree] = useState('');
-  const pick = (pct: number) => {
-    setCategoryShare(db, category.id, pct);
-    toast(pct ? `${category.name}: ${pct.toLocaleString('it-IT')}% all’impresa, da ora in automatico.` : `${category.name}: tutto di casa.`);
-    onClose();
-  };
-  return (
-    <Sheet title="Quanto è per l’azienda?" onClose={onClose}>
-      <p><b>{category.name}</b> spesso serve sia alla casa sia all&rsquo;impresa. Che parte di queste spese è dell&rsquo;azienda?</p>
-      <div className="share-opts">
-        {[0, 25, 50, 100].map((p) => <button key={p} className="btn" onClick={() => pick(p)}>{p}%</button>)}
-      </div>
-      <Field label="Altra percentuale"><input inputMode="decimal" value={free} onChange={(e) => setFree(e.target.value)} placeholder="es. 30" /></Field>
-      <div className="actions">
-        <button className="btn" onClick={onClose}>Decido dopo</button>
-        <button className="btn primary" disabled={!free.trim()} onClick={() => pick(Number(free.replace(',', '.')) || 0)}>Usa questa</button>
-      </div>
-      <div className="help-inline"><Help>Vale per tutte le spese di questa categoria, anche quelle già registrate. Si cambia in Altro › Categorie.</Help></div>
-    </Sheet>
   );
 }
 
@@ -493,31 +695,81 @@ function TxTable({ rows, onOpen }: { rows: repo.TxRow[]; onOpen: (t: repo.TxRow)
   );
   const totIn = rows.filter((r) => !r.is_transfer && r.amount_cents > 0).reduce((s, r) => s + r.amount_cents, 0);
   const totOut = rows.filter((r) => !r.is_transfer && r.amount_cents < 0).reduce((s, r) => s + r.amount_cents, 0);
+  const colors = useQuery((db) => new Map(repo.listAccounts(db, true).map((a) => [a.id, accountColor(a)] as const)));
+  const numDate = (iso: string) => iso.split('-').reverse().join('/');
+  const icon = (t: repo.TxRow) => {
+    if (t.is_transfer) return <span className="tx-cat muted" title="Giroconto" aria-label="Giroconto" role="img"><ArrowLeftRight size={18} strokeWidth={1.6} aria-hidden="true" /></span>;
+    const label = t.category_label ?? 'Da categorizzare';
+    const [group, name] = label.split(' › ');
+    return <span className={`tx-cat ${t.category_label ? '' : 'todo'}`} title={label} aria-label={label} role="img"><CatIcon name={t.category_label ? name ?? group : null} group={group} /></span>;
+  };
   return (
     <div className="grid-wrap">
-      <table className="grid">
+      <table className="grid tx-grid">
+        <colgroup><col className="c-date" /><col /><col className="c-kind" /><col className="c-acc" /><col className="c-amt" /></colgroup>
         <thead>
-          <tr>{th('date', 'Data')}{th('description', 'Descrizione')}{th('category', 'Categoria')}{th('account', 'Conto')}<th>Etichette</th>{th('amount', 'Importo', true)}</tr>
+          <tr>{th('date', 'Data')}{th('description', 'Descrizione')}{th('category', 'Tipo')}{th('account', 'Conto')}{th('amount', 'Importo', true)}</tr>
         </thead>
         <tbody>
           {sorted.map((t) => (
             <tr key={t.id} className="clickable" onClick={() => onOpen(t)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onOpen(t)}>
-              <td style={{ whiteSpace: 'nowrap' }}>{formatDate(t.date)}</td>
-              <td>{t.att_count ? '📎 ' : ''}{t.description || '(senza descrizione)'}{t.split_of != null ? <span className="split-badge">✂ parte</span> : t.split_count ? <span className="split-badge">✂ diviso</span> : null}{t.review ? <span className="split-badge">da rivedere</span> : null}</td>
-              <td>{t.is_transfer ? <span className="muted">Giroconto{t.peer_account_name ? ` ${t.amount_cents < 0 ? '→' : '←'} ${t.peer_account_name}` : ''}</span> : t.category_label ?? <span className="chip todo">Da categorizzare</span>}</td>
-              <td>{t.account_name}</td>
-              <td>{t.tag_names ? t.tag_names.split(', ').map((n) => <span key={n} className="tagchip">{n}</span>) : null}</td>
+              <td className="tx-date">{numDate(t.date)}</td>
+              <td>{t.att_count ? <><Ic i={Paperclip} label="con scontrino" /> </> : ''}{t.description || '(senza descrizione)'}{t.split_of != null ? <span className="split-badge"><Ic i={Scissors} /> parte</span> : t.split_count ? <span className="split-badge"><Ic i={Scissors} /> diviso</span> : null}{t.review ? <span className="split-badge">da rivedere</span> : null}</td>
+              <td className="tx-kind">{icon(t)}</td>
+              <td><span className="tx-acc" style={colors.get(t.account_id) ? { ['--acc' as string]: colors.get(t.account_id)! } : undefined}>{t.account_name}</span></td>
               <td className={`num ${t.amount_cents > 0 && !t.is_transfer ? 'in' : 'out'}`}><Money cents={t.amount_cents} signed /></td>
             </tr>
           ))}
         </tbody>
         <tfoot>
-          <tr>
-            <td colSpan={5} className="muted small">{rows.length} movimenti · entrate {formatCents(totIn)} · uscite {formatCents(-totOut)} (giroconti esclusi)</td>
-            <td className="num"><b><Money cents={totIn + totOut} signed /></b></td>
+          <tr className="tx-total">
+            <th scope="row">Totale<small>{numDate(todayIso())}</small></th>
+            <td colSpan={2}>
+              <span>Entrate <b className="pos">{formatCents(totIn)}</b></span>
+              <span>Uscite <b className="neg">{formatCents(-totOut)}</b></span>
+            </td>
+            <td className="num" colSpan={2}><b><Money cents={totIn + totOut} signed /></b></td>
           </tr>
         </tfoot>
       </table>
+    </div>
+  );
+}
+
+/** Icona a sinistra di ogni movimento: categoria, giroconto o "da categorizzare", in un riquadro tondo. */
+function TxIcon({ t }: { t: { is_transfer?: number | boolean | null; plan_ref?: string | null; category_label?: string | null } }) {
+  if (t.is_transfer) return <span className="tx-ico transfer" aria-hidden="true">{t.plan_ref?.startsWith('p:') ? <Handshake size={18} strokeWidth={1.7} /> : <ArrowLeftRight size={18} strokeWidth={1.7} />}</span>;
+  if (!t.category_label) return <span className="tx-ico todo" aria-hidden="true"><CircleHelp size={18} strokeWidth={1.7} /></span>;
+  const [group, name] = t.category_label.split(' › ');
+  return <span className="tx-ico" aria-hidden="true"><CatIcon name={name ?? group} group={group} size={18} /></span>;
+}
+
+/** Le categorie che usi di più, a riquadri con l'icona: un tocco e scelta. Le altre restano nel pannello sotto. */
+function CategoryTiles({ value, onChange, kind }: { value: number | null; onChange: (id: number | null) => void; kind: 'uscita' | 'entrata' }) {
+  const top = useQuery((db) => {
+    const opts = repo.categoryOptions(repo.listCategories(db)).filter((o) => o.kind === kind);
+    const used = db.all<{ id: number; n: number }>(
+      `SELECT category_id AS id, COUNT(*) AS n FROM transactions WHERE category_id IS NOT NULL AND is_transfer = 0 AND amount_cents ${kind === 'uscita' ? '<' : '>'} 0 GROUP BY category_id ORDER BY n DESC LIMIT 8`,
+    );
+    const byId = new Map(opts.map((o) => [o.id, o]));
+    const list = used.map((u) => byId.get(u.id)).filter((o): o is NonNullable<typeof o> => !!o);
+    // archivio nuovo: le prime voci dell'elenco, così i riquadri non sono vuoti
+    for (const o of opts) { if (list.length >= 8) break; if (!list.includes(o)) list.push(o); }
+    return list.slice(0, 8);
+  }, [kind]);
+  if (!top.length) return null;
+  return (
+    <div className="cat-tiles" role="radiogroup" aria-label="Categorie più usate">
+      {top.map((o) => {
+        const [group, name] = o.label.split(' › ');
+        const on = value === o.id;
+        return (
+          <button key={o.id} type="button" role="radio" aria-checked={on} className={`cat-tile ${on ? 'on' : ''}`} onClick={() => { hapticSelect(); onChange(on ? null : o.id); }} title={o.label}>
+            <span className="cat-tile-ico"><CatIcon name={name ?? group} group={group} size={20} /></span>
+            <span className="cat-tile-name">{name ?? group}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }

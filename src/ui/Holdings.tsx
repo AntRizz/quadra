@@ -5,7 +5,7 @@ import { Empty, Field, Money, Picker, Segmented, Sheet, inputToCents, useApp, us
 import * as h from '../domain/holdings';
 import * as inv from '../domain/investRepo';
 import { formatDate, todayIso } from '../domain/dates';
-import { formatCents } from '../domain/money';
+import { formatCents } from './privacy';
 
 const eur = (x: number | null) => (x == null ? '—' : x.toLocaleString('it-IT', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 4 }));
 const pct = (x: number | null) => (x == null ? '—' : `${x >= 0 ? '+' : ''}${(x * 100).toLocaleString('it-IT', { maximumFractionDigits: 1, minimumFractionDigits: 1 })}%`);
@@ -196,7 +196,7 @@ function OpEditor({ accountId, onClose }: { accountId: number; onClose: () => vo
           <input list="known-securities" value={symbol} onChange={(e) => setSymbol(e.target.value)} autoCapitalize="characters" />
           <datalist id="known-securities">{known.map((s) => <option key={s.symbol} value={s.symbol}>{s.name}</option>)}</datalist>
         </Field>
-        <Field label="Data"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+        <Field label="Data"><input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} /></Field>
       </div>
       {!existing && (
         <div className="grid2">
@@ -247,7 +247,7 @@ function PriceEditor({ symbols, onClose }: { symbols: string[]; onClose: () => v
   return (
     <Sheet title="Prezzi di oggi" onClose={onClose}>
       <div className="help-inline"><Help>Copiali dall&rsquo;app del broker. Quadra non si collega a internet: i prezzi li scrivi tu.</Help></div>
-      <Field label="Alla data"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+      <Field label="Alla data"><input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} /></Field>
       {sec.map((s) => (
         <Field key={s.symbol} label={`${s.symbol}${s.name ? ` · ${s.name}` : ''}`} hint={s.price != null ? `ultimo: ${eur(s.price)} del ${formatDate(s.price_date!)}` : undefined}>
           <input inputMode="decimal" value={vals[s.symbol] ?? ''} onChange={(e) => setVals({ ...vals, [s.symbol]: e.target.value })} />
