@@ -1132,7 +1132,6 @@ table.tx-grid tfoot td.num b { font-size: 1rem; }
 .card-action svg { color: var(--muted); flex: none; transition: transform 0.2s ease; }
 .card-action svg.flip { transform: rotate(180deg); }
 .card-action:active { opacity: 0.6; }
-.brand-badge { font-family: var(--sans); font-size: 0.62rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 2px 7px; margin-left: 6px; vertical-align: 0.2em; }
 
 /* ── Premium B (1.15): struttura ── */
 .page-head .import-btn { margin-left: auto; color: var(--text); }

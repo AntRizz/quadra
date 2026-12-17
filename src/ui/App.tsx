@@ -316,7 +316,7 @@ export function App() {
     <AppProvider session={session} lock={lock} toast={toast}>
       <SelectionProvider>
       <header className="topbar">
-        <span className="brand">Quadra{PREMIUM && <span className="brand-badge">Premium</span>}</span>
+        <span className="brand">Quadra</span>
         {/* etichette sotto le icone: il pallino sul backup dice se ci sono modifiche non ancora salvate in un file */}
         <button className="icon-btn top-btn push" data-tour="backup" onClick={() => void doBackup()} aria-label="Salva e fai il backup" title="Salva e fai il backup">
           <span className="icon-wrap">
@@ -422,9 +422,6 @@ function QuickAddButton({ onAdd, onNoAccounts }: { onAdd: () => void; onNoAccoun
 }
 
 /** Occhio in alto: nasconde o mostra tutti gli importi sullo schermo. */
-/** APK di prova QuadraPremium (VITE_QUADRA_PREMIUM=1): un segno accanto al nome per non confonderla con l'app stabile. */
-const PREMIUM = import.meta.env.VITE_QUADRA_PREMIUM === '1';
-
 function AmountsButton() {
   const hidden = useAmountsHidden();
   const Icon = hidden ? EyeOff : Eye;
