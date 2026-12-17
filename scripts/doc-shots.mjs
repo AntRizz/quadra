@@ -118,6 +118,10 @@ await shot('27-conto-buoni', async () => {
   await page.waitForSelector('.sheet');
 });
 await closeSheet();
+await shot('28-flussi', async () => {
+  await tab('Cruscotto');
+  await page.evaluate(() => { const c = document.querySelector('.flows-card'); if (c) window.scrollTo(0, c.getBoundingClientRect().top + window.scrollY - 70); });
+});
 // il promemoria delle spese si vede solo nell'app Android (sul sito c'è il Calendario per iPhone)
 await shot('24-cruscotto-notte', async () => {
   await tab('Altro');

@@ -11,6 +11,16 @@ const OPEN_EVENT = 'quadra-novita';
 /** Note di ogni versione, scritte per chi usa l'app (le più recenti in alto). */
 export const NOTES: { version: string; items: string[] }[] = [
   {
+    version: '1.15.0',
+    items: [
+      'Aspetto rinnovato: icone uniformi al posto delle emoji, importi più leggibili (meno vero, centesimi piccoli nei numeri grandi) e righe da toccare al posto dei link.',
+      'In basso ora ci sono 5 schede: Importa è in alto in Movimenti. Nel cruscotto le cose da fare (da categorizzare, backup) stanno sotto la liquidità.',
+      'Movimenti con l’icona della categoria. Nuovo movimento più veloce: importo grande in alto e le categorie che usi di più a riquadri; etichette, garanzia e note sono in “Altri dettagli”.',
+      'Nuovo grafico Flussi del periodo nel cruscotto: da dove arrivano i soldi e dove vanno, al mese, con il Risparmio diviso per conto deposito, investimenti o piano d’accumulo.',
+      'Vibrazioni leggere quando cambi una scelta, salvi o elimini (app Android, si spengono in Altro › Aspetto) e animazioni brevi, spente se il telefono ha “riduci movimento”.',
+    ],
+  },
+  {
     version: '1.14.0',
     items: [
       'Giroconto rapido: tocca due conti in alto e poi il +, con ⇄ per invertire. Le icone dei conti ora sono centrate.',
