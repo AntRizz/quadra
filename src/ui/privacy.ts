@@ -46,7 +46,8 @@ export function useAmountsHidden(): boolean {
 
 /** Come formatCents del dominio, ma rispetta "Nascondi i saldi". Da usare solo per ciò che va a schermo. */
 export function formatCents(cents: number, currency = 'EUR'): string {
-  return hidden ? (currency === 'EUR' ? MASK : `••••• ${currency}`) : plainCents(cents, currency);
+  // segno meno tipografico (−) come nelle app di banca: il trattino corto sembra staccato dalle cifre
+  return hidden ? (currency === 'EUR' ? MASK : `••••• ${currency}`) : plainCents(cents, currency).replace(/^-/, '\u2212');
 }
 
 /** Nasconde gli importi dentro un testo già scritto (avvisi come "rata di 450,00 € tra 3 giorni"). */

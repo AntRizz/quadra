@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { Moon, Sun } from 'lucide-react';
 import { SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { isNative } from '../platform/native';
 
@@ -9,7 +10,7 @@ const KEY = 'quadra-theme';
 const BAR: Record<Theme, string> = { light: '#f6f1e8', dark: '#131a26' };
 const ORDER: Theme[] = ['light', 'dark'];
 const LABEL: Record<Theme, string> = { light: 'Chiaro', dark: 'Scuro' };
-const ICON: Record<Theme, string> = { light: '☀️', dark: '🌙' };
+const ICON: Record<Theme, ReactNode> = { light: <Sun size={20} strokeWidth={1.7} aria-hidden="true" />, dark: <Moon size={20} strokeWidth={1.7} aria-hidden="true" /> };
 
 /** App Android: ora e batteria seguono il tema dell'app, non quello del telefono. */
 export function syncSystemBars(t: Theme = currentTheme()) {
@@ -57,7 +58,7 @@ export function ThemePicker() {
       {ORDER.map((x) => (
         <button key={x} role="radio" aria-checked={t === x} className={`theme-swatch ${x} ${t === x ? 'on' : ''}`} onClick={() => { applyTheme(x); setT(x); }}>
           <span className="sw" aria-hidden="true"><i /><i /><i /></span>
-          <span>{ICON[x]} {LABEL[x]}</span>
+          <span className="ic-text">{ICON[x]} {LABEL[x]}</span>
         </button>
       ))}
     </div>

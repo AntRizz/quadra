@@ -1,3 +1,5 @@
+import { Ic } from './icons';
+import { CalendarPlus } from 'lucide-react';
 import { useState } from 'react';
 import { Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
 import * as plan from '../domain/planRepo';
@@ -73,7 +75,7 @@ function Deadlines() {
     <>
       <div className="actions left">
         <button className="btn primary" onClick={() => { setPreset(null); setEditing('new'); }}>+ Nuova scadenza</button>
-        <button className="btn" onClick={exportIcs}>📅 Esporta nel calendario</button>
+        <button className="btn" onClick={exportIcs}><Ic i={CalendarPlus} /> Esporta nel calendario</button>
       </div>
       {reminderCount < 3 && (
         <div className="card">

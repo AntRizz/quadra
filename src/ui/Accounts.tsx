@@ -63,7 +63,7 @@ export function Accounts() {
       {live.length > 0 && (
         <div className="card acc-hero">
           <span className="kpi-label">Totale sui conti</span>
-          <div className="acc-hero-value"><Money cents={total} /></div>
+          <div className="acc-hero-value"><Money cents={total} big /></div>
           {live.length > 1 && (
             <>
               <div className="nw-bar" aria-hidden="true">

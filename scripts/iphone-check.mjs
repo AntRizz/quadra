@@ -5,6 +5,14 @@
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
+
+// Importa non è più una scheda in basso: si apre dal pulsante in alto in Movimenti
+async function openTab(page, label) {
+  if (label === 'Importa') {
+    await page.click('.tabbar button:has-text("Movimenti")');
+    await page.click('[data-tour="importa"]');
+  } else await page.click(`.tabbar button:has-text("${label}")`);
+}
 import playwright from 'playwright';
 
 const DIST = join(process.cwd(), 'dist');
@@ -110,7 +118,7 @@ for (const name of process.env.DEMO_ONLY ? [] : PHONES) {
 
   // 4. Nessuna pagina più larga dello schermo, in ogni scheda
   for (const label of ['Movimenti', 'Importa', 'Conti', 'Piano', 'Altro', 'Cruscotto']) {
-    await page.click(`.tabbar button:has-text("${label}")`);
+    await openTab(page, label);
     await page.waitForTimeout(250);
     const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     const wide = over > 1 ? await page.evaluate(() => [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 0.5 && !e.closest('.tabbar')).slice(0, 4).map((e) => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')} (${Math.round(e.getBoundingClientRect().right)}px) «${(e.textContent ?? '').trim().slice(0, 30)}»`).join(' | ')) : '';
@@ -186,9 +194,8 @@ for (const name of process.env.DEMO_ONLY ? [] : PHONES) {
   const tabs = ['Movimenti', 'Importa', 'Conti', 'Piano', 'Altro'];
   let n = 3;
   for (const label of tabs) {
-    const b = page.locator(`.tabbar button:has-text("${label}")`);
-    if (!(await b.count())) continue;
-    await b.click();
+    if (label !== 'Importa' && !(await page.locator(`.tabbar button:has-text("${label}")`).count())) continue;
+    await openTab(page, label);
     await page.waitForTimeout(400);
     await page.evaluate(() => window.scrollTo(0, 0));
     await shot(`${String(n++).padStart(2, '0')}-${label.toLowerCase()}`);
@@ -203,7 +210,7 @@ for (const name of process.env.DEMO_ONLY ? [] : PHONES) {
   }
   // Importazione: CSV ed Excel di prova (tests/fixtures), come li sceglierebbe l'utente da File
   for (const [file, expect] of [['prova-movimenti.csv', 3], ['prova-movimenti.xlsx', 4]]) {
-    await page.click('.tabbar button:has-text("Importa")');
+    await openTab(page, 'Importa');
     await page.waitForTimeout(300);
     // la scelta del conto è sempre a pulsanti, anche con tanti conti
     const chip = page.locator('.page .card').first().locator('.acc-pick[aria-label="Conto prova A"]');

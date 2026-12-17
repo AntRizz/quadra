@@ -1,9 +1,10 @@
+import { hapticSuccess, hapticWarning } from '../platform/haptics';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppProvider, useQuery } from './common';
 import { listAccounts } from '../domain/repo';
 import { todayIso } from '../domain/dates';
 import { LockScreen } from './LockScreen';
-import { ArrowLeftRight, CalendarClock, Ellipsis, Eye, EyeOff, LayoutDashboard, Upload, Wallet, type LucideIcon } from 'lucide-react';
+import { ArrowLeftRight, CalendarClock, Ellipsis, Eye, EyeOff, Lock, LayoutDashboard, Wallet, type LucideIcon } from 'lucide-react';
 import { setAmountsHidden, useAmountsHidden } from './privacy';
 import { Tour, TOUR_DONE_EVENT } from './Tour';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -48,7 +49,6 @@ export interface GoOpts {
 const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   { id: 'cruscotto', label: 'Cruscotto', icon: LayoutDashboard },
   { id: 'movimenti', label: 'Movimenti', icon: ArrowLeftRight },
-  { id: 'importa', label: 'Importa', icon: Upload },
   { id: 'conti', label: 'Conti', icon: Wallet },
   { id: 'piano', label: 'Piano', icon: CalendarClock },
   { id: 'altro', label: 'Altro', icon: Ellipsis },
@@ -265,8 +265,10 @@ export function App() {
     try {
       bytes = await s.backupBlob();
     } catch (e) {
+      hapticWarning();
       return toast(e instanceof Error ? e.message : 'Backup non riuscito. Riprova.');
     }
+    hapticSuccess();
     downloadBytes(bytes, `quadra-backup-${todayIso()}.finbak`, 'application/octet-stream', { quiet: true });
     if (!isIOS()) toast(isNative() ? 'Backup salvato nel telefono, in Download/Quadra. Copiane ogni tanto uno sul PC o su Google Drive.' : 'Salvato. Backup scaricato: copialo sul PC o su Google Drive.');
     if (!s.ephemeral) setTimeout(() => void maybeAskReview(), 2500);
@@ -316,19 +318,17 @@ export function App() {
       <header className="topbar">
         <span className="brand">Quadra</span>
         {/* etichette sotto le icone: il pallino sul backup dice se ci sono modifiche non ancora salvate in un file */}
-        <button className="icon-btn labeled push" data-tour="backup" onClick={() => void doBackup()} aria-label="Salva e fai il backup" title="Salva e fai il backup">
+        <button className="icon-btn top-btn push" data-tour="backup" onClick={() => void doBackup()} aria-label="Salva e fai il backup" title="Salva e fai il backup">
           <span className="icon-wrap">
             <MemoryCardIcon />
             <StatusLamp state={exiting || saveState === 'errore' ? 'rosso' : dirty || saveState === 'in salvataggio' ? 'arancio' : 'verde'} error={saveState === 'errore'} />
           </span>
-          <span className="icon-label">Backup</span>
         </button>
-        <button className="icon-btn labeled" onClick={askLock} aria-label="Blocca">
-          <span aria-hidden="true">🔒</span>
-          <span className="icon-label">Blocca</span>
+        <button className="icon-btn top-btn" onClick={askLock} aria-label="Blocca" title="Blocca">
+          <Lock size={20} strokeWidth={1.7} aria-hidden="true" />
         </button>
         <AmountsButton />
-        <ThemeButton />
+        <ThemeButton className="top-btn" />
       </header>
       {saveState === 'errore' && (
         <div className="banner danger" role="alert">
@@ -347,7 +347,7 @@ export function App() {
       <main className="content" key={hiddenAmounts ? 'nascosti' : 'visibili'}>
         <ErrorBoundary key={`${tab}-${txKey}-${moreView?.k ?? 0}`} where={tab} onHome={goHome}>
           {tab === 'cruscotto' && <Dashboard go={go} />}
-          {tab === 'movimenti' && <Transactions key={txKey} initialUncategorized={uncat} />}
+          {tab === 'movimenti' && <Transactions key={txKey} initialUncategorized={uncat} onImport={() => go('importa')} />}
           {tab === 'importa' && <ImportPage key={incoming?.k ?? 0} go={go} incoming={incoming?.file ?? null} />}
           {tab === 'conti' && <Accounts />}
           {tab === 'piano' && <PlanPage key={planView ?? ''} initialView={planView ?? undefined} />}
@@ -382,6 +382,8 @@ export function App() {
 
 function TabBar({ tab, go }: { tab: Tab; go: (t: Tab) => void }) {
   const tabs = TABS;
+  // Importa non è più una scheda (è un'azione, si apre da Movimenti): mentre è aperta resta acceso Movimenti
+  const on = (id: Tab) => tab === id || (tab === 'importa' && id === 'movimenti');
   return (
       <nav className={`tabbar ${tabs.length > 6 ? 'many' : ''}`}>
         {/* sui computer la barra diventa una colonna a sinistra, con il nome dell'app in alto */}
@@ -390,8 +392,8 @@ function TabBar({ tab, go }: { tab: Tab; go: (t: Tab) => void }) {
           <span className="side-sub">Conti, piani e patrimonio</span>
         </div>
         {tabs.map((t) => (
-          <button key={t.id} data-tour={t.id} className={tab === t.id ? 'on' : ''} onClick={() => go(t.id)} aria-current={tab === t.id ? 'page' : undefined}>
-            <span className="tab-icon" aria-hidden="true"><t.icon size={20} strokeWidth={tab === t.id ? 2 : 1.6} /></span>
+          <button key={t.id} data-tour={t.id} className={on(t.id) ? 'on' : ''} onClick={() => go(t.id)} aria-current={on(t.id) ? 'page' : undefined}>
+            <span className="tab-icon" aria-hidden="true"><t.icon size={20} strokeWidth={on(t.id) ? 2 : 1.6} /></span>
             <span>{t.label}</span>
           </button>
         ))}
@@ -424,9 +426,8 @@ function AmountsButton() {
   const hidden = useAmountsHidden();
   const Icon = hidden ? EyeOff : Eye;
   return (
-    <button className="icon-btn labeled" data-tour="occhio" onClick={() => setAmountsHidden(!hidden)} aria-pressed={hidden} aria-label={hidden ? 'Mostra i saldi' : 'Nascondi i saldi'} title={hidden ? 'Mostra i saldi' : 'Nascondi i saldi'}>
+    <button className="icon-btn top-btn" data-tour="occhio" onClick={() => setAmountsHidden(!hidden)} aria-pressed={hidden} aria-label={hidden ? 'Mostra i saldi' : 'Nascondi i saldi'} title={hidden ? 'Mostra i saldi' : 'Nascondi i saldi'}>
       <Icon size={20} strokeWidth={1.7} aria-hidden="true" />
-      <span className="icon-label">{hidden ? 'Mostra' : 'Nascondi'}</span>
     </button>
   );
 }

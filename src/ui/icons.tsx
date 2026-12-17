@@ -235,3 +235,8 @@ export function OpIcon({ kind, size = 15 }: { kind: string; size?: number }) {
   const I = OP_ICON[kind] ?? NotebookPen;
   return <I size={size} strokeWidth={1.7} aria-hidden="true" className="cat-icon" />;
 }
+
+/** Icona piccola dentro una riga di testo (al posto delle emoji): stessa altezza del testo, stesso tratto delle altre. */
+export function Ic({ i: I, label }: { i: LucideIcon; label?: string }) {
+  return <I className="ic-inline" size="1em" strokeWidth={1.9} aria-hidden={label ? undefined : true} aria-label={label} role={label ? 'img' : undefined} />;
+}

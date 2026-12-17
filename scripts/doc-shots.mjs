@@ -78,7 +78,7 @@ await shot('07-movimenti-calendario', () => seg('Calendario'));
 await seg('Lista');
 await shot('08-nuovo-movimento', async () => { await page.click('button.fab'); await page.waitForSelector('.sheet'); });
 await closeSheet();
-await shot('09-importa', () => tab('Importa'));
+await shot('09-importa', async () => { await tab('Movimenti'); await page.click('[data-tour="importa"]'); await top(); });
 await shot('10-conti', () => tab('Conti'));
 await shot('11-conti-prestiti', () => scrollTo('h2:has-text("Mutui")'));
 await shot('12-piano-scadenze', () => tab('Piano'));

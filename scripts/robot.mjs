@@ -134,7 +134,11 @@ async function goTab(page, label) {
   const other = label === 'Cruscotto' ? 'Altro' : 'Cruscotto';
   try {
     await page.click(`.tabbar button:has-text("${other}")`, { timeout: 5_000 });
-    await page.click(`.tabbar button:has-text("${label}")`, { timeout: 5_000 });
+    // Importa non è più una scheda: si apre dal pulsante in alto in Movimenti
+    if (label === 'Importa') {
+      await page.click('.tabbar button:has-text("Movimenti")', { timeout: 5_000 });
+      await page.click('[data-tour="importa"]', { timeout: 5_000 });
+    } else await page.click(`.tabbar button:has-text("${label}")`, { timeout: 5_000 });
   } catch (e) {
     await page.screenshot({ path: join(tmp, 'bloccato.png') });
     const html = await page.evaluate(() => { const b = document.querySelector('.tabbar button')?.getBoundingClientRect(); const top = b ? document.elementFromPoint(b.x + 5, b.y + 5) : null; const chain = []; for (let e = top; e; e = e.parentElement) chain.push(`${e.tagName}.${[...e.classList].join('.')}`); return chain.join(' < '); });
@@ -214,7 +218,7 @@ async function crawl(page, errors, label, enter = async () => undefined, depth =
 async function crawlAll(page, errors, tag) {
   let total = 0;
   for (const label of TABS) {
-    if (!(await page.locator(`.tabbar button:has-text("${label}")`).count())) continue;
+    if (label !== 'Importa' && !(await page.locator(`.tabbar button:has-text("${label}")`).count())) continue;
     total += await crawl(page, errors, label);
   }
   // Altro: ogni voce del menu ha la sua pagina

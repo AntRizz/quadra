@@ -1,3 +1,5 @@
+import { Ic } from './icons';
+import { Handshake } from 'lucide-react';
 // Spesa condivisa: ho pagato io anche per altri (pizza, regalo, benzina). Le quote degli altri diventano
 // crediti verso ciascuno (Prestiti tra persone), si ricordano con un messaggio WhatsApp già scritto e,
 // quando l'amico paga, si saldano su un conto: Quadra scrive l'entrata e chiude il credito.
@@ -83,7 +85,7 @@ export function SharedCredits({ txId, onSettle }: { txId: number; onSettle: (loa
   if (!credits.length) return null;
   return (
     <div className="card soft shared-card">
-      <p className="small"><strong>🤝 Ti devono</strong>: queste quote non contano come tua spesa.</p>
+      <p className="small"><strong><Ic i={Handshake} /> Ti devono</strong>: queste quote non contano come tua spesa.</p>
       <ul className="list">
         {credits.map(({ loan: l }) => (
           <li key={l.id} className="row shared-credit">

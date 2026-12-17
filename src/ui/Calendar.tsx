@@ -1,3 +1,5 @@
+import { Ic } from './icons';
+import { Paperclip } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Money, useQuery } from './common';
 import { calendarMonth } from '../domain/calendar';
@@ -119,8 +121,8 @@ export function CalendarView({ accountId, onOpen, onNew }: { accountId: number[]
               <li key={t.id}>
                 <button className="row tx" onClick={() => onOpen(t)}>
                   <div className="tx-main">
-                    <div className="row-title">{t.att_count ? '📎 ' : ''}{t.description || '(senza descrizione)'}</div>
-                    <div className="row-sub">{t.account_name}{t.is_transfer && t.plan_ref?.startsWith('p:') ? ` · 🤝 ${t.split_of != null ? t.notes || 'quota condivisa' : 'prestito o credito'}` : t.is_transfer ? ' · giroconto' : t.category_label ? ` · ${t.category_label}` : ''}{t.shared_count ? ` · 🤝 condivisa con ${t.shared_count}` : ''}</div>
+                    <div className="row-title">{t.att_count ? <><Ic i={Paperclip} label="con scontrino" /> </> : ''}{t.description || '(senza descrizione)'}</div>
+                    <div className="row-sub">{t.account_name}{t.is_transfer && t.plan_ref?.startsWith('p:') ? ` · ${t.split_of != null ? t.notes || 'quota condivisa' : 'prestito o credito'}` : t.is_transfer ? ' · giroconto' : t.category_label ? ` · ${t.category_label}` : ''}{t.shared_count ? ` · 🤝 condivisa con ${t.shared_count}` : ''}</div>
                   </div>
                   <Money cents={t.amount_cents} signed />
                 </button>

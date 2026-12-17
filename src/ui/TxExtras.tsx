@@ -1,3 +1,5 @@
+import { Ic } from './icons';
+import { Paperclip, Star, Tag } from 'lucide-react';
 // Etichette, filtri salvati, selezione multipla e garanzie nella pagina Movimenti.
 import { useState } from 'react';
 import { CategorySelect, Empty, Field, Money, Picker, Sheet, useApp, useQuery, Help } from './common';
@@ -25,13 +27,13 @@ export function TagPicker({ value, onChange, suggest = [], hint }: { value: numb
           const on = value.includes(t.id);
           return (
             <button key={t.id} type="button" className={`chip tag ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => onChange(on ? value.filter((x) => x !== t.id) : [...value, t.id])}>
-              🏷 {t.name}
+              <Ic i={Tag} /> {t.name}
             </button>
           );
         })}
         {missing.map((s) => (
           <button key={`s-${s}`} type="button" className="chip tag suggest" aria-pressed={false} onClick={() => { const id = extras.ensureTag(db, s); if (!value.includes(id)) onChange([...value, id]); }}>
-            🏷 {s}
+            <Ic i={Tag} /> {s}
           </button>
         ))}
         <span className="tag-new">
@@ -81,7 +83,7 @@ export function SavedFilters({ current, onApply }: { current: extras.TxFilterSta
           <button type="button" aria-label={`Elimina il filtro ${s.name}`} onClick={() => { if (window.confirm(`Eliminare il filtro "${s.name}"?`)) extras.deleteSavedFilter(db, s.id); }}>×</button>
         </span>
       ))}
-      {!isEmpty(current) && !match && naming == null && <button type="button" className="btn small" onClick={() => setNaming('')}>☆ Salva filtro</button>}
+      {!isEmpty(current) && !match && naming == null && <button type="button" className="btn small" onClick={() => setNaming('')}><Ic i={Star} /> Salva filtro</button>}
       {!isEmpty(current) && <button type="button" className="btn small" onClick={() => onApply({ accountId: null, month: '', cat: null, search: '', tagId: null })}>Azzera</button>}
       {naming != null && (
         <span className="tag-new">
@@ -130,10 +132,10 @@ export function BulkBar({ ids, allIds, onSelect, onDone }: { ids: number[]; allI
           {typing || !tags.length ? (
             <span className="tag-new">
               <input value={newTag} onChange={(e) => setNewTag(e.target.value)} placeholder="Etichetta" aria-label="Nuova etichetta" />
-              <button className="btn small" disabled={!newTag.trim()} onClick={() => applyTag(extras.ensureTag(db, newTag))}>🏷 Metti</button>
+              <button className="btn small" disabled={!newTag.trim()} onClick={() => applyTag(extras.ensureTag(db, newTag))}><Ic i={Tag} /> Metti</button>
             </span>
           ) : (
-            <Picker value={null} title="Etichetta" placeholder="🏷 Etichetta" options={tagOptions} onChange={(v) => (v === -1 ? setTyping(true) : v != null && applyTag(v))} />
+            <Picker value={null} title="Etichetta" placeholder="Etichetta" options={tagOptions} onChange={(v) => (v === -1 ? setTyping(true) : v != null && applyTag(v))} />
           )}
           <button
             className="btn danger"
@@ -166,7 +168,7 @@ export function TagsSheet({ onClose, onFilter }: { onClose: () => void; onFilter
         {tags.map((t) => (
           <li key={t.id} className="row tag-row">
             <div className="tx-main">
-              <div className="row-title">🏷 {t.name}{t.archived ? <span className="muted"> (archiviata)</span> : null}</div>
+              <div className="row-title"><Ic i={Tag} /> {t.name}{t.archived ? <span className="muted"> (archiviata)</span> : null}</div>
               <div className="row-sub">{t.count} {t.count === 1 ? 'movimento' : 'movimenti'}{active === t.id ? ' · attiva' : ''}</div>
             </div>
             <span className="head-actions">
@@ -199,7 +201,7 @@ export function WarrantiesSheet({ onClose, onOpen }: { onClose: () => void; onOp
           <li key={w.tx_id}>
             <button className="row tx" onClick={() => onOpen(w.tx_id)}>
               <div className="tx-main">
-                <div className="row-title">{w.has_photo ? '📎 ' : ''}{w.description || '(senza descrizione)'}</div>
+                <div className="row-title">{w.has_photo ? <><Ic i={Paperclip} label="con foto" /> </> : ''}{w.description || '(senza descrizione)'}</div>
                 <div className="row-sub">
                   Comprato il {formatDate(w.date)} · {w.days_left < 0 ? `scaduta il ${formatDate(w.until)}` : `fino al ${formatDate(w.until)}`}
                   {w.days_left >= 0 && w.days_left <= 30 ? <span className="chip todo">{w.days_left === 0 ? 'scade oggi' : `${w.days_left} giorni`}</span> : null}

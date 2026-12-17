@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { ThemePicker } from './theme';
 import { BiometricCancelledError, BiometricUnsupportedError, biometricAvailable, biometricEnabled, disableBiometric, enableBiometric } from '../crypto/biometric';
-import { AccountSelect, CategorySelect, Empty, Field, Segmented, Sheet, inputToCents, useApp, useQuery, Help } from './common';
+import { AccountSelect, CategorySelect, Empty, Field, Segmented, Sheet, Toggle, inputToCents, useApp, useQuery, Help } from './common';
+import { hapticSelect, hapticsOn, setHapticsOn } from '../platform/haptics';
 import * as repo from '../domain/repo';
 import { ExportCard } from './ExportData';
 import { startTour } from './Tour';
@@ -65,7 +66,7 @@ export function More({ initialView = 'menu' }: { initialView?: MoreView }) {
         <li><button className="row" onClick={() => setView('regole')}><span className="menu-ico"><Wand2 size={18} strokeWidth={1.6} /></span><div className="row-title">Regole automatiche</div><span className="chev">›</span></button></li>
       </ul>
       <h3 className="menu-group">Aspetto</h3>
-      <div className="card"><ThemePicker /></div>
+      <div className="card"><ThemePicker />{isNative() && <HapticsToggle />}</div>
       <h3 className="menu-group">Assistenza</h3>
       <ul className="list card menu">
         <li><button className="row" onClick={startTour}><span className="menu-ico"><Compass size={18} strokeWidth={1.6} /></span><div className="row-title">Guida introduttiva</div><span className="chev">›</span></button></li>
@@ -839,4 +840,10 @@ export function RecoveryCard() {
       )}
     </div>
   );
+}
+
+/** Vibrazioni brevi (scelta, salvato, avviso): solo nell'app Android, si possono spegnere. */
+function HapticsToggle() {
+  const [on, setOn] = useState(hapticsOn);
+  return <Toggle label="Vibrazioni al tocco" sub="Brevi, quando cambi una scelta, salvi o elimini" checked={on} onChange={(v) => { setHapticsOn(v); setOn(v); if (v) hapticSelect(); }} />;
 }

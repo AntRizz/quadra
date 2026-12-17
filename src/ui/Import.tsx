@@ -1,3 +1,6 @@
+import { Ic } from './icons';
+import { ChevronLeft } from 'lucide-react';
+import { FileUp } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { AccountSelect, Empty, Field, Money, Picker, Segmented, useApp, useQuery, Help } from './common';
 import * as repo from '../domain/repo';
@@ -105,7 +108,8 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
   if (!accounts.length) {
     return (
       <section className="page">
-        <h1>Importa movimenti</h1>
+        <div className="page-head"><button type="button" className="back-link" onClick={() => go('movimenti')}><ChevronLeft size={18} strokeWidth={1.8} aria-hidden="true" />Movimenti</button></div>
+      <h1>Importa movimenti</h1>
         <div className="card">
           <p>Prima crea il conto in cui importare i movimenti.</p>
           <button className="btn primary" onClick={() => go('conti')}>Aggiungi un conto</button>
@@ -116,6 +120,7 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
 
   return (
     <section className="page">
+      <div className="page-head"><button type="button" className="back-link" onClick={() => go('movimenti')}><ChevronLeft size={18} strokeWidth={1.8} aria-hidden="true" />Movimenti</button></div>
       <h1>Importa movimenti</h1>
       <div className="card">
         <div className="help-inline"><Help>Il file viene letto solo su questo telefono: non viene caricato da nessuna parte.</Help></div>
@@ -127,7 +132,7 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
           <Field label="2. File della banca" hint="CSV, Excel (.xlsx) o estratto conto standard CAMT.053 (XML), MT940, OFX, QIF. Dal sito o dall'app della banca: lista movimenti, esporta.">
             <span className="file-btn">
               <input type="file" accept={pickerAccept('.csv,.txt,.xlsx,.xls,.xml,.ofx,.qfx,.qif,.camt,.053,.sta,.mt940,.940,text/csv,text/xml,application/xml')} onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ''; }} />
-              <span className="file-btn-face" aria-hidden="true">📄 {fileName && (grid || structured) ? fileName : 'Scegli il file'}</span>
+              <span className="file-btn-face" aria-hidden="true"><Ic i={FileUp} /> {fileName && (grid || structured) ? fileName : 'Scegli il file'}</span>
             </span>
           </Field>
         )}

@@ -1,3 +1,5 @@
+import { Ic } from './icons';
+import { Landmark, TrendingUp } from 'lucide-react';
 import { isValued } from '../domain/types';
 import { useState } from 'react';
 import { PensionPanel } from './Pension';
@@ -26,7 +28,7 @@ export function InvestmentsSection() {
           <li key={a.id}>
             <button className="row" onClick={() => setOpen(a.id)}>
               <div>
-                <div className="row-title">{a.kind === 'previdenza' ? '🏦' : '📈'} {a.name}</div>
+                <div className="row-title"><Ic i={a.kind === 'previdenza' ? Landmark : TrendingUp} /> {a.name}</div>
                 <div className="row-sub">
                   {s.valued_at
                     ? <>versati {formatCents(s.contributed_cents)} · {s.gain_cents >= 0 ? 'guadagno' : 'perdita'} <span className={s.gain_cents >= 0 ? 'pos' : 'neg'}>{formatCents(s.gain_cents)} ({pct(s.gain_pct)})</span>{s.annual_return != null ? ` · ${pct(s.annual_return)} annuo` : ''}</>

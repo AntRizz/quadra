@@ -1,3 +1,5 @@
+import { Ic } from './icons';
+import { Camera } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useApp, useQuery } from './common';
@@ -82,7 +84,7 @@ function AddPhoto({ onAdd }: { onAdd: (bytes: Uint8Array) => void }) {
           }
         }}
       />
-      <span aria-hidden="true">{busy ? '…' : '📷'}</span>
+      <span aria-hidden="true">{busy ? '…' : <Ic i={Camera} />}</span>
       <span className="small">{busy ? 'Riduco…' : 'Foto'}</span>
     </label>
   );
