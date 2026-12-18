@@ -180,7 +180,7 @@ npm run ios:icons      # icona e schermate di avvio per iPhone
 
 | Cosa | Come |
 | --- | --- |
-| **Sito** | Ogni push su `main` esegue `.github/workflows/pages.yml` e pubblica `dist/` su GitHub Pages (Settings › Pages › Source: GitHub Actions). |
+| **Sito** | Quadra si distribuisce solo come app Android: il repository è privato e il sito non è online. `pages.yml` pubblica su GitHub Pages solo se il repository torna pubblico e si salta da solo quando è privato. Vedi [docs/repo-privato.md](docs/repo-privato.md). |
 | **APK di prova** | `.github/workflows/android.yml` compila un APK debug a ogni modifica. Da `main` va nella pre-release `apk-di-prova` e nel ramo `apk`; da una PR nel ramo `apk-pr`. La chiave di firma di prova è fissa, così l'APK si aggiorna senza disinstallare. |
 | **Google Play** | Su `main`, se nei segreti del repository ci sono `QUADRA_KEYSTORE_BASE64` e gli altri dati della chiave di caricamento, il workflow produce anche il bundle firmato `.aab` da caricare in Play Console. |
 

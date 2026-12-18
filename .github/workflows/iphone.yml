@@ -3,10 +3,8 @@ name: iPhone (Safari/WebKit)
 # Prova l'app con WebKit, il motore di Safari, alle misure di alcuni iPhone (SE, 15, 15 Pro Max):
 # icona e schermate di avvio, app dalla schermata Home, campi senza zoom, nessuna pagina più larga dello schermo,
 # backup con "Salva in File", scadenze nel Calendario, tema scuro. Solo dati inventati.
+# Solo a mano: senza sito non c'è Quadra su iPhone, e con il repository privato ogni giro consuma minuti gratuiti.
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
 
 permissions:

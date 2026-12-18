@@ -5,3 +5,7 @@ dist/
 *.tsbuildinfo
 docs/QUADRA.pdf
 docs/.quadra-pdf.html
+*.jks
+*.p12
+*.pem
+.env*
