@@ -4,7 +4,7 @@ import { categorize, merchantKey, ruleMatches, type DictionaryResolver, type His
 import { dictionaryMatches } from './dictionary';
 import { EXTRA_CATEGORIES } from './categories';
 import { findTransferPairs, type TransferCandidate } from './transfers';
-import { addDays, isIsoDate } from './dates';
+import { addDays, daysBetween, isIsoDate } from './dates';
 import { businessCategories, isAgricultural, type BusinessProfile } from './business';
 import type { Account, AccountKind, Category, CategorySource, Direction, MatchType, Rule, Scope, Transaction } from './types';
 
@@ -356,13 +356,65 @@ export function addTransfer(db: Db, t: { from: number; to: number; amount_cents:
   });
 }
 
-/** Segna un movimento come giroconto anche senza la controparte (es. verso un conto non registrato). */
+/**
+ * Segna un movimento come giroconto. Se sull'altro conto c'è già l'altra metà (segnata anch'essa
+ * giroconto, importo opposto, entro 3 giorni) le due metà si collegano; altrimenti resta un
+ * giroconto verso un conto non registrato, finché non si segna anche l'altra metà.
+ */
 export function markTransfer(db: Db, id: number, isTransfer: boolean) {
-  db.run('UPDATE transactions SET is_transfer = ?, category_id = CASE WHEN ? = 1 THEN NULL ELSE category_id END WHERE id = ?', [
-    isTransfer ? 1 : 0,
-    isTransfer ? 1 : 0,
-    id,
-  ]);
+  db.transaction(() => {
+    db.run('UPDATE transactions SET is_transfer = ?, category_id = CASE WHEN ? = 1 THEN NULL ELSE category_id END WHERE id = ?', [
+      isTransfer ? 1 : 0,
+      isTransfer ? 1 : 0,
+      id,
+    ], false);
+    if (isTransfer) pairLooseTransfers(db, [id]);
+  });
+}
+
+/**
+ * Collega tra loro le metà di giroconto scritte a mano una per una (segnate giroconto ma senza
+ * controparte): importi opposti identici, conti diversi, date distanti al massimo 3 giorni.
+ * A parità vince la data più vicina, poi il movimento scritto subito prima o dopo.
+ * Le etichette messe su una metà passano anche all'altra. Con ids considera solo quei movimenti.
+ * Restituisce quante coppie ha collegato.
+ */
+export function pairLooseTransfers(db: Db, ids?: number[]): number {
+  const loose = db.all<{ id: number; account_id: number; date: string; amount_cents: number }>(
+    `SELECT id, account_id, date, amount_cents FROM transactions
+      WHERE is_transfer = 1 AND transfer_peer_id IS NULL AND plan_ref IS NULL AND vouchers IS NULL AND amount_cents <> 0
+      ORDER BY id`,
+  );
+  const only = ids ? new Set(ids) : null;
+  const used = new Set<number>();
+  let n = 0;
+  db.transaction(() => {
+    for (const a of loose) {
+      if (used.has(a.id) || (only && !only.has(a.id))) continue;
+      let best: (typeof loose)[number] | undefined;
+      let bestKey = [Infinity, Infinity];
+      for (const b of loose) {
+        if (b.id === a.id || used.has(b.id)) continue;
+        if (b.account_id === a.account_id || b.amount_cents !== -a.amount_cents) continue;
+        const gap = Math.abs(daysBetween(a.date, b.date));
+        if (gap > 3) continue;
+        const key = [gap, Math.abs(b.id - a.id)];
+        if (key[0] < bestKey[0] || (key[0] === bestKey[0] && key[1] < bestKey[1])) {
+          best = b;
+          bestKey = key;
+        }
+      }
+      if (!best) continue;
+      used.add(a.id);
+      used.add(best.id);
+      const [outId, inId] = a.amount_cents < 0 ? [a.id, best.id] : [best.id, a.id];
+      linkTransfer(db, outId, inId);
+      db.run('INSERT OR IGNORE INTO tx_tags (tx_id, tag_id) SELECT ?, tag_id FROM tx_tags WHERE tx_id = ?', [outId, inId], false);
+      db.run('INSERT OR IGNORE INTO tx_tags (tx_id, tag_id) SELECT ?, tag_id FROM tx_tags WHERE tx_id = ?', [inId, outId], false);
+      n++;
+    }
+  });
+  return n;
 }
 
 export function unlinkTransfer(db: Db, id: number) {
@@ -523,6 +575,7 @@ export function categorizeUncategorized(db: Db): number {
         n++;
       }
     }
+    pairLooseTransfers(db);
   });
   return n;
 }
@@ -852,7 +905,7 @@ export function undoImport(db: Db, batchId: number) {
 }
 
 /** Aggiornamenti una tantum dei dati esistenti (es. applicare il dizionario a movimenti già importati). */
-const DATA_VERSION = '6';
+const DATA_VERSION = '7';
 export function upgradeData(db: Db): boolean {
   const from = Number(db.getMeta('data_version') ?? 0);
   if (from >= Number(DATA_VERSION)) return false;
@@ -863,6 +916,8 @@ export function upgradeData(db: Db): boolean {
   if (from < 5) db.run("DELETE FROM meta WHERE key = 'ai_settings'", [], false);
   // v6 (1.14): categorie "Spese con buoni › Buoni pasto / Welfare" anche negli archivi già esistenti
   if (from < 6 && from >= 4) db.transaction(() => addCatalogCategories(db));
+  // v7 (1.15.1): le metà di giroconto segnate a mano una per una non erano collegate tra loro
+  if (from < 7) pairLooseTransfers(db);
   db.setMeta('data_version', DATA_VERSION);
   return true;
 }
