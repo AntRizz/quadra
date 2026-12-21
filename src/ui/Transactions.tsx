@@ -407,6 +407,8 @@ export function TxEditor({ tx, defaultAccount, defaultDate, onClose }: { tx: rep
         if (tx || tagIds.length) extras.setTxTags(db, newId, tagIds);
         // giroconto: le etichette valgono per tutte e due le metà
         if (tx?.transfer_peer_id) extras.setTxTags(db, tx.transfer_peer_id, tagIds);
+        // metà di giroconto scritta a mano: se l'altra metà c'è già, si collegano
+        if (!tx?.transfer_peer_id) repo.pairLooseTransfers(db, [newId]);
         if (warranty !== (tx?.warranty_until ?? null)) extras.setWarranty(db, newId, isExpense ? warranty : null);
         const similar = category && !makeRule ? repo.applyToSimilar(db, newId) : 0;
         if (similar) notes2.push(`Stessa categoria proposta per altri ${similar} movimenti simili.`);
