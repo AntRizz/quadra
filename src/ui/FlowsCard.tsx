@@ -89,14 +89,14 @@ export function FlowsCard({ accounts }: { accounts: number[] | null }) {
   const savTotal = sav.reduce((x, n) => x + n.cents, 0);
   const pick = (k: string) => { hapticSelect(); setActive(active === k ? null : k); };
   const dim = (k: string) => (active != null && active !== k ? 'dim' : undefined);
-  const base = f.income_cents || total;
-  const pct = (c: number) => `${Math.round((c / base) * 100)}%`;
+  // sul totale che passa (entrate + quello preso dai saldi): così la somma è sempre 100%
+  const pct = (c: number) => `${Math.round((c / total) * 100)}%`;
   const nameLen = sav.length ? 19 : 28;
 
   return (
     <div className="card flows-card">
       <h2>Flussi del periodo
-        <Help text="A sinistra le entrate, al centro le entrate nette al mese, a destra dove vanno: ogni gruppo di spese e ogni accantonamento (giroconti verso conti deposito, investimenti o fondi, o con l’etichetta Deposito, Conto deposito o Piano d’accumulo), raccolti nella parentesi Risparmio, e quello che resta sui conti. Cifre in media al mese sul periodo scelto; le percentuali sono sulle entrate. Se esce più di quanto entra, la differenza arriva dal saldo dei conti. I giroconti tra conti liquidi non contano." />
+        <Help text="A sinistra le entrate, al centro le entrate nette al mese, a destra dove vanno: ogni gruppo di spese e ogni accantonamento (giroconti verso conti deposito, investimenti o fondi, o con l’etichetta Deposito, Conto deposito o Piano d’accumulo), raccolti nella parentesi Risparmio, e quello che resta sui conti. Cifre in media al mese sul periodo scelto; le percentuali sono sul totale. Se esce più di quanto entra, la differenza arriva dal saldo dei conti. I giroconti tra conti liquidi non contano." />
       </h2>
       <Segmented label="Periodo" value={period} onChange={(p) => { setPeriod(p); setActive(null); try { localStorage.setItem(PKEY, p); } catch { /* comodità */ } }} options={PERIODS.map((p) => ({ value: p.value, label: p.label }))} />
       <p className="muted small">{months === 1 ? 'ultimo mese' : `media al mese, ${PERIOD_LABEL[period]}`}</p>

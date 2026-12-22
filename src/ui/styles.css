@@ -153,7 +153,7 @@ ul.plain { margin: 0 0 0.75rem; padding-left: 1.2rem; }
 
 /* elenchi */
 .list { list-style: none; margin: 0; padding: 0; }
-.list.card { padding: 4px 14px; }
+.list.card { padding: 4px 14px; margin-bottom: 14px; }
 .row {
   display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
   width: 100%; padding: 0.7rem 0; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left;
@@ -357,6 +357,7 @@ table.amort tr.next { background: var(--accent-soft); font-weight: 600; }
 .networth { display: flex; flex-direction: column; gap: 2px; }
 .nw-value { font-family: var(--serif); font-size: 2rem; font-weight: 600; line-height: 1.15; }
 .alerts .row.alert { gap: 10px; align-items: center; }
+.alerts .row.alert > div { flex: 1; min-width: 0; }
 .row-title.wrap { white-space: normal; }
 .lamp.small { width: 10px; height: 10px; margin: 0; flex-shrink: 0; animation: none; }
 .fc-line { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; }
