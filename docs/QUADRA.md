@@ -113,6 +113,8 @@ Si apre dal pulsante **Importa** in alto in Movimenti (dalla 1.15 la barra in ba
 4. **Fatto**: riepilogo con nuovi, **doppioni sicuri** saltati, giroconti tra i propri conti riconosciuti, movimenti più vecchi del "saldo fissato" messi solo nello storico, saldo finale del file confrontato con quello del conto, scadenze e abbonamenti riconosciuti come pagati.
 5. **Sono indeciso** (1.13): se un movimento potrebbe essere un abbonamento o una scadenza ma l'app non è sicura, lo chiede ("È l'abbonamento X?" Sì / No). Le stesse domande restano in Piano e negli avvisi finché non rispondi.
 
+**Buoni pasto Satispay**: se il file ha la colonna «Meal Vouchers» / «Buoni pasto», la parte pagata in buoni si scala da sola dal conto dei buoni (scelto nell'anteprima e ricordato, oppure «Non scalarli»), a buoni interi e prima quelli col valore vecchio; gli euro restano sul conto Satispay. Non conta due volte i pagamenti già segnati a mano (stesso importo, entro 5 giorni) o già importati, né quelli fino al giorno in cui i buoni sono stati contati. Se i buoni non bastano o l'importo non è fatto di buoni interi lo dice e non scala quella riga: sistemato il conto, si reimporta lo stesso file. «Annulla» restituisce anche i buoni.
+
 Provati: Revolut, Satispay, BancoPosta/Postepay, BBVA, PayPal, Scalable Capital, banche tradizionali. Non legge PDF né `.xls` vecchio.
 **Import recenti** raggruppati per mese (si annullano); i saldi scritti a mano sono in fondo.
 
@@ -246,6 +248,8 @@ Regole fisse: importi **sempre in centesimi interi**; date testo `AAAA-MM-GG`; m
 **Giroconto rapido** → `AccountStrip` tiene l'ordine dei conti toccati → con due conti della stessa valuta (`transferPair`) il + apre `TransferEditor` → `repo.addTransfer` scrive uscita e entrata nella stessa transazione del DB e le collega (`linkTransfer`), con le etichette scelte su tutte e due le metà. Con un conto di buoni pasto `transferPair` non propone il giroconto e `addTransfer` lo rifiuta.
 
 **Buoni pasto** → `addVoucherMove`: righe taglio × quantità in `transactions.vouchers` (con il segno), `amount_cents` = quantità × valore, categoria ed etichetta automatiche. Buoni in mano = `voucher_base` + somma delle righe (`voucherStock`); `loose_cents` ≠ 0 vuol dire un saldo che non torna con i buoni. `updateTransaction` tiene importo e verso, `moveTransaction` rifiuta, `detectTransfers` li salta all'import.
+
+**Buoni pasto all'import** → `applyMapping` mette la colonna buoni in `ParseResult.vouchers` → `importVoucherRows` (`src/domain/voucherImport.ts`) li compone in buoni interi e chiama `addVoucherMove` con impronta e lo stesso `import_batch_id` degli euro; anteprima con `previewVoucherRows` (prova e annulla). Dentro `Db.dryRun` le schermate non vengono avvisate.
 
 **Promemoria delle spese** → `syncNotifications` programma 14 giorni alla volta le notifiche delle 14 e delle 22 (`dailyReminder.ts`), saltando le fasce in cui `MAX(transactions.created_at)` è già dentro; il tocco apre il + (`extra.open = 'nuovo'`).
 
