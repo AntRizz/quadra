@@ -66,7 +66,7 @@ Requisiti: [Google, asset della scheda](https://support.google.com/googleplay/an
 Quadra mette in ordine i soldi di casa senza mandare i tuoi dati a nessuno: niente account, niente server, tutto resta sul telefono, cifrato con la tua password.
 
 COSA FA
-• Importa gli estratti conto della tua banca (CSV, Excel, CAMT, OFX, QIF, MT940) e li ordina da solo, con categorie automatiche e regole che puoi vedere e cambiare.
+• Importa gli estratti conto della tua banca (PDF, CSV, Excel, CAMT, OFX, QIF, MT940) e li ordina da solo, con categorie automatiche e regole che puoi vedere e cambiare.
 • Riconosce i doppioni tra le spese scritte a mano e quelle della banca.
 • Liquidità di oggi: quanto è davvero libero e quanto è già impegnato da rate, scadenze e abbonamenti.
 • Cruscotto con entrate, spese e totale del periodo in una torta.

@@ -9,6 +9,7 @@ import { matchPeople } from '../domain/peopleRepo';
 import { linkManualSubscriptions } from '../domain/subscriptions';
 import { type ParsedRow, applyMapping, detectMapping, fileBalance, fixZeroAmountColumn, refineMapping, headerLabels, headerSignature, zeroAmountCheck, type ColumnMapping, type Grid } from '../import/mapping';
 import { readBankFile } from '../import/readers';
+import { statementCheck, type StatementInfo } from '../import/pdfTable';
 import type { StructuredResult } from '../import/structured';
 import { formatDate, formatMonth } from '../domain/dates';
 import type { Tab } from './App';
@@ -28,6 +29,9 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
   const [fileName, setFileName] = useState('');
   const [grid, setGrid] = useState<Grid | null>(null);
   const [mapping, setMapping] = useState<ColumnMapping | null>(null);
+  // estratto conto in PDF: i saldi scritti nel documento, per controllare di aver letto tutto
+  const [statement, setStatement] = useState<StatementInfo | null>(null);
+  const [reading, setReading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [structured, setStructured] = useState<StructuredResult | null>(null);
   const [summary, setSummary] = useState<(repo.ImportSummary & { matched?: MatchResult; people?: number; vouchers?: VoucherImportSummary | null }) | null>(null);
@@ -40,7 +44,9 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
     setError(null);
     setSummary(null);
     setStructured(null);
+    setStatement(null);
     if (!f) return;
+    setReading(true);
     try {
       const read = await readBankFile(f);
       setFileName(f.name);
@@ -53,6 +59,7 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
       }
       const g = read.grid;
       setGrid(g);
+      setStatement(read.statement ?? null);
       const saved = account?.import_profile ? (JSON.parse(account.import_profile) as ColumnMapping) : null;
       const savedOk = saved && g[saved.headerRow] && Math.max(saved.date, ...(saved.description ?? [0])) < g[saved.headerRow].length;
       const detected = detectMapping(g);
@@ -65,6 +72,8 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
     } catch (e) {
       setGrid(null);
       setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setReading(false);
     }
   }
 
@@ -81,6 +90,8 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
   const parsed = useMemo(() => (grid && mapping ? applyMapping(grid, mapping) : null), [grid, mapping]);
   const zero = useMemo(() => (grid && mapping && parsed ? zeroAmountCheck(grid, mapping, parsed.rows) : null), [grid, mapping, parsed]);
   const fileBal = useMemo(() => (grid && mapping && parsed ? fileBalance(grid, mapping, parsed.rows) : null), [grid, mapping, parsed]);
+
+  const check = statement && parsed ? statementCheck(statement, parsed.rows) : null;
 
   // buoni pasto nel file: il conto a buoni da cui scalarli (scelto, ricordato o proposto)
   const mealAccounts = accounts.filter((a) => a.voucher === 'pasto' && a.id !== accountId);
@@ -146,13 +157,14 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
           <AccountSelect value={accountId} onChange={(id) => { setAccountId(id); setGrid(null); setStructured(null); setSummary(null); }} placeholder="Scegli il conto" buttons />
         </Field>
         {accountId && (
-          <Field label="2. File della banca" hint="CSV, Excel (.xlsx) o estratto conto standard CAMT.053 (XML), MT940, OFX, QIF. Dal sito o dall'app della banca: lista movimenti, esporta.">
+          <Field label="2. File della banca" hint="PDF dell’estratto conto, CSV, Excel (.xlsx) o estratto conto standard CAMT.053 (XML), MT940, OFX, QIF. Dal sito o dall'app della banca: lista movimenti, esporta.">
             <span className="file-btn">
-              <input type="file" accept={pickerAccept('.csv,.txt,.xlsx,.xls,.xml,.ofx,.qfx,.qif,.camt,.053,.sta,.mt940,.940,text/csv,text/xml,application/xml')} onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ''; }} />
+              <input type="file" accept={pickerAccept('.pdf,.csv,.txt,.xlsx,.xls,.xml,.ofx,.qfx,.qif,.camt,.053,.sta,.mt940,.940,application/pdf,text/csv,text/xml,application/xml')} onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ''; }} />
               <span className="file-btn-face" aria-hidden="true"><Ic i={FileUp} /> {fileName && (grid || structured) ? fileName : 'Scegli il file'}</span>
             </span>
           </Field>
         )}
+        {reading && <p className="small muted" role="status">Leggo il file…</p>}
         {error && <p className="error">{error}</p>}
       </div>
 
@@ -186,6 +198,11 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
               </li>
             ))}
           </ul>
+          {check?.ok && <p className="ok-note">Tutto torna: saldo iniziale più movimenti letti danno il saldo finale scritto nel PDF.</p>}
+          {check && !check.ok && (
+            <p className="warn">I conti non tornano: tra i saldi scritti nel PDF e i movimenti letti c&rsquo;è una differenza di <Money cents={check.diff} signed />. Forse manca qualche riga o un segno è sbagliato: confronta l&rsquo;anteprima con il PDF prima di importare.</p>
+          )}
+          {statement && !check && <p className="small muted">Letto da un PDF: confronta numero di movimenti e importi con il documento prima di importare.</p>}
           {fileBal && (
             <p className="small muted">Saldo nel file: <Money cents={fileBal.balance_cents} /> al {formatDate(fileBal.date)}. Dopo l&rsquo;import il conto avrà questo saldo.</p>
           )}
