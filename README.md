@@ -51,7 +51,7 @@ Le schede in basso sono: **Cruscotto · Movimenti · Importa · Conti · Piano �
 
 - **Cruscotto:** torta con entrate, spese e totale per 1M, 2M, 3M, 5M, 1A; in apertura la liquidità di oggi con la barra libera (verde) e impegnata (rosso) dalle uscite pianificate fino a 1 giorno, 5 giorni, 1, 3, 6 mesi o 1 anno. Si può scegliere su quali conti ragionare: tutto si ricalcola sui conti selezionati.
 - **Movimenti:** lista, tabella e calendario; filtri per conto, periodo e categoria; selezione con pressione lunga; etichette, spesa condivisa, scontrino diviso su più categorie, allegati e garanzie.
-- **Importa:** CSV (UTF-8 o Windows-1252, separatore riconosciuto da solo), Excel `.xlsx` e i formati standard **CAMT.053, OFX/QFX, QIF, MT940**. Riconoscimento automatico delle colonne, ricordato per ogni conto. Formati provati: Revolut, Satispay, BancoPosta/Postepay, BBVA, PayPal, Scalable Capital e banche tradizionali. Duplicati e giroconti tra i propri conti vengono riconosciuti.
+- **Importa:** **PDF** dell’estratto conto (tabella ricostruita dalla posizione dei testi, qualsiasi banca), CSV (UTF-8 o Windows-1252, separatore riconosciuto da solo), Excel `.xlsx` e i formati standard **CAMT.053, OFX/QFX, QIF, MT940**. Riconoscimento automatico delle colonne, ricordato per ogni conto. Formati provati: Revolut, Satispay, BancoPosta/Postepay, BBVA, PayPal, Scalable Capital e banche tradizionali. Duplicati e giroconti tra i propri conti vengono riconosciuti.
 - **Conti:** conti correnti, carte, contanti, buoni pasto e welfare, conti titoli, fondo pensione (aggiornato dal rendiconto annuale), mutui e prestiti con piano di ammortamento, immobili con IMU.
 - **Piano:** scadenze e rate con il conto da cui escono (notifiche locali e calendario `.ics`), abbonamenti, affitti e noleggi, budget mensili con riporto, previsione di cassa.
 - **Altro:** report del periodo in PDF ed Excel, backup, categorie, regole, tema, feedback.
@@ -104,7 +104,7 @@ flowchart LR
     DB -- "dopo ogni modifica" --> VAULT --> IDB
     VAULT --> FILE
   end
-  BANCA["Estratti conto<br/>CSV, XLSX, CAMT, OFX, QIF, MT940"] -- "import dal file" --> UI
+  BANCA["Estratti conto<br/>PDF, CSV, XLSX, CAMT, OFX, QIF, MT940"] -- "import dal file" --> UI
   PLAY["Google Play<br/>abbonamento"] <-. "solo app Android" .-> UI
 ```
 
@@ -217,7 +217,7 @@ Prima di ogni pubblicazione: aumentare `APP_VERSION` in `src/version.ts`, far pa
 
 - Se si dimenticano PIN **e** codice di recupero, i dati non sono recuperabili (by design: nessuno ha una copia).
 - Niente sincronizzazione tra dispositivi: per spostare i dati si usa il backup `.finbak`.
-- Non legge PDF né il vecchio formato Excel `.xls`.
+- Non legge il vecchio formato Excel `.xls`, né i PDF scansionati (immagini) o protetti da password. Dai PDF l’anteprima va confrontata con il documento quando non riporta saldo iniziale e finale.
 - Il calcolo dell'IMU usa i dati della visura e l'aliquota inserita: va verificato col proprio comune o commercialista.
 
 ## Licenza

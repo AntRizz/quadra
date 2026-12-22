@@ -208,8 +208,8 @@ for (const name of process.env.DEMO_ONLY ? [] : PHONES) {
     await page.click('.sheet button.btn.primary:has-text("Salva")');
     await page.waitForTimeout(300);
   }
-  // Importazione: CSV ed Excel di prova (tests/fixtures), come li sceglierebbe l'utente da File
-  for (const [file, expect] of [['prova-movimenti.csv', 3], ['prova-movimenti.xlsx', 4]]) {
+  // Importazione: CSV, Excel e PDF di prova (tests/fixtures), come li sceglierebbe l'utente da File
+  for (const [file, expect] of [['prova-movimenti.csv', 3], ['prova-movimenti.xlsx', 4], ['prova-movimenti.pdf', 5]]) {
     await openTab(page, 'Importa');
     await page.waitForTimeout(300);
     // la scelta del conto è sempre a pulsanti, anche con tanti conti

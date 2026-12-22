@@ -111,14 +111,17 @@ Si apre dal pulsante **Importa** in alto in Movimenti (dalla 1.15 la barra in ba
 <p><img src="img/09-importa.jpg" width="240"></p>
 
 1. **In quale conto?** (bottoni dei conti).
-2. **Scegli il file**: CSV (UTF-8 o Windows-1252, separatore riconosciuto), Excel `.xlsx`, CAMT.053, OFX/QFX, QIF, MT940. Su Android anche "Condividi → Quadra" da un'altra app.
+2. **Scegli il file**: PDF dell’estratto conto, CSV (UTF-8 o Windows-1252, separatore riconosciuto), Excel `.xlsx`, CAMT.053, OFX/QFX, QIF, MT940. Su Android anche "Condividi → Quadra" da un'altra app.
 3. **Controlla le colonne / l'anteprima**: colonne riconosciute da sole e ricordate per quel conto.
 4. **Fatto**: riepilogo con nuovi, **doppioni sicuri** saltati, giroconti tra i propri conti riconosciuti, movimenti più vecchi del "saldo fissato" messi solo nello storico, saldo finale del file confrontato con quello del conto, scadenze e abbonamenti riconosciuti come pagati.
 5. **Sono indeciso** (1.13): se un movimento potrebbe essere un abbonamento o una scadenza ma l'app non è sicura, lo chiede ("È l'abbonamento X?" Sì / No). Le stesse domande restano in Piano e negli avvisi finché non rispondi.
 
 **Buoni pasto Satispay**: se il file ha la colonna «Meal Vouchers» / «Buoni pasto», la parte pagata in buoni si scala da sola dal conto dei buoni (scelto nell'anteprima e ricordato, oppure «Non scalarli»), a buoni interi e prima quelli col valore vecchio; gli euro restano sul conto Satispay. Non conta due volte i pagamenti già segnati a mano (stesso importo, entro 5 giorni) o già importati, né quelli fino al giorno in cui i buoni sono stati contati. Se i buoni non bastano o l'importo non è fatto di buoni interi lo dice e non scala quella riga: sistemato il conto, si reimporta lo stesso file. «Annulla» restituisce anche i buoni.
 
-Provati: Revolut, Satispay, BancoPosta/Postepay, BBVA, PayPal, Scalable Capital, banche tradizionali. Non legge PDF né `.xls` vecchio.
+Provati: Revolut, Satispay, BancoPosta/Postepay, BBVA, PayPal, Scalable Capital, banche tradizionali. Non legge `.xls` vecchio.
+
+**PDF** (`import/pdf.ts` legge, `import/pdfTable.ts` ricostruisce): nessuna regola per singola banca, righe e colonne si ricavano dalla posizione dei testi. Capisce Dare/Avere, importo unico con segno, D/A in colonna a parte, saldo progressivo, descrizioni su più righe, date senza anno, più movimenti sotto la stessa data, tabelle senza intestazione. Se il documento riporta saldo iniziale e finale, l’anteprima dice se i conti tornano o di quanto non tornano; se non tornano, il saldo finale del PDF non viene usato. Non legge scansioni (immagini) e PDF con password: lo dice.
+
 **Import recenti** raggruppati per mese (si annullano); i saldi scritti a mano sono in fondo.
 
 ## 6. Conti, prestiti, obiettivi, patrimonio
