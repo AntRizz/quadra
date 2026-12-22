@@ -29,7 +29,11 @@ export class Db {
     return () => this.listeners.delete(fn);
   }
 
+  /** Dentro una prova (dryRun) nessuno va avvisato: le scritture verranno annullate. */
+  private dry = 0;
+
   private changed() {
+    if (this.dry > 0) return;
     for (const fn of this.listeners) fn();
   }
 
@@ -106,9 +110,11 @@ export class Db {
     this.raw.run(outer ? 'BEGIN' : `SAVEPOINT ${sp}`);
     const depth = this.txDepth;
     this.txDepth++;
+    this.dry++;
     try {
       return fn();
     } finally {
+      this.dry--;
       this.txDepth = depth;
       if (outer) this.raw.run('ROLLBACK');
       else {

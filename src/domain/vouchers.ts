@@ -176,8 +176,8 @@ export function setupVoucherAccount(db: Db, accountId: number, s: VoucherSetup, 
     const target = linesTotal(base) + linesTotal(moved);
     // movimenti con date future restano fuori dal saldo di oggi
     const future = Number(a.b) - balanceAt(db, accountId, today);
-    const diff = target - Number(a.b);
-    return diff ? setBalanceOn(db, accountId, today, target - future) : 0;
+    // si fissa anche se il saldo tornava già: un import successivo sa che i buoni erano contati a oggi
+    return setBalanceOn(db, accountId, today, target - future);
   });
 }
 
@@ -219,6 +219,10 @@ export interface VoucherMoveInput {
   direction: 'carico' | 'spesa';
   description?: string;
   notes?: string | null;
+  /** Buoni restituiti da un pagamento rimborsato: carico che riduce le spese, non un'entrata. */
+  refund?: boolean;
+  /** Movimento letto da un file: impronta per non ripeterlo e import a cui appartiene (per annullarlo). */
+  imported?: { hash: string; batch_id: number | null };
 }
 
 /**
@@ -256,7 +260,8 @@ export function addVoucherMove(db: Db, m: VoucherMoveInput): number {
     }
   }
   const sign = out ? -1 : 1;
-  const cat = CATEGORY[st.mode][out ? 'out' : 'in'];
+  const spending = out || !!m.refund;
+  const cat = CATEGORY[st.mode][spending ? 'out' : 'in'];
   const desc =
     m.description?.trim() ||
     (st.mode === 'pasto'
@@ -266,16 +271,18 @@ export function addVoucherMove(db: Db, m: VoucherMoveInput): number {
         : 'Credito welfare');
   return db.transaction(() => {
     const id = db.run(
-      `INSERT INTO transactions (account_id, date, amount_cents, description, category_id, category_source, notes, vouchers)
-       VALUES (?, ?, ?, ?, ?, 'manuale', ?, ?)`,
+      `INSERT INTO transactions (account_id, date, amount_cents, description, category_id, category_source, notes, vouchers, import_hash, import_batch_id)
+       VALUES (?, ?, ?, ?, ?, 'manuale', ?, ?, ?, ?)`,
       [
         m.account_id,
         m.date,
         sign * amount,
         desc,
-        categoryId(db, cat[0], cat[1], out ? 'uscita' : 'entrata'),
+        categoryId(db, cat[0], cat[1], spending ? 'uscita' : 'entrata'),
         m.notes?.trim() || null,
         lines.length ? JSON.stringify(lines.map((l) => ({ v: l.v, n: sign * l.n }))) : null,
+        m.imported?.hash ?? null,
+        m.imported?.batch_id ?? null,
       ],
       false,
     );
