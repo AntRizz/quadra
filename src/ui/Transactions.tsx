@@ -2,7 +2,7 @@ import { Ic } from './icons';
 import { Handshake, Link2, Paperclip, Scissors, Search, ShieldCheck, Tag, Ticket } from 'lucide-react';
 import { CircleHelp, Upload } from 'lucide-react';
 import { hapticSelect, hapticSuccess, hapticTap, hapticWarning } from '../platform/haptics';
-import { useEffect, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useRef, useState } from 'react';
 import { VoucherMoveForm, voucherSummary } from './Vouchers';
 import { voucherStock } from '../domain/vouchers';
 import { ArrowLeftRight, CalendarDays, ChevronDown, List, Table2, X } from 'lucide-react';
@@ -89,6 +89,10 @@ export function Transactions({ initialUncategorized, onImport }: { initialUncate
   const [cat, setCat] = useState<number | 'nessuna' | null>(initialUncategorized ? 'nessuna' : null);
   const [selected, setSelected] = useState<Set<number> | null>(null);
   const [limit, setLimit] = useState(100);
+  // null = campo chiuso; mentre si scrive l'elenco segue senza rallentare la tastiera
+  const [search, setSearchText] = useState<string | null>(null);
+  const setSearch = (v: string | null) => { setSearchText(v); setLimit(100); };
+  const searched = useDeferredValue(search ?? '').trim();
   const [review, setReview] = useState(false);
   const { db } = useApp();
   const toReview = useQuery((d) => repo.reviewCount(d));
@@ -108,8 +112,8 @@ export function Transactions({ initialUncategorized, onImport }: { initialUncate
     try { localStorage.setItem(VKEY, v); } catch { /* comodità */ }
   };
   const rows = useQuery(
-    (db) => repo.listTransactions(db, { accountIds: accountIds ?? undefined, from: period ? periodFrom(period) : undefined, categoryId: cat ?? undefined, limit, review: review && toReview > 0 }),
-    [accountIds?.join(), period, cat, limit, review, toReview],
+    (db) => repo.listTransactions(db, { accountIds: accountIds ?? undefined, from: period ? periodFrom(period) : undefined, categoryId: cat ?? undefined, search: searched, limit, review: review && toReview > 0 }),
+    [accountIds?.join(), period, cat, searched, limit, review, toReview],
   );
   const active = useQuery((d) => { const id = extras.activeTag(d); return id ? extras.listTags(d).find((t) => t.id === id) ?? null : null; });
   const toggle = (id: number) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
@@ -163,7 +167,8 @@ export function Transactions({ initialUncategorized, onImport }: { initialUncate
         </>
       ) : (<>
       <AccountStrip />
-      <CategoryChips value={cat} onChange={setCat} period={period} onPeriod={choosePeriod} />
+      {search != null && <SearchField value={search} onChange={setSearch} onClose={() => setSearch(null)} />}
+      <CategoryChips value={cat} onChange={setCat} period={period} onPeriod={choosePeriod} onSearch={search == null ? () => setSearch('') : undefined} />
       {active && (
         <div className="notice small review-bar">
           <span><Ic i={Tag} /> Etichetta attiva: <b>{active.name}</b>. Va da sola sui movimenti che aggiungi a mano.</span>
@@ -187,7 +192,7 @@ export function Transactions({ initialUncategorized, onImport }: { initialUncate
       )}
       {cat === 'nessuna' && <GroupCategorizer accountId={accountId} />}
 
-      {!rows.length && <Empty>{hasAccounts ? 'Nessun movimento con questi filtri.' : 'Aggiungi un conto e importa i movimenti.'}</Empty>}
+      {!rows.length && <Empty>{searched ? `Nessun movimento trovato per «${searched}»${period || cat != null || accountIds?.length ? ' con i filtri accesi (conto, periodo o categoria)' : ''}.` : hasAccounts ? 'Nessun movimento con questi filtri.' : 'Aggiungi un conto e importa i movimenti.'}</Empty>}
 
       {view === 'tabella' && rows.length > 0 && <TxTable rows={rows} onOpen={setEditing} />}
 
@@ -298,11 +303,36 @@ function DuplicateActions({ id }: { id: number }) {
 
 const capital = (t: string) => t[0].toUpperCase() + t.slice(1);
 
+/** Campo di ricerca dei movimenti: si apre dalla lente, la ✕ (o Esc) lo chiude e toglie la ricerca. */
+function SearchField({ value, onChange, onClose }: { value: string; onChange: (v: string) => void; onClose: () => void }) {
+  return (
+    <div className="tx-search" role="search">
+      <Search size={18} aria-hidden="true" />
+      <input
+        type="text"
+        inputMode="search"
+        enterKeyHint="search"
+        autoComplete="off"
+        autoFocus
+        aria-label="Cerca nei movimenti"
+        placeholder="Nome, nota, categoria o importo"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') onClose();
+          if (e.key === 'Enter') e.currentTarget.blur(); // chiude la tastiera e lascia vedere i risultati
+        }}
+      />
+      <button type="button" className="icon-btn" onClick={onClose} aria-label="Chiudi la ricerca"><X size={18} aria-hidden="true" /></button>
+    </div>
+  );
+}
+
 /**
  * Bollini delle categorie principali dell'app (non le etichette scritte a mano): uno solo acceso,
  * in una riga che scorre di lato, dopo il periodo. "Da categorizzare" compare solo se ce ne sono.
  */
-function CategoryChips({ value, onChange, period, onPeriod }: { value: number | 'nessuna' | null; onChange: (v: number | 'nessuna' | null) => void; period: Period | ''; onPeriod: (p: Period | '') => void }) {
+function CategoryChips({ value, onChange, period, onPeriod, onSearch }: { value: number | 'nessuna' | null; onChange: (v: number | 'nessuna' | null) => void; period: Period | ''; onPeriod: (p: Period | '') => void; onSearch?: () => void }) {
   const [choosing, setChoosing] = useState(false);
   const periods: { value: Period | ''; label: string }[] = [{ value: '', label: 'Tutto' }, ...PERIODS.map((p) => ({ value: p.value, label: capital(PERIOD_LABEL[p.value]) }))];
   const cats = useQuery((db) => repo.listCategories(db).filter((c) => c.parent_id == null));
@@ -317,6 +347,9 @@ function CategoryChips({ value, onChange, period, onPeriod }: { value: number | 
   ];
   return (
     <div className="cat-strip">
+      {onSearch && (
+        <button type="button" className="chip-opt search-chip" onClick={onSearch} aria-label="Cerca nei movimenti" title="Cerca"><Search size={17} aria-hidden="true" /></button>
+      )}
       <button type="button" className={`chip-opt period-chip ${period ? 'set' : ''}`} aria-haspopup="dialog" onClick={() => setChoosing(true)}>
         {period ? capital(PERIOD_LABEL[period]) : 'Periodo: tutto'}<ChevronDown size={14} aria-hidden="true" />
       </button>

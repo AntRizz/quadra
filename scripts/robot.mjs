@@ -286,7 +286,7 @@ async function flows() {
     await page.waitForSelector('.sheet');
     const sheet = page.locator('.sheet');
     await sheet.locator('input[inputmode="decimal"]').first().fill(amt);
-    await sheet.locator('input[placeholder*="escrizione"], input[placeholder*="es."]').first().fill(desc).catch(() => undefined);
+    await sheet.getByLabel('Descrizione').fill(desc);
     const acc = sheet.locator('.acc-strip button:has-text("Conto robot")');
     if (await acc.count()) await acc.first().click();
     // data: qualche giorno fa (il file della banca le registra dopo)
@@ -298,6 +298,22 @@ async function flows() {
     await closeSheets(page);
   }
   await screenIssues(page, 'spese a mano', errors);
+
+  // ricerca: la lente apre il campo, filtra per parola e per importo, la ✕ rimette tutto
+  const found = () => page.locator('.page .row.tx').count();
+  await page.click('.search-chip');
+  await page.fill('.tx-search input', 'ROBOT benz');
+  await page.waitForTimeout(200);
+  check(await found() === 1, 'ricerca per parole: trova solo la benzina');
+  await page.fill('.tx-search input', '42,5');
+  await page.waitForTimeout(200);
+  check(await found() === 1, 'ricerca per importo: trova solo la spesa');
+  await page.fill('.tx-search input', 'inesistente');
+  await page.waitForTimeout(200);
+  check(await found() === 0 && await page.locator('text=Nessun movimento trovato').count() === 1, 'ricerca senza risultati: lo dice');
+  await page.click('button[aria-label="Chiudi la ricerca"]');
+  await page.waitForTimeout(200);
+  check(await found() === 2, 'ricerca chiusa: tornano tutti i movimenti');
 
   // 1.10.0: pressione lunga su un movimento = selezione multipla, il + in basso si nasconde
   await goTab(page, 'Movimenti');
