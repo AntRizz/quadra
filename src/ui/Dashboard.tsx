@@ -4,6 +4,7 @@ import { Money, useApp, useQuery } from './common';
 import { OutlookKpis } from './Outlook';
 import { PieCard } from './PieCard';
 import { FlowsCard } from './FlowsCard';
+import { useDashPeriod } from './PeriodBar';
 import { buildDashboard } from '../domain/reports';
 import { formatCents, maskText } from './privacy';
 import type { GoOpts, Tab } from './App';
@@ -27,6 +28,7 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
   // quote mensili degli obiettivi maturate: si accantonano all'apertura
   useEffect(() => { applyGoalPlans(db); }, [db]);
   const [layout, setLayout] = useState<Card[]>(() => loadLayout(db));
+  const [period, setPeriod] = useDashPeriod();
   const [custom, setCustom] = useState(false);
   const al = useQuery((db) => alerts(db));
   const { session } = useApp();
@@ -40,6 +42,8 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
   if (backupOld) todo.push({ key: 'bak', text: d.lastBackupDays == null ? 'Non hai ancora fatto un backup' : `Ultimo backup ${d.lastBackupDays} giorni fa: salvalo ora`, icon: HardDriveDownload, tone: 'warn', go: () => go('altro', { moreView: 'backup' }) });
   if (!session.ephemeral && !recoveryAck) todo.push({ key: 'rec', text: 'Salva il codice di recupero della password', icon: KeyRound, tone: 'warn', go: () => go('altro', { moreView: 'backup' }) });
   const shown = layout.filter((c) => c.on);
+  // torta e flussi guardano lo stesso periodo: i pulsanti stanno solo nella prima delle due schede
+  const periodCard = shown.find((c) => c.id === 'torta' || c.id === 'flussi')?.id;
 
   const anyAccount = useQuery((db) => (db.get<{ n: number }>('SELECT COUNT(*) AS n FROM accounts')?.n ?? 0) > 0);
   if (!anyAccount) return <Onboarding go={go} />;
@@ -98,13 +102,13 @@ export function Dashboard({ go }: { go: (t: Tab, opts?: GoOpts) => void }) {
           </div>
         );
       case 'flussi':
-        return <FlowsCard accounts={sel} />;
+        return <FlowsCard accounts={sel} period={period} onPeriod={periodCard === 'flussi' ? setPeriod : undefined} />;
       case 'previsioni':
         return <OutlookKpis onOpenPlan={() => go('piano')} />;
       case 'obiettivi':
         return <GoalsMini onOpen={() => go('piano')} />;
       case 'torta':
-        return <PieCard accounts={sel} />;
+        return <PieCard accounts={sel} period={period} onPeriod={periodCard === 'torta' ? setPeriod : undefined} />;
     }
   }
 }

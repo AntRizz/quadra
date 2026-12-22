@@ -82,7 +82,7 @@ function SubRow({ s, onOpen }: { s: subs.Subscription; onOpen: () => void }) {
             <span className={`chip ${up ? 'todo' : ''}`}>{up ? '▲ aumentato' : '▼ diminuito'} da {formatCents(s.previous_cents)}{s.changed_on ? ` (${formatDate(s.changed_on)})` : ''}</span>
           )}
         </div>
-        <span className="sub-month"><Money cents={-s.monthly_cents} /><small>/mese</small></span>
+        <span className="sub-month"><Money cents={-s.monthly_cents} calm /><small>/mese</small></span>
       </button>
     </li>
   );

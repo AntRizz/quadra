@@ -6,6 +6,8 @@ import type { Session } from './session';
 import { formatCents } from './privacy';
 import { categoryOptions, listAccounts, listCategories } from '../domain/repo';
 import { AccountKindIcon, CatIcon } from './icons';
+import type { LucideIcon } from 'lucide-react';
+import { accountColor } from '../domain/overview';
 
 interface AppCtx {
   session: Session;
@@ -64,8 +66,9 @@ function useCountUp(target: number, on: boolean): number {
 }
 
 /** Importo a schermo. big: numero grande dei riquadri, con i centesimi più piccoli (5.176<small>,02 €</small>). */
-export function Money({ cents, currency, signed, big }: { cents: number; currency?: string; signed?: boolean; big?: boolean }) {
-  const cls = cents < 0 ? 'neg' : cents > 0 && signed ? 'pos' : '';
+/** calm: le uscite normali negli elenchi restano nel colore del testo; il rosso è per i problemi (saldo sotto zero, scadute, sforamenti). */
+export function Money({ cents, currency, signed, big, calm }: { cents: number; currency?: string; signed?: boolean; big?: boolean; calm?: boolean }) {
+  const cls = cents < 0 ? (calm ? '' : 'neg') : cents > 0 && signed ? 'pos' : '';
   const shownCents = useCountUp(cents, !!big);
   const text = `${signed && cents > 0 ? '+' : ''}${formatCents(shownCents, currency)}`;
   const cut = big ? text.lastIndexOf(',') : -1;
@@ -140,8 +143,8 @@ function AccountButtons({ accounts, value, onChange }: { accounts: ReturnType<ty
         {accounts.map((a) => {
           const on = a.id === value;
           return (
-            <button key={a.id} type="button" role="radio" aria-checked={on} aria-label={a.name} className={`acc-chip acc-pick ${on ? 'on' : ''}`} onClick={() => { if (!on) hapticSelect(); onChange(a.id); }} style={a.color ? { ['--acc' as string]: a.color } : undefined}>
-              <span className="acc-chip-name"><AccountKindIcon kind={a.kind} size={14} />{a.name}</span>
+            <button key={a.id} type="button" role="radio" aria-checked={on} aria-label={a.name} className={`acc-chip acc-pick ${on ? 'on' : ''}`} onClick={() => { if (!on) hapticSelect(); onChange(a.id); }} style={{ ['--acc' as string]: accountColor(a) }}>
+              <span className="acc-chip-name"><span className="chip-tile"><AccountKindIcon kind={a.kind} size={13} /></span>{a.name}</span>
               <span className="acc-chip-val">{formatCents(a.balance_cents, a.currency)}</span>
             </button>
           );
@@ -246,12 +249,13 @@ export function Picker<T>({ value, options, onChange, title, placeholder = 'Sceg
 }
 
 /** Poche opzioni: pulsanti affiancati, una sola attiva. */
-export function Segmented<T extends string | number>({ value, options, onChange, label }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string }) {
+export function Segmented<T extends string | number>({ value, options, onChange, label }: { value: T; options: { value: T; label: string; icon?: LucideIcon; title?: string }[]; onChange: (v: T) => void; label: string }) {
   return (
     <div className="segmented" role="radiogroup" aria-label={label}>
       {options.map((o) => (
-        <button key={String(o.value)} type="button" role="radio" aria-checked={o.value === value} className={o.value === value ? 'on' : ''} onClick={() => { if (o.value !== value) hapticSelect(); onChange(o.value); }}>
-          {o.label}
+        <button key={String(o.value)} type="button" role="radio" aria-checked={o.value === value} className={o.value === value ? 'on' : ''} onClick={() => { if (o.value !== value) hapticSelect(); onChange(o.value); }} title={o.title}>
+          {o.icon && <o.icon size={18} strokeWidth={1.7} aria-hidden="true" />}
+          {o.icon ? <span className="seg-label">{o.label}</span> : o.label}
         </button>
       ))}
     </div>

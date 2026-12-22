@@ -6,6 +6,7 @@ import { marketValue } from '../domain/investRepo';
 import { isValued } from '../domain/types';
 import { formatCents } from './privacy';
 import { AccountKindIcon } from './icons';
+import { accountColor } from '../domain/overview';
 import { currentProfile } from '../storage/idb';
 
 // Conti scelti in alto, come in Fast Budget: si toccano i conti che interessano e tutto
@@ -91,8 +92,8 @@ export function AccountStrip() {
         {accounts.map((a) => {
           const on = sel.has(a.id);
           return (
-            <button key={a.id} type="button" className={`acc-chip ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => { hapticSelect(); toggle(a.id); }} style={a.color ? { ['--acc' as string]: a.color } : undefined}>
-              <span className="acc-chip-name"><AccountKindIcon kind={a.kind} size={14} />{a.name}</span>
+            <button key={a.id} type="button" className={`acc-chip ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => { hapticSelect(); toggle(a.id); }} style={{ ['--acc' as string]: accountColor(a) }}>
+              <span className="acc-chip-name"><span className="chip-tile"><AccountKindIcon kind={a.kind} size={13} /></span>{a.name}</span>
               <span className="acc-chip-val">{formatCents(a.value, a.currency)}</span>
             </button>
           );

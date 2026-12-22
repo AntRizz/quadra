@@ -70,7 +70,7 @@ function RentalRow({ r, onOpen }: { r: rent.Rental; onOpen: () => void }) {
           {soon && <span className="chip todo">Disdetta entro il {formatDate(nd!)}</span>}
           {left && <span className="chip">Restano {left.payments} canoni, {formatCents(left.cents)}</span>}
         </div>
-        <span className="sub-month"><Money cents={-rent.monthlyCost(r)} /><small>/mese</small></span>
+        <span className="sub-month"><Money cents={-rent.monthlyCost(r)} calm /><small>/mese</small></span>
       </button>
     </li>
   );

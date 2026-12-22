@@ -80,7 +80,8 @@ Punti di forza da dire a chi la prova:
 - **Liquidità di oggi**: soldi spendibili subito (esclusi conti deposito, investimenti e previdenza). Barra in proporzioni esatte: **verde = libera**, **rosso = impegnata** dalle uscite pianificate fino a 1G, 5G, 1M, 3M, 6M o 1A. Se gli impegni superano la liquidità la barra è tutta rossa e dice di quanto. "Cosa c'è nel rosso" elenca le voci (ognuna si apre e si può assegnare a un conto).
 - Righe con la freccia dentro la scheda: **addebiti che si ripetono** da confermare negli Abbonamenti e "Cosa c'è nel rosso". Il numero grande ha i centesimi piccoli e scorre al nuovo valore quando cambi conti.
 - **Entrate e spese**: torta con Spese / Entrate / Totale per 1M, 2M, 3M, 5M, 1A. Tocca una fetta per vedere le voci.
-- **Flussi del periodo** (1.15): grafico a nastri (Sankey) sul modello dei bilanci di famiglia. A sinistra le entrate per gruppo con la cifra, al centro "Entrate nette X €/mese", a destra ogni gruppo di spese e ogni accantonamento con € e % accanto al nodo, raccolti nella parentesi **Risparmio** (giroconti verso conti deposito, investimenti o fondi, o con etichetta Deposito, Conto deposito, Piano d'accumulo), e "Resta sui conti". Cifre in media al mese sul periodo (1M…1A). Se esce più di quanto entra, la differenza arriva "Dal saldo dei conti". Tocchi un nastro per evidenziarlo.
+- **Un colore per gruppo**: casa blu, alimentari terracotta, trasporti verde acqua… lo stesso in torta, flussi, lista dei movimenti, riquadri e report PDF (`domain/groupColors.ts`). Un gruppo creato da te ne riceve uno fisso.
+- **Flussi del periodo** (1.15; stesso periodo della torta): grafico a nastri (Sankey) sul modello dei bilanci di famiglia. A sinistra le entrate per gruppo con la cifra, al centro "Entrate nette X €/mese", a destra ogni gruppo di spese e ogni accantonamento con € e % accanto al nodo, raccolti nella parentesi **Risparmio** (giroconti verso conti deposito, investimenti o fondi, o con etichetta Deposito, Conto deposito, Piano d'accumulo), e "Resta sui conti". Cifre in media al mese sul periodo (1M…1A). Se esce più di quanto entra, la differenza arriva "Dal saldo dei conti". Tocchi un nastro per evidenziarlo.
 - Riquadri attivabili e da riordinare (Personalizza la panoramica): avvisi, patrimonio, obiettivi, previsioni, flussi.
 - Pulsanti in alto solo icone (backup con il pallino, blocca, occhio, tema).
 - Tema **chiaro** (crema e terracotta) o **scuro** (luna in alto o Altro › Aspetto); occhio "Nascondi" per coprire le cifre in pubblico.
@@ -90,12 +91,13 @@ Punti di forza da dire a chi la prova:
 <p><img src="img/04-movimenti-lista.jpg" width="240"> <img src="img/06-movimenti-tabella.jpg" width="240"> <img src="img/07-movimenti-calendario.jpg" width="240"></p>
 <p><img src="img/05-movimento-aperto.jpg" width="240"> <img src="img/08-nuovo-movimento.jpg" width="240"> <img src="img/25-giroconto-rapido.jpg" width="240"></p>
 
-- In alto a destra **Importa** (1.15: non è più una scheda in basso) e **Seleziona**.
-- Tre viste: **Lista** (icona della categoria a sinistra, categoria e conto in una riga, extra come buoni, etichette, garanzia sotto in piccolo), **Tabella** (data in numeri, icona della categoria, conto nel suo colore, riga del totale), **Calendario** del mese con entrate, uscite, scadenze e rate.
-- Filtri semplici: conto, periodo (Tutto, 1M…1A) e bollini delle categorie principali; "Da categorizzare (n)".
-- **Selezione multipla**: pressione lunga su un movimento (o ✓ in alto), poi tocchi; azioni su tutti insieme (categoria, conto, eliminazione).
+- In alto a destra **Importa** e le tre viste, a icone. **Seleziona** sta accanto alla prima data della lista.
+- Tre viste: **Lista** (icona della categoria a sinistra, nel colore del suo gruppo, categoria e conto in una riga, extra come buoni, etichette, garanzia sotto in piccolo), **Tabella** (data in numeri, icona della categoria, conto nel suo colore, riga del totale), **Calendario** del mese con entrate, uscite, scadenze e rate.
+- Le uscite normali sono nel colore del testo e le entrate in verde: il **rosso** resta per i problemi (saldo sotto zero, scadenze passate, budget superato).
+- Filtri semplici: conto (nel suo colore), poi una riga sola con il periodo (tutto, ultimo mese… ultimo anno) e i bollini delle categorie principali; "Da categorizzare (n)".
+- **Selezione multipla**: pressione lunga su un movimento (o Seleziona), poi tocchi; azioni su tutti insieme (categoria, conto, eliminazione).
 - **Dettaglio del movimento**: cambia conto con i bottoni, importo, data, categoria con "Usa sempre questa categoria per…" (crea una regola), **spesa condivisa** (ho pagato anche per altri → crediti verso le persone), etichette, garanzia (24 mesi o data), note, scontrino diviso su più categorie, foto dello scontrino.
-- **+ fisso in basso**: nuovo movimento a mano (parte dal conto scelto se ce n'è uno solo). Dalla 1.15: Uscita/Entrata e **importo grande** in alto, conto, descrizione, le **8 categorie più usate a riquadri** (le altre nel pannello sotto), data; etichette, garanzia, note e scontrino in **Altri dettagli** (chiuso se vuoto).
+- **+ in basso** (si toglie mentre scorri verso il basso, per non coprire gli importi, e torna appena risali): nuovo movimento a mano (parte dal conto scelto se ce n'è uno solo). Dalla 1.15: Uscita/Entrata e **importo grande** in alto, conto, descrizione, le **8 categorie più usate a riquadri** (le altre nel pannello sotto), data; etichette, garanzia, note e scontrino in **Altri dettagli** (chiuso se vuoto).
 - **Giroconto rapido**: tocchi due conti nella striscia in alto (prima quello da cui escono i soldi, poi quello dove entrano), poi il **+**: si apre il giroconto dal primo al secondo, con importo, data e il bottone ⇄ per invertire. Crea un'uscita e un'entrata collegate, che non contano né come spesa né come entrata. Solo tra conti della stessa valuta; "No, è una spesa o un'entrata" apre il movimento normale. Le **etichette** (proposte: Giroconto, Deposito, Conto deposito, Piano d'accumulo, più le tue) vanno su tutte e due le metà, anche quando le cambi dopo da una delle due. Con un conto di **buoni pasto** il giroconto non si fa (i buoni si contano a pezzi, non in euro): si usano «Spendo buoni» e «Mi arrivano buoni».
 - **Movimenti a buoni** (1.14): se il conto scelto è di buoni pasto il + chiede **quanti buoni** (− / +, mai più di quelli in mano) e dove; se è welfare, il credito ricevuto in € o i voucher usati (taglio × quantità). Categoria ed etichetta si mettono da sole. Nell'elenco hanno l'icona del buono (es. «3 da 8 €»). Importo, verso (Uscita/Entrata) e conto di un movimento a buoni non si cambiano: si elimina e si rifà.
 
@@ -133,12 +135,12 @@ Provati: Revolut, Satispay, BancoPosta/Postepay, BBVA, PayPal, Scalable Capital,
 <p><img src="img/12-piano-scadenze.jpg" width="240"> <img src="img/13-voce-pianificata.jpg" width="240"> <img src="img/14-abbonamenti.jpg" width="240"></p>
 <p><img src="img/15-affitti.jpg" width="240"> <img src="img/16-budget.jpg" width="240"> <img src="img/17-previsione.jpg" width="240"></p>
 
-- **Scadenze**: promemoria ricorrenti, rate di mutui e prestiti, F24 IMU, raggruppati per mese, con "Fatto" (anche sulle rate, annullabile) ed **Esporta nel calendario** (`.ics`). Ogni voce si apre: **da quale conto escono i soldi**, per tutte le volte o solo questa; segna come pagata, scegliendo giorno e conto del pagamento; modifica importo, data e ripetizione. Una rata passata e non segnata resta "scaduta" per 35 giorni, poi si dà per addebitata; il debito residuo scende solo con le rate pagate.
+- **Scadenze**: promemoria ricorrenti, rate di mutui e prestiti, F24 IMU, raggruppati per mese, ognuna con la sua icona e la spunta tonda "Fatto" (anche sulle rate, annullabile); **Calendario** le esporta (`.ics`). Ogni voce si apre: **da quale conto escono i soldi**, per tutte le volte o solo questa; segna come pagata, scegliendo giorno e conto del pagamento; modifica importo, data e ripetizione. Una rata passata e non segnata resta "scaduta" per 35 giorni, poi si dà per addebitata; il debito residuo scende solo con le rate pagate.
 - **Abbonamenti**: riconosciuti dai movimenti (stesso esercente, importo simile) o aggiunti a mano con data di rinnovo; segnala aumenti e diminuzioni; totale al mese e all'anno.
 - **Abbinamento all'import** (1.13): importo entro il 3% o 1 € (22 € scritti, 21,97 € addebitati), data entro 10 giorni, nome simile anche se non identico ("ESEMPIO* SUBSCRIPTION" ↔ "Esempio", lettere scambiate, parole attaccate). Un abbonamento si abbina da solo solo se anche il nome somiglia; una bolletta anche con nome diverso se è l'unico candidato (fra più candidati vince l'addebito diretto SDD/RID). Il resto plausibile (prezzo cambiato fino al 25%, data fino a 20 giorni, più candidati) diventa una domanda **Sono indeciso**: con Sì l'app impara l'esercente e aggiorna il prezzo dell'abbonamento, con No non lo richiede più.
 - **Affitti e noleggi**: canone, durata, rinnovo tacito, preavviso di disdetta (con avviso), cauzione, km inclusi, riscatto. Dopo il salvataggio chiede se la stessa spesa era già tra le Scadenze (niente doppioni).
 - **Budget** per categoria con riporto dai mesi prima e previsione a fine mese.
-- **Previsione**: liquidità prevista mese per mese per 12 mesi, dalle sole voci note.
+- **Previsione**: grafico con l'importo di oggi e quello finale, e liquidità prevista mese per mese per 12 mesi, dalle sole voci note.
 - **Notifiche** delle scadenze (Android) programmate sul telefono, senza server.
 - **Promemoria delle spese** (1.14, Android): alle 14 e alle 22 «Ciao! Hai fatto qualche spesa oggi? Segnala su Quadra». Salta la fascia se hai già segnato un movimento (alle 14 da mezzanotte, alle 22 dalle 14); toccandolo si apre il nuovo movimento. Acceso di base, si spegne da Altro › Backup, password e impronta › Promemoria delle spese. Su iPhone: due eventi giornalieri nel Calendario (`.ics`).
 
@@ -152,7 +154,7 @@ Provati: Revolut, Satispay, BancoPosta/Postepay, BBVA, PayPal, Scalable Capital,
 - **Backup, password e impronta**: backup cifrato `.finbak` (scarica/condividi), copia dei dati non cifrata in CSV e JSON, cambia password, blocca ora, password dei backup, codice di recupero, sblocco con impronta, notifiche delle scadenze, promemoria delle spese, **Google Drive**.
 - **Privacy e note legali**; **Consenso per la pubblicità** (solo Android con banner).
 - **Quadra senza pubblicità**: abbonamento 0,50 €/mese (solo Android).
-- **Categorie** (gruppi e voci, rinomina, elimina) e **Regole automatiche** (descrizione contiene/inizia/uguale → categoria; "Applica ai movimenti senza categoria").
+- **Categorie** (gruppi e voci: tocchi una voce per rinominarla o eliminarla) e **Regole automatiche** (descrizione contiene/inizia/uguale → categoria; "Applica ai movimenti senza categoria").
 - **Aspetto**: Chiaro / Scuro; nell'app Android anche **Vibrazioni al tocco** (selezione, salvato, avviso; acceso di base). **Assistenza**: guida introduttiva, novità della versione, **feedback via WhatsApp** (solo il testo scritto più versione e modello del telefono), segnala un problema.
 
 ## 9. Privacy e sicurezza
@@ -233,7 +235,7 @@ Regole fisse: importi **sempre in centesimi interi**; date testo `AAAA-MM-GG`; m
 | Differenze sito/Android/iPhone | `src/platform/native.ts`, `ios.ts`, `src/ui/IosShell.tsx` |
 | Errori a schermo | `src/ui/ErrorBoundary.tsx` |
 | Plugin Android propri | `android/app/src/main/java/io/github/antrizz/quadra/` (`AccountPlugin`, `BiometricPlugin`, `FilesPlugin`, `PrintPlugin`, `ShareInPlugin`) |
-| Test automatici (Vitest, 317 casi in 44 file) | `tests/*.test.ts`, file di prova inventati in `tests/fixtures/` |
+| Test automatici (Vitest, 337 casi in 48 file) | `tests/*.test.ts`, file di prova inventati in `tests/fixtures/` |
 
 ## 14. Flussi principali, passo per passo
 
