@@ -3,26 +3,20 @@
 import { useMemo, useState } from 'react';
 import { Empty, Segmented, useQuery } from './common';
 import * as st from '../domain/stats';
-import { PERIODS, PERIOD_LABEL, isPeriod, periodFrom, type Period } from '../domain/periods';
+import { PERIOD_LABEL, periodFrom, type Period } from '../domain/periods';
+import { groupColor } from '../domain/groupColors';
+import { PeriodBar } from './PeriodBar';
 import { formatDate, todayIso } from '../domain/dates';
 import { GROUP } from '../domain/money';
 import { maskNum } from './privacy';
 import { Donut, ShareList, compactEuro, topWithOther, type DonutItem } from './charts';
 
-const PKEY = 'quadra-pie-period';
 type Split = 'uscite' | 'entrate' | 'totale';
 
 const euro = (c: number) => `${maskNum(Math.round(c / 100).toLocaleString('it-IT', GROUP))} €`;
 
-export function PieCard({ accounts }: { accounts: number[] | null }) {
+export function PieCard({ accounts, period, onPeriod }: { accounts: number[] | null; period: Period; onPeriod?: (p: Period) => void }) {
   const today = todayIso();
-  const [period, setPeriod] = useState<Period>(() => {
-    try { const v = localStorage.getItem(PKEY); return isPeriod(v) ? v : '1M'; } catch { return '1M'; }
-  });
-  const choose = (p: Period) => {
-    setPeriod(p);
-    try { localStorage.setItem(PKEY, p); } catch { /* comodità */ }
-  };
   const range: st.Range = useMemo(() => ({ from: periodFrom(period, today), to: today, scope: 'tutto', accounts }), [period, today, accounts?.join()]);
   const deps = [range.from, range.to, range.accounts?.join()];
   const tot = useQuery((db) => st.totals(db, range), deps);
@@ -36,7 +30,7 @@ export function PieCard({ accounts }: { accounts: number[] | null }) {
         ...(tot.income_cents > 0 ? [{ key: 'in', label: 'Entrate', cents: tot.income_cents, colorIndex: 2 }] : []),
         ...(tot.expense_cents > 0 ? [{ key: 'out', label: 'Spese', cents: tot.expense_cents, colorIndex: 0 }] : []),
       ]
-    : topWithOther(rows);
+    : topWithOther(rows).map((i) => (parent || i.key === 'altro' ? i : { ...i, color: groupColor(i.key === 'none' ? null : i.label).css }));
   const sum = items.reduce((s, i) => s + i.cents, 0);
   const net = tot.income_cents - tot.expense_cents;
 
@@ -54,11 +48,7 @@ export function PieCard({ accounts }: { accounts: number[] | null }) {
   return (
     <div className="card pie-card">
       <h2>Entrate e spese{accounts?.length ? ' · conti scelti' : ''}</h2>
-      <div className="period-bar" role="radiogroup" aria-label="Periodo">
-        {PERIODS.map((p) => (
-          <button key={p.value} role="radio" aria-checked={period === p.value} className={period === p.value ? 'on' : ''} onClick={() => choose(p.value)}>{p.label}</button>
-        ))}
-      </div>
+      {onPeriod && <PeriodBar value={period} onChange={onPeriod} />}
       <p className="muted small">{PERIOD_LABEL[period]}: {formatDate(range.from)} – {formatDate(range.to)}</p>
       <div className="pie-kpis">
         <button className="sum-item link-like" onClick={() => { setSplit('entrate'); setParent(null); }}>

@@ -1,11 +1,13 @@
-import { Ic } from './icons';
-import { CalendarPlus } from 'lucide-react';
+import { CatTile, Ic } from './icons';
+import { CalendarClock, CalendarPlus, ChartLine, Check, Gauge, KeyRound, Repeat } from 'lucide-react';
 import { useState } from 'react';
 import { Empty, Field, Money, Picker, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery } from './common';
 import * as plan from '../domain/planRepo';
 import { RECURRENCES, SUGGESTED_REMINDERS, daysUntil, type Recurrence, type Reminder } from '../domain/plans';
 import { addDays, addMonths, formatDate, formatMonth, todayIso } from '../domain/dates';
-import { formatCents } from './privacy';
+import { formatCents, maskNum } from './privacy';
+import { GROUP } from '../domain/money';
+import { plannedCategory } from '../domain/groupColors';
 import { openOrDownload } from './session';
 import { isNative } from '../platform/native';
 import { isIOS } from '../platform/ios';
@@ -26,7 +28,7 @@ export function PlanPage({ initialView }: { initialView?: View }) {
         label="Sezione"
         value={view}
         onChange={setView}
-        options={[{ value: 'scadenze', label: 'Scadenze' }, { value: 'abbonamenti', label: 'Abbonamenti' }, { value: 'affitti', label: 'Affitti e noleggi' }, { value: 'budget', label: 'Budget' }, { value: 'previsione', label: 'Previsione' }]}
+        options={[{ value: 'scadenze', label: 'Scadenze', icon: CalendarClock }, { value: 'abbonamenti', label: 'Abbonamenti', icon: Repeat }, { value: 'affitti', label: 'Affitti', icon: KeyRound, title: 'Affitti e noleggi' }, { value: 'budget', label: 'Budget', icon: Gauge }, { value: 'previsione', label: 'Previsione', icon: ChartLine }]}
       />
       </div>
       <div className="spacer" />
@@ -75,7 +77,7 @@ function Deadlines() {
     <>
       <div className="actions left">
         <button className="btn primary" onClick={() => { setPreset(null); setEditing('new'); }}>+ Nuova scadenza</button>
-        <button className="btn" onClick={exportIcs}><Ic i={CalendarPlus} /> Esporta nel calendario</button>
+        <button className="btn" onClick={exportIcs} aria-label="Esporta nel calendario" title="Esporta nel calendario"><Ic i={CalendarPlus} /> Calendario</button>
       </div>
       {reminderCount < 3 && (
         <div className="card">
@@ -99,6 +101,7 @@ function Deadlines() {
               const tone = d < 0 ? 'late' : it.reminder && d <= it.reminder.notice_days ? 'soon' : '';
               return (
                 <li key={it.key} className={`row agenda ${tone}`}>
+                  <AgendaIcon item={it} />
                   <button className="agenda-main" onClick={() => setOpen(it)} aria-label={`${it.title}: apri per modificare`}>
                     <div className="row-title wrap">{it.title}</div>
                     <div className="row-sub">
@@ -109,11 +112,11 @@ function Deadlines() {
                     {it.amount_cents != null && <div className={`row-sub plan-acc ${it.account_id == null ? 'todo' : ''}`}>{accountLabel(it, names)} </div>}
                   </button>
                   <div className="row-actions">
-                    {it.amount_cents != null && <Money cents={it.amount_cents} signed />}
+                    {it.amount_cents != null && <Money cents={it.amount_cents} signed calm={d >= 0} />}
                     {it.reminder && it.date === it.reminder.due_date && (
-                      <button className="btn small" onClick={() => setDoing(it.reminder!)}>Fatto</button>
+                      <DoneButton title={it.title} onClick={() => setDoing(it.reminder!)} />
                     )}
-                    {nextRate.has(it.key) && <button className="btn small" onClick={() => setRata(it)}>Fatto</button>}
+                    {nextRate.has(it.key) && <DoneButton title={it.title} onClick={() => setRata(it)} />}
                   </div>
                 </li>
               );
@@ -127,6 +130,20 @@ function Deadlines() {
       {rata && <CompleteInstallmentSheet item={rata} onClose={() => setRata(null)} />}
     </>
   );
+}
+
+/** Icona della voce: la categoria scelta nella scadenza, altrimenti quella che si capisce dal titolo, altrimenti un calendario. */
+function AgendaIcon({ item }: { item: plan.AgendaItem }) {
+  const id = item.reminder?.category_id ?? null;
+  const own = useQuery((d) => (id == null ? undefined : d.get<{ name: string; grp: string | null }>('SELECT c.name, p.name AS grp FROM categories c LEFT JOIN categories p ON p.id = c.parent_id WHERE c.id = ?', [id])), [id]);
+  const cat = own ? { group: own.grp ?? own.name, name: own.name } : plannedCategory(item.title);
+  if (!cat) return <CatTile><CalendarClock size={18} strokeWidth={1.7} className="cat-icon" /></CatTile>;
+  return <CatTile name={cat.name} group={cat.group} />;
+}
+
+/** Spunta tonda "Fatto": segna pagata la voce (chiede prima conferma). */
+function DoneButton({ title, onClick }: { title: string; onClick: () => void }) {
+  return <button type="button" className="done-btn" onClick={onClick} aria-label={`Fatto: ${title}`} title="Fatto"><Check size={18} strokeWidth={2} aria-hidden="true" /></button>;
 }
 
 // ---------- Budget ----------
@@ -247,14 +264,19 @@ function GroupOrCategory({ value, onChange }: { value: number | null; onChange: 
 
 // ---------- Previsione ----------
 
+const euro = (c: number) => `${maskNum(Math.round(c / 100).toLocaleString('it-IT', GROUP))} €`;
+
 function ForecastView() {
   const f = useQuery((d) => plan.forecast(d, 6));
   const min = Math.min(0, ...f.months.map((m) => m.balance_cents), f.start_cents);
   const max = Math.max(1, ...f.months.map((m) => m.balance_cents), f.start_cents);
-  const W = 340, H = 170, top = 12, bottom = 140;
+  const W = 340, H = 170, top = 30, bottom = 140;
   const y = (v: number) => bottom - ((v - min) / (max - min || 1)) * (bottom - top);
   const pts = [f.start_cents, ...f.months.map((m) => m.balance_cents)];
-  const step = W / (pts.length - 1);
+  const pad = 22; // i punti ai bordi non si tagliano
+  const step = (W - pad * 2) / (pts.length - 1);
+  const x = (i: number) => pad + i * step;
+  const last = pts.length - 1;
   return (
     <>
       <div className="card">
@@ -262,14 +284,17 @@ function ForecastView() {
         <figure className="chart">
           <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Previsione della liquidità a fine mese">
             {min < 0 && <line x1="0" x2={W} y1={y(0)} y2={y(0)} className="axis zero" />}
-            <polyline points={pts.map((v, i) => `${i * step},${y(v)}`).join(' ')} className="fc-line" />
+            <polygon className="fc-area" points={`${x(0)},${y(min)} ${pts.map((v, i) => `${x(i)},${y(v)}`).join(' ')} ${x(last)},${y(min)}`} />
+            <polyline points={pts.map((v, i) => `${x(i)},${y(v)}`).join(' ')} className="fc-line" />
             {pts.map((v, i) => (
-              <circle key={i} cx={i * step} cy={y(v)} r="4" className={v < 0 ? 'fc-dot neg' : 'fc-dot'}>
+              <circle key={i} cx={x(i)} cy={y(v)} r="4" className={v < 0 ? 'fc-dot neg' : 'fc-dot'}>
                 <title>{formatCents(v)}</title>
               </circle>
             ))}
+            <text x={4} y={y(pts[0]) - 12} className="fc-label">{euro(pts[0])}</text>
+            <text x={W - 4} y={y(pts[last]) - 12} textAnchor="end" className="fc-label">{euro(pts[last])}</text>
             {['oggi', ...f.months.map((m) => formatMonth(m.month).split(' ')[0])].map((t, i) => (
-              <text key={i} x={Math.min(W - 14, Math.max(14, i * step))} y={H - 6} textAnchor="middle" className="tick">{t}</text>
+              <text key={i} x={x(i)} y={H - 6} textAnchor="middle" className="tick">{t}</text>
             ))}
           </svg>
         </figure>

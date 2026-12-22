@@ -1,5 +1,5 @@
 import { Ic } from './icons';
-import { Paperclip } from 'lucide-react';
+import { Handshake, Paperclip } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Money, useQuery } from './common';
 import { calendarMonth } from '../domain/calendar';
@@ -109,7 +109,7 @@ export function CalendarView({ accountId, onOpen, onNew }: { accountId: number[]
                     <div className="row-sub">{p.source === 'rata' ? 'rata in arrivo' : p.date < today ? `scaduta il ${formatDate(p.date)}` : 'scadenza in arrivo'}</div>
                     {p.amount_cents != null && <div className={`row-sub plan-acc ${p.account_id == null ? 'todo' : ''}`}>{accountLabel(p, names)}</div>}
                   </div>
-                  {p.amount_cents != null ? <Money cents={p.amount_cents} signed /> : <span className="muted small">promemoria</span>}
+                  {p.amount_cents != null ? <Money cents={p.amount_cents} signed calm={p.date >= today} /> : <span className="muted small">promemoria</span>}
                 </button>
               </li>
             ))}
@@ -122,9 +122,9 @@ export function CalendarView({ accountId, onOpen, onNew }: { accountId: number[]
                 <button className="row tx" onClick={() => onOpen(t)}>
                   <div className="tx-main">
                     <div className="row-title">{t.att_count ? <><Ic i={Paperclip} label="con scontrino" /> </> : ''}{t.description || '(senza descrizione)'}</div>
-                    <div className="row-sub">{t.account_name}{t.is_transfer && t.plan_ref?.startsWith('p:') ? ` · ${t.split_of != null ? t.notes || 'quota condivisa' : 'prestito o credito'}` : t.is_transfer ? ' · giroconto' : t.category_label ? ` · ${t.category_label}` : ''}{t.shared_count ? ` · 🤝 condivisa con ${t.shared_count}` : ''}</div>
+                    <div className="row-sub">{t.account_name}{t.is_transfer && t.plan_ref?.startsWith('p:') ? ` · ${t.split_of != null ? t.notes || 'quota condivisa' : 'prestito o credito'}` : t.is_transfer ? ' · giroconto' : t.category_label ? ` · ${t.category_label}` : ''}{t.shared_count ? <> · <Ic i={Handshake} /> condivisa con {t.shared_count}</> : null}</div>
                   </div>
-                  <Money cents={t.amount_cents} signed />
+                  <Money cents={t.amount_cents} signed calm />
                 </button>
               </li>
             ))}

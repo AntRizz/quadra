@@ -1,16 +1,20 @@
 // Icone delle categorie e dei conti: set Lucide (open source, licenza ISC), tratto sottile e minimal.
 // La scelta è per nome della voce; se una voce è nuova o rinominata si usa l'icona del gruppo.
+import type { ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import {
-  Apple, Baby, Banknote, Bath, Beer, Bike, BookOpen, Briefcase, Bus, Car, CarFront, Cat, Cigarette, Clapperboard, Cloud, Coffee,
-  Coins, CreditCard, Dumbbell, Flame, Flower2, Gamepad2, Gift, GraduationCap, HandCoins, HandHeart, HardDrive, Heart, HeartPulse, Home,
+  Trash2, Heater, Building, HousePlus, BadgeEuro, MapPinHouse, CarTaxiFront, Stamp, Flower, Brush, Radio, Luggage, Palette, Sandwich, ClipboardCheck, CalendarCheck, Accessibility, Vault, AppWindow, ToyBrick,
+  CookingPot, Apple, Baby, Banknote, Bath, Beer, Bike, BookOpen, Briefcase, Bus, Car, CarFront, Cat, Cigarette, Clapperboard, Cloud, Coffee,
+  Coins, CreditCard, Dumbbell, Flame, Flower2, Gamepad2, Gift, GraduationCap, HandCoins, HandHeart, Heart, HeartPulse, Home,
   Hotel, Landmark, Laptop, Lightbulb, Mail, Map, MapPin, Microscope, Music, Package, PartyPopper, PawPrint, PiggyBank, Pill, Plane, Plug,
-  Receipt, RefreshCw, Rocket, Scissors, Shield, ShieldCheck, Shirt, ShoppingBag, ShoppingBasket, ShoppingCart, Smartphone, Sofa, Sparkles,
+  Receipt, RefreshCw, Scissors, Shield, ShieldCheck, Shirt, ShoppingBag, ShoppingBasket, ShoppingCart, Smartphone, Sofa, Sparkles,
   SprayCan, Stethoscope, Tag, Train, TrendingUp, Trophy, Truck, Tv, Umbrella, UtensilsCrossed, Wallet, WalletCards, Wifi,
-  Wine, Wrench, Zap, Bitcoin, Brain, Building2, CircleDollarSign, Dices, Droplets, Fuel, Glasses, Gauge, Hammer, KeyRound, Leaf,
+  Wine, Wrench, Zap, Bitcoin, Brain, CircleDollarSign, Dices, Droplets, Fuel, Glasses, Gauge, Hammer, KeyRound, Leaf,
   ParkingMeter, PlugZap, Scale, School, Sprout, Tractor, Users, Utensils, Waves, Armchair, Award, BadgePercent, Calculator, FileText,
-  Hourglass, LifeBuoy, Smile, Ticket as TicketIcon, Toilet, WashingMachine, FlaskConical, Wheat, NotebookPen,
+  Hourglass, LifeBuoy, Smile, Ticket as TicketIcon, WashingMachine, FlaskConical, Wheat, NotebookPen,
 } from 'lucide-react';
+
+import { groupColor } from '../domain/groupColors';
 
 const BY_NAME: Record<string, LucideIcon> = {
   // gruppi
@@ -28,7 +32,7 @@ const BY_NAME: Record<string, LucideIcon> = {
   Assicurazioni: Shield,
   Varie: Package,
   'Cura della persona': Scissors,
-  Viaggi: Plane,
+  Viaggi: Luggage,
   Tecnologia: Laptop,
   // entrate
   Stipendio: Banknote,
@@ -48,51 +52,51 @@ const BY_NAME: Record<string, LucideIcon> = {
   'Interessi e dividendi': TrendingUp,
   'Regali ricevuti': Gift,
   'Rimborsi e resi': RefreshCw,
-  'Indennità INPS': Building2,
+  'Indennità INPS': BadgeEuro,
   'Vendite di oggetti usati': Tag,
   'Cashback e premi': BadgePercent,
   Vincite: Dices,
   'Soldi da familiari': Heart,
   // casa
-  Mutuo: Building2,
+  Mutuo: HousePlus,
   Affitto: KeyRound,
-  Condominio: Building2,
+  Condominio: Building,
   Luce: Lightbulb,
   Gas: Flame,
   Acqua: Droplets,
   'Internet e telefono': Wifi,
   Manutenzione: Wrench,
   Arredamento: Sofa,
-  Riscaldamento: Flame,
+  Riscaldamento: Heater,
   'Pulizie e colf': SprayCan,
   Elettrodomestici: WashingMachine,
-  'Casalinghi e detersivi': Bath,
+  'Casalinghi e detersivi': CookingPot,
   'Giardino e piante': Flower2,
   // tasse
-  IMU: Home,
-  TARI: Toilet,
+  IMU: MapPinHouse,
+  TARI: Trash2,
   'IRPEF e addizionali': Scale,
-  'Bollo auto': CarFront,
+  'Bollo auto': Stamp,
   'Altre imposte': Landmark,
-  'Canone RAI': Tv,
+  'Canone RAI': Radio,
   Multe: Gauge,
   // alimentari
   Spesa: ShoppingCart,
   'Ristoranti e bar': UtensilsCrossed,
   'Consegne a domicilio': Truck,
   'Caffè e colazioni': Coffee,
-  'Pranzi fuori': Utensils,
+  'Pranzi fuori': Sandwich,
   Alcolici: Wine,
   Tabacchi: Cigarette,
   // trasporti
   Carburante: Fuel,
   'Assicurazione RC auto': ShieldCheck,
-  'Revisione e tagliandi': Wrench,
+  'Revisione e tagliandi': ClipboardCheck,
   'Pedaggi e parcheggi': ParkingMeter,
   'Mezzi pubblici e treni': Train,
   'Rata auto': CarFront,
   'Ricarica auto elettrica': PlugZap,
-  'Taxi e NCC': Car,
+  'Taxi e NCC': CarTaxiFront,
   'Sharing e monopattini': MapPin,
   Bici: Bike,
   'Lavaggio auto': Waves,
@@ -102,7 +106,7 @@ const BY_NAME: Record<string, LucideIcon> = {
   Dentista: Smile,
   Ottico: Glasses,
   'Psicologo e terapie': Brain,
-  Fisioterapia: Dumbbell,
+  Fisioterapia: Accessibility,
   Analisi: Microscope,
   // famiglia
   'Scuola e università': GraduationCap,
@@ -112,12 +116,12 @@ const BY_NAME: Record<string, LucideIcon> = {
   Regali: Gift,
   'Asilo e baby sitter': Baby,
   'Mensa scolastica': School,
-  Giocattoli: Rocket,
+  Giocattoli: ToyBrick,
   Paghetta: Coins,
   // tempo libero
   Vacanze: Umbrella,
   'Abbonamenti digitali': Tv,
-  Hobby: Sprout,
+  Hobby: Palette,
   'Shopping online': ShoppingBag,
   'Cinema e spettacoli': Clapperboard,
   'Concerti ed eventi': TicketIcon,
@@ -128,8 +132,8 @@ const BY_NAME: Record<string, LucideIcon> = {
   Musica: Music,
   // cura della persona
   'Parrucchiere e barbiere': Scissors,
-  Estetista: Sparkles,
-  'Cosmetici e profumi': Sparkles,
+  Estetista: Flower,
+  'Cosmetici e profumi': Brush,
   'Igiene personale': Bath,
   // viaggi
   Voli: Plane,
@@ -140,12 +144,12 @@ const BY_NAME: Record<string, LucideIcon> = {
   // tecnologia
   'Smartphone e accessori': Smartphone,
   Computer: Laptop,
-  'App e software': HardDrive,
+  'App e software': AppWindow,
   'Cloud e servizi online': Cloud,
   // debiti
   'Prestito personale': HandCoins,
   'Cessione del quinto': Calculator,
-  'Rate a tasso zero': CreditCard,
+  'Rate a tasso zero': CalendarCheck,
   'Carta revolving': CreditCard,
   'Interessi e commissioni bancarie': Landmark,
   'Rate PayPal e Klarna': WalletCards,
@@ -153,7 +157,7 @@ const BY_NAME: Record<string, LucideIcon> = {
   'Fondo pensione': Hourglass,
   'Piano di accumulo': TrendingUp,
   'Polizze vita': HeartPulse,
-  'Conto deposito': Landmark,
+  'Conto deposito': Vault,
   Criptovalute: Bitcoin,
   Salvadanaio: PiggyBank,
   // assicurazioni (i nomi doppi come "Casa", "Salute" e "Viaggio" usano un'icona sola)
@@ -210,6 +214,11 @@ export function categoryIcon(name: string | null | undefined, groupName?: string
 export function CatIcon({ name, group, size = 18 }: { name: string | null | undefined; group?: string | null; size?: number }) {
   const I = categoryIcon(name, group);
   return <I size={size} strokeWidth={1.6} aria-hidden="true" className="cat-icon" />;
+}
+
+/** Icona della categoria nel riquadro a foglia (la forma delle barre dell'icona dell'app), nel colore del suo gruppo. */
+export function CatTile({ name, group, size = 18, className = 'tx-ico', children }: { name?: string | null; group?: string | null; size?: number; className?: string; children?: ReactNode }) {
+  return <span className={`${className} g`} style={{ ['--g' as string]: groupColor(group).css }} aria-hidden="true">{children ?? <CatIcon name={name} group={group} size={size} />}</span>;
 }
 
 const KIND_ICON: Record<string, LucideIcon> = {

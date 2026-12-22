@@ -8,6 +8,7 @@ import { marketValue } from './investRepo';
 import { isValued } from './types';
 import { reportRange, type ReportPeriod } from './periodReport';
 import { todayIso } from './dates';
+import { groupColor } from './groupColors';
 
 export interface OverviewSlice { label: string; cents: number; color: string }
 export interface Overview {
@@ -32,8 +33,9 @@ export function accountColor(a: { id: number; color?: string | null }): string {
   return a.color || PIE_COLORS[(a.id - 1) % PIE_COLORS.length];
 }
 
-function pie(rows: { label: string; cents: number }[]): OverviewSlice[] {
-  const head: OverviewSlice[] = rows.slice(0, PIE_COLORS.length).map((r, i) => ({ label: r.label, cents: r.cents, color: PIE_COLORS[i] }));
+/** Fette del report: ogni gruppo ha il suo colore, lo stesso della torta nell'app. */
+function pie(rows: { id: number | null; label: string; cents: number }[]): OverviewSlice[] {
+  const head: OverviewSlice[] = rows.slice(0, PIE_COLORS.length).map((r) => ({ label: r.label, cents: r.cents, color: groupColor(r.id == null ? null : r.label).hex }));
   const rest = rows.slice(PIE_COLORS.length);
   if (rest.length) head.push({ label: 'Tutto il resto', cents: rest.reduce((s, r) => s + r.cents, 0), color: OTHER });
   return head;

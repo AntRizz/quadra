@@ -3,15 +3,16 @@
 // accantonamento con cifra e percentuale accanto al nodo; una parentesi raggruppa il Risparmio.
 // Cifre in media al mese sul periodo scelto, arrotondate all'euro. Tocca un nastro per metterlo in evidenza.
 import { useMemo, useState } from 'react';
-import { Empty, Help, Segmented, useQuery } from './common';
+import { Empty, Help, useQuery } from './common';
 import { flows, type FlowNode } from '../domain/flows';
-import { PERIODS, PERIOD_LABEL, isPeriod, periodFrom, type Period } from '../domain/periods';
+import { PERIODS, PERIOD_LABEL, periodFrom, type Period } from '../domain/periods';
 import { todayIso } from '../domain/dates';
 import { GROUP } from '../domain/money';
 import { maskNum } from './privacy';
+import { groupColor } from '../domain/groupColors';
+import { PeriodBar } from './PeriodBar';
 import { hapticSelect } from '../platform/haptics';
 
-const PKEY = 'quadra-flows-period';
 // misure nel sistema del disegno (viewBox): sul telefono 1 unità ≈ 1 px
 const W = 360;
 const X_SRC = 66, X_MID = 128, X_DST = 180, NODE = 7;
@@ -19,10 +20,13 @@ const TOP = 30; // spazio per l'etichetta del nodo centrale
 const SLOT = 30; // altezza minima di una voce (due righe di testo)
 const GAP = 5;
 
-// colori pieni sui nodi, nastri chiari dello stesso colore
-const EXP = ['#e8a21a', '#b8741f', '#e57ba7', '#6c5ce7', '#e5484d', '#9aa3ad', '#8b6f5c', '#f07b3f', '#4f8fd1'];
-const SAV = ['#5f8f4e', '#1f6b45', '#2fa57a', '#7cc9a5', '#3d7a6b', '#94b86f'];
-const SRC = '#2b7bd6';
+// colori pieni sui nodi, nastri chiari dello stesso colore: ogni gruppo ha il suo, lo stesso della torta
+function nodeColor(n: FlowNode): string {
+  if (n.kind === 'saldo') return 'var(--neg)';
+  if (n.kind === 'resta') return 'var(--g-rest)';
+  if (n.kind === 'risparmio') return groupColor('Risparmio e investimenti').css;
+  return groupColor(n.id == null ? null : n.label).css;
+}
 
 interface Placed extends FlowNode { y: number; h: number; color: string; slot: number }
 
@@ -61,11 +65,8 @@ function ribbon(x0: number, y0: number, h0: number, x1: number, y1: number, h1: 
   return `M${x0},${y0} C${c},${y0} ${c},${y1} ${x1},${y1} L${x1},${y1 + h1} C${c},${y1 + h1} ${c},${y0 + h0} ${x0},${y0 + h0} Z`;
 }
 
-export function FlowsCard({ accounts }: { accounts: number[] | null }) {
+export function FlowsCard({ accounts, period, onPeriod }: { accounts: number[] | null; period: Period; onPeriod?: (p: Period) => void }) {
   const today = todayIso();
-  const [period, setPeriod] = useState<Period>(() => {
-    try { const v = localStorage.getItem(PKEY); return isPeriod(v) ? v : '1M'; } catch { return '1M'; }
-  });
   const [active, setActive] = useState<string | null>(null);
   const range = useMemo(() => ({ from: periodFrom(period, today), to: today, scope: 'tutto' as const, accounts }), [period, today, accounts?.join()]);
   const f = useQuery((db) => flows(db, range), [range.from, range.to, range.accounts?.join()]);
@@ -74,13 +75,12 @@ export function FlowsCard({ accounts }: { accounts: number[] | null }) {
 
   const midH = Math.max(170, f.targets.length * 22);
   const scale = total > 0 ? midH / total : 0;
-  let e = 0, v = 0;
-  const right = stack(f.targets, scale, TOP, (n) => (n.kind === 'risparmio' ? SAV[v++ % SAV.length] : n.kind === 'resta' ? '#7aa6d8' : n.key.endsWith('-altro') ? '#b9b3aa' : EXP[e++ % EXP.length]));
+  const right = stack(f.targets, scale, TOP, nodeColor);
   const rightEnd = right.length ? right[right.length - 1].y + right[right.length - 1].h + (right[right.length - 1].slot - right[right.length - 1].h) / 2 : TOP + midH;
   // nodo centrale e fonti in alto, come nei bilanci di famiglia: l'etichetta del centro sta sopra
   const midTop = TOP;
   const leftH = f.sources.reduce((x, n) => x + Math.max(SLOT, n.cents * scale), 0) + GAP * Math.max(0, f.sources.length - 1);
-  const left = stack(f.sources, scale, TOP, (n) => (n.kind === 'saldo' ? '#c2453f' : SRC));
+  const left = stack(f.sources, scale, TOP, nodeColor);
   const H = Math.max(rightEnd, midTop + midH, TOP + leftH) + 8;
   let a = midTop, b = midTop;
   const inMid = left.map((n) => { const y = a; a += n.cents * scale; return { y, h: n.cents * scale }; });
@@ -98,7 +98,7 @@ export function FlowsCard({ accounts }: { accounts: number[] | null }) {
       <h2>Flussi del periodo
         <Help text="A sinistra le entrate, al centro le entrate nette al mese, a destra dove vanno: ogni gruppo di spese e ogni accantonamento (giroconti verso conti deposito, investimenti o fondi, o con l’etichetta Deposito, Conto deposito o Piano d’accumulo), raccolti nella parentesi Risparmio, e quello che resta sui conti. Cifre in media al mese sul periodo scelto; le percentuali sono sul totale. Se esce più di quanto entra, la differenza arriva dal saldo dei conti. I giroconti tra conti liquidi non contano." />
       </h2>
-      <Segmented label="Periodo" value={period} onChange={(p) => { setPeriod(p); setActive(null); try { localStorage.setItem(PKEY, p); } catch { /* comodità */ } }} options={PERIODS.map((p) => ({ value: p.value, label: p.label }))} />
+      {onPeriod && <PeriodBar value={period} onChange={(p) => { setActive(null); onPeriod(p); }} />}
       <p className="muted small">{months === 1 ? 'ultimo mese' : `media al mese, ${PERIOD_LABEL[period]}`}</p>
       {total <= 0 ? (
         <Empty>Nessuna entrata o spesa in questo periodo.</Empty>
@@ -111,7 +111,7 @@ export function FlowsCard({ accounts }: { accounts: number[] | null }) {
           {right.map((n, i) => (
             <path key={n.key} d={ribbon(X_MID + NODE, outMid[i].y, outMid[i].h, X_DST, n.y, n.h)} className={`fl-ribbon ${dim(n.key) ?? ''}`} style={{ fill: n.color }} onClick={() => pick(n.key)} />
           ))}
-          <rect x={X_MID} y={midTop} width={NODE} height={midH} style={{ fill: SRC }} />
+          <rect x={X_MID} y={midTop} width={NODE} height={midH} style={{ fill: 'var(--text)' }} />
           {left.map((n) => (
             <g key={n.key} className={dim(n.key)} onClick={() => pick(n.key)}>
               <rect x={X_SRC} y={n.y} width={NODE} height={n.h} style={{ fill: n.color }} />

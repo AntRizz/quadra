@@ -2,12 +2,12 @@ import { Ic } from './icons';
 import { Handshake, Link2, Paperclip, Scissors, Search, ShieldCheck, Tag, Ticket } from 'lucide-react';
 import { CircleHelp, Upload } from 'lucide-react';
 import { hapticSelect, hapticSuccess, hapticTap, hapticWarning } from '../platform/haptics';
-import { useEffect, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useRef, useState } from 'react';
 import { VoucherMoveForm, voucherSummary } from './Vouchers';
 import { voucherStock } from '../domain/vouchers';
-import { CircleCheck, X, ArrowLeftRight } from 'lucide-react';
-import { PERIODS, isPeriod, periodFrom, type Period } from '../domain/periods';
-import { CatIcon } from './icons';
+import { ArrowLeftRight, CalendarDays, ChevronDown, List, Table2, X } from 'lucide-react';
+import { PERIODS, PERIOD_LABEL, isPeriod, periodFrom, type Period } from '../domain/periods';
+import { CatIcon, CatTile } from './icons';
 import { accountColor } from '../domain/overview';
 import { AccountSelect, CategorySelect, Empty, Field, Money, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery, Help } from './common';
 import * as repo from '../domain/repo';
@@ -89,6 +89,10 @@ export function Transactions({ initialUncategorized, onImport }: { initialUncate
   const [cat, setCat] = useState<number | 'nessuna' | null>(initialUncategorized ? 'nessuna' : null);
   const [selected, setSelected] = useState<Set<number> | null>(null);
   const [limit, setLimit] = useState(100);
+  // null = campo chiuso; mentre si scrive l'elenco segue senza rallentare la tastiera
+  const [search, setSearchText] = useState<string | null>(null);
+  const setSearch = (v: string | null) => { setSearchText(v); setLimit(100); };
+  const searched = useDeferredValue(search ?? '').trim();
   const [review, setReview] = useState(false);
   const { db } = useApp();
   const toReview = useQuery((d) => repo.reviewCount(d));
@@ -108,8 +112,8 @@ export function Transactions({ initialUncategorized, onImport }: { initialUncate
     try { localStorage.setItem(VKEY, v); } catch { /* comodità */ }
   };
   const rows = useQuery(
-    (db) => repo.listTransactions(db, { accountIds: accountIds ?? undefined, from: period ? periodFrom(period) : undefined, categoryId: cat ?? undefined, limit, review: review && toReview > 0 }),
-    [accountIds?.join(), period, cat, limit, review, toReview],
+    (db) => repo.listTransactions(db, { accountIds: accountIds ?? undefined, from: period ? periodFrom(period) : undefined, categoryId: cat ?? undefined, search: searched, limit, review: review && toReview > 0 }),
+    [accountIds?.join(), period, cat, searched, limit, review, toReview],
   );
   const active = useQuery((d) => { const id = extras.activeTag(d); return id ? extras.listTags(d).find((t) => t.id === id) ?? null : null; });
   const toggle = (id: number) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
@@ -139,21 +143,22 @@ export function Transactions({ initialUncategorized, onImport }: { initialUncate
             <span className="icon-label">Importa</span>
           </button>
         )}
-        {hasAccounts && view === 'lista' && rows.length > 0 && (
+        {!selected && (
+          <div className="view-switch">
+            <Segmented<TxView> label="Vista" value={view} onChange={setView} options={[{ value: 'lista', label: 'Lista', icon: List, title: 'Lista' }, { value: 'tabella', label: 'Tabella', icon: Table2, title: 'Tabella' }, { value: 'calendario', label: 'Calendario', icon: CalendarDays, title: 'Calendario' }]} />
+          </div>
+        )}
+        {selected && (
           <button
-            className={`icon-btn labeled select-btn ${selected ? 'on' : ''}`}
-            onClick={() => setSelected(selected ? null : new Set())}
-            aria-pressed={!!selected}
-            aria-label={selected ? 'Esci dalla selezione' : 'Seleziona più movimenti'}
-            title={selected ? 'Esci dalla selezione' : 'Seleziona (o tieni premuto un movimento)'}
+            className="icon-btn labeled select-btn on"
+            onClick={() => setSelected(null)}
+            aria-label="Esci dalla selezione"
+            title="Esci dalla selezione"
           >
-            {selected ? <X size={20} strokeWidth={1.8} aria-hidden="true" /> : <CircleCheck size={20} strokeWidth={1.7} aria-hidden="true" />}
-            <span className="icon-label">{selected ? 'Fine' : 'Seleziona'}</span>
+            <X size={20} strokeWidth={1.8} aria-hidden="true" />
+            <span className="icon-label">Fine</span>
           </button>
         )}
-      </div>
-      <div className="view-switch">
-        <Segmented<TxView> label="Vista" value={view} onChange={setView} options={[{ value: 'lista', label: 'Lista' }, { value: 'tabella', label: 'Tabella' }, { value: 'calendario', label: 'Calendario' }]} />
       </div>
       {view === 'calendario' ? (
         <>
@@ -162,12 +167,8 @@ export function Transactions({ initialUncategorized, onImport }: { initialUncate
         </>
       ) : (<>
       <AccountStrip />
-      <div className="period-bar tx-period" role="radiogroup" aria-label="Periodo">
-        {[{ value: '' as Period | '', label: 'Tutto' }, ...PERIODS].map((p) => (
-          <button key={p.label} role="radio" aria-checked={period === p.value} className={period === p.value ? 'on' : ''} onClick={() => choosePeriod(p.value)}>{p.label}</button>
-        ))}
-      </div>
-      <CategoryChips value={cat} onChange={setCat} />
+      {search != null && <SearchField value={search} onChange={setSearch} onClose={() => setSearch(null)} />}
+      <CategoryChips value={cat} onChange={setCat} period={period} onPeriod={choosePeriod} onSearch={search == null ? () => setSearch('') : undefined} />
       {active && (
         <div className="notice small review-bar">
           <span><Ic i={Tag} /> Etichetta attiva: <b>{active.name}</b>. Va da sola sui movimenti che aggiungi a mano.</span>
@@ -191,13 +192,13 @@ export function Transactions({ initialUncategorized, onImport }: { initialUncate
       )}
       {cat === 'nessuna' && <GroupCategorizer accountId={accountId} />}
 
-      {!rows.length && <Empty>{hasAccounts ? 'Nessun movimento con questi filtri.' : 'Aggiungi un conto e importa i movimenti.'}</Empty>}
+      {!rows.length && <Empty>{searched ? `Nessun movimento trovato per «${searched}»${period || cat != null || accountIds?.length ? ' con i filtri accesi (conto, periodo o categoria)' : ''}.` : hasAccounts ? 'Nessun movimento con questi filtri.' : 'Aggiungi un conto e importa i movimenti.'}</Empty>}
 
       {view === 'tabella' && rows.length > 0 && <TxTable rows={rows} onOpen={setEditing} />}
 
       {view === 'lista' && groups.map((g) => (
         <div key={g.date} className="day">
-          <div className="day-head">{formatDate(g.date)}</div>
+          <div className="day-head"><span>{formatDate(g.date)}</span>{g === groups[0] && !selected && <button type="button" className="sel-link" onClick={() => setSelected(new Set())} aria-label="Seleziona più movimenti" title="Oppure tieni premuto un movimento">Seleziona</button>}</div>
           <ul className="list">
             {g.items.map((t) => (
               <li key={t.id} className={[t.review ? 'review-row' : '', selected?.has(t.id) ? 'picked' : ''].join(' ').trim() || undefined}>
@@ -230,7 +231,7 @@ export function Transactions({ initialUncategorized, onImport }: { initialUncate
                       </div>
                     ) : null}
                   </div>
-                  <Money cents={t.amount_cents} signed />
+                  <Money cents={t.amount_cents} signed calm />
                 </button>
                 {t.review === 'doppione' && !selected ? (
                   <DuplicateActions id={t.id} />
@@ -300,11 +301,40 @@ function DuplicateActions({ id }: { id: number }) {
   );
 }
 
+const capital = (t: string) => t[0].toUpperCase() + t.slice(1);
+
+/** Campo di ricerca dei movimenti: si apre dalla lente, la ✕ (o Esc) lo chiude e toglie la ricerca. */
+function SearchField({ value, onChange, onClose }: { value: string; onChange: (v: string) => void; onClose: () => void }) {
+  return (
+    <div className="tx-search" role="search">
+      <Search size={18} aria-hidden="true" />
+      <input
+        type="text"
+        inputMode="search"
+        enterKeyHint="search"
+        autoComplete="off"
+        autoFocus
+        aria-label="Cerca nei movimenti"
+        placeholder="Nome, nota, categoria o importo"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') onClose();
+          if (e.key === 'Enter') e.currentTarget.blur(); // chiude la tastiera e lascia vedere i risultati
+        }}
+      />
+      <button type="button" className="icon-btn" onClick={onClose} aria-label="Chiudi la ricerca"><X size={18} aria-hidden="true" /></button>
+    </div>
+  );
+}
+
 /**
  * Bollini delle categorie principali dell'app (non le etichette scritte a mano): uno solo acceso,
- * in una riga che scorre di lato. "Da categorizzare" compare solo se ce ne sono.
+ * in una riga che scorre di lato, dopo il periodo. "Da categorizzare" compare solo se ce ne sono.
  */
-function CategoryChips({ value, onChange }: { value: number | 'nessuna' | null; onChange: (v: number | 'nessuna' | null) => void }) {
+function CategoryChips({ value, onChange, period, onPeriod, onSearch }: { value: number | 'nessuna' | null; onChange: (v: number | 'nessuna' | null) => void; period: Period | ''; onPeriod: (p: Period | '') => void; onSearch?: () => void }) {
+  const [choosing, setChoosing] = useState(false);
+  const periods: { value: Period | ''; label: string }[] = [{ value: '', label: 'Tutto' }, ...PERIODS.map((p) => ({ value: p.value, label: capital(PERIOD_LABEL[p.value]) }))];
   const cats = useQuery((db) => repo.listCategories(db).filter((c) => c.parent_id == null));
   const todo = useQuery((db) => db.get<{ n: number }>('SELECT COUNT(*) AS n FROM transactions WHERE category_id IS NULL AND is_transfer = 0')?.n ?? 0);
   const all = useQuery((db) => repo.listCategories(db));
@@ -316,7 +346,23 @@ function CategoryChips({ value, onChange }: { value: number | 'nessuna' | null; 
     ...cats.map((c) => ({ value: c.id as number | 'nessuna' | null, label: c.name })),
   ];
   return (
-    <div className="cat-strip" role="radiogroup" aria-label="Categoria">
+    <div className="cat-strip">
+      {onSearch && (
+        <button type="button" className="chip-opt search-chip" onClick={onSearch} aria-label="Cerca nei movimenti" title="Cerca"><Search size={17} aria-hidden="true" /></button>
+      )}
+      <button type="button" className={`chip-opt period-chip ${period ? 'set' : ''}`} aria-haspopup="dialog" onClick={() => setChoosing(true)}>
+        {period ? capital(PERIOD_LABEL[period]) : 'Periodo: tutto'}<ChevronDown size={14} aria-hidden="true" />
+      </button>
+      {choosing && (
+        <Sheet title="Periodo" onClose={() => setChoosing(false)}>
+          <div className="picker-rows" role="radiogroup" aria-label="Periodo">
+            {periods.map((p) => (
+              <button key={p.value} type="button" role="radio" aria-checked={p.value === period} className={`pick-opt ${p.value === period ? 'on' : ''}`} onClick={() => { hapticSelect(); onPeriod(p.value); setChoosing(false); }}>{p.label}{p.value === period && <span className="pick-check" aria-hidden="true">✓</span>}</button>
+            ))}
+          </div>
+        </Sheet>
+      )}
+      <div className="cat-chips" role="radiogroup" aria-label="Categoria">
       {opts.map((o) => {
         const on = o.value === onId;
         return (
@@ -325,6 +371,7 @@ function CategoryChips({ value, onChange }: { value: number | 'nessuna' | null; 
           </button>
         );
       })}
+      </div>
     </div>
   );
 }
@@ -719,7 +766,7 @@ function TxTable({ rows, onOpen }: { rows: repo.TxRow[]; onOpen: (t: repo.TxRow)
               <td>{t.att_count ? <><Ic i={Paperclip} label="con scontrino" /> </> : ''}{t.description || '(senza descrizione)'}{t.split_of != null ? <span className="split-badge"><Ic i={Scissors} /> parte</span> : t.split_count ? <span className="split-badge"><Ic i={Scissors} /> diviso</span> : null}{t.review ? <span className="split-badge">da rivedere</span> : null}</td>
               <td className="tx-kind">{icon(t)}</td>
               <td><span className="tx-acc" style={colors.get(t.account_id) ? { ['--acc' as string]: colors.get(t.account_id)! } : undefined}>{t.account_name}</span></td>
-              <td className={`num ${t.amount_cents > 0 && !t.is_transfer ? 'in' : 'out'}`}><Money cents={t.amount_cents} signed /></td>
+              <td className={`num ${t.amount_cents > 0 && !t.is_transfer ? 'in' : 'out'}`}><Money cents={t.amount_cents} signed calm /></td>
             </tr>
           ))}
         </tbody>
@@ -738,12 +785,12 @@ function TxTable({ rows, onOpen }: { rows: repo.TxRow[]; onOpen: (t: repo.TxRow)
   );
 }
 
-/** Icona a sinistra di ogni movimento: categoria, giroconto o "da categorizzare", in un riquadro tondo. */
+/** Icona a sinistra di ogni movimento: categoria, giroconto o "da categorizzare", in un riquadro a foglia. */
 function TxIcon({ t }: { t: { is_transfer?: number | boolean | null; plan_ref?: string | null; category_label?: string | null } }) {
   if (t.is_transfer) return <span className="tx-ico transfer" aria-hidden="true">{t.plan_ref?.startsWith('p:') ? <Handshake size={18} strokeWidth={1.7} /> : <ArrowLeftRight size={18} strokeWidth={1.7} />}</span>;
   if (!t.category_label) return <span className="tx-ico todo" aria-hidden="true"><CircleHelp size={18} strokeWidth={1.7} /></span>;
   const [group, name] = t.category_label.split(' › ');
-  return <span className="tx-ico" aria-hidden="true"><CatIcon name={name ?? group} group={group} size={18} /></span>;
+  return <CatTile name={name ?? group} group={group} />;
 }
 
 /** Le categorie che usi di più, a riquadri con l'icona: un tocco e scelta. Le altre restano nel pannello sotto. */
@@ -767,7 +814,7 @@ function CategoryTiles({ value, onChange, kind }: { value: number | null; onChan
         const on = value === o.id;
         return (
           <button key={o.id} type="button" role="radio" aria-checked={on} className={`cat-tile ${on ? 'on' : ''}`} onClick={() => { hapticSelect(); onChange(on ? null : o.id); }} title={o.label}>
-            <span className="cat-tile-ico"><CatIcon name={name ?? group} group={group} size={20} /></span>
+            <CatTile name={name ?? group} group={group} size={20} className="cat-tile-ico" />
             <span className="cat-tile-name">{name ?? group}</span>
           </button>
         );

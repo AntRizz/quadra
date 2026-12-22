@@ -316,7 +316,7 @@ export function App() {
     <AppProvider session={session} lock={lock} toast={toast}>
       <SelectionProvider>
       <header className="topbar">
-        <span className="brand">Quadra</span>
+        <span className="brand"><BrandGlyph />Quadra</span>
         {/* etichette sotto le icone: il pallino sul backup dice se ci sono modifiche non ancora salvate in un file */}
         <button className="icon-btn top-btn push" data-tour="backup" onClick={() => void doBackup()} aria-label="Salva e fai il backup" title="Salva e fai il backup">
           <span className="icon-wrap">
@@ -388,7 +388,7 @@ function TabBar({ tab, go }: { tab: Tab; go: (t: Tab) => void }) {
       <nav className={`tabbar ${tabs.length > 6 ? 'many' : ''}`}>
         {/* sui computer la barra diventa una colonna a sinistra, con il nome dell'app in alto */}
         <div className="side-brand" aria-hidden="true">
-          <span className="brand">Quadra</span>
+          <span className="brand"><BrandGlyph />Quadra</span>
           <span className="side-sub">Conti, piani e patrimonio</span>
         </div>
         {tabs.map((t) => (
@@ -413,11 +413,40 @@ function QuickTxEditor({ date, onClose }: { date: string | null; onClose: () => 
   return <TxEditor tx={null} defaultAccount={chosen?.length === 1 ? chosen[0] : null} defaultDate={date} onClose={onClose} />;
 }
 
+/** Simbolo dell'icona dell'app (barre a foglia e freccia), accanto al nome. */
+function BrandGlyph() {
+  return (
+    <svg className="glyph" viewBox="118 104 284 304" aria-hidden="true">
+      <path fill="currentColor" d="M136 320H160A46 46 0 0 1 206 366V392A10 10 0 0 1 196 402H172A46 46 0 0 1 126 356V330A10 10 0 0 1 136 320ZM230 278H254A46 46 0 0 1 300 324V392A10 10 0 0 1 290 402H266A46 46 0 0 1 220 356V288A10 10 0 0 1 230 278ZM324 230H348A46 46 0 0 1 394 276V392A10 10 0 0 1 384 402H360A46 46 0 0 1 314 356V240A10 10 0 0 1 324 230Z" />
+      <path d="M140 256L216 190L272 222L368 128M306 124H372V190" fill="none" stroke="var(--accent)" strokeWidth="34" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** true mentre si scorre verso il basso: il + si toglie per non coprire gli importi, e torna appena si risale. */
+function useScrollingDown(): boolean {
+  const [down, setDown] = useState(false);
+  useEffect(() => {
+    let last = window.scrollY;
+    const on = () => {
+      const y = Math.max(0, window.scrollY);
+      if (y < 40) { last = y; setDown(false); return; }
+      if (Math.abs(y - last) < 12) return; // tremolio del dito
+      setDown(y > last);
+      last = y;
+    };
+    window.addEventListener('scroll', on, { passive: true });
+    return () => window.removeEventListener('scroll', on);
+  }, []);
+  return down;
+}
+
 function QuickAddButton({ onAdd, onNoAccounts }: { onAdd: () => void; onNoAccounts: () => void }) {
   const hasAccounts = useQuery((db) => listAccounts(db).length > 0);
+  const away = useScrollingDown();
   if (!hasAccounts) return null; // durante la prima configurazione il + darebbe solo fastidio
   return (
-    <button className="fab" data-tour="aggiungi" onClick={hasAccounts ? onAdd : onNoAccounts} aria-label="Aggiungi un movimento a mano">+</button>
+    <button className={`fab ${away ? 'away' : ''}`} data-tour="aggiungi" onClick={hasAccounts ? onAdd : onNoAccounts} aria-label="Aggiungi un movimento a mano">+</button>
   );
 }
 

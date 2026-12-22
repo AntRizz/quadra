@@ -24,9 +24,9 @@ import { feedbackText, openWhatsApp, reportProblem, shareFeedback } from '../pla
 import { dailyReminderIcs, dailyReminderWanted, setDailyReminderWanted } from '../domain/dailyReminder';
 import { askNotificationPermission, notificationPermission, notificationsSupported, notificationsWanted, setNotificationsWanted, syncNotifications, testNotification } from '../platform/notify';
 import { APP_VERSION } from '../version';
-import { CatIcon } from './icons';
+import { CatTile } from './icons';
 import { PeriodReport } from './PeriodReport';
-import { Cloud, Compass, FileBarChart, FileText, Gift, KeyRound, LifeBuoy, MessageCircle, Send, Share2, ShieldCheck, Tags, Trash2, Wand2 } from 'lucide-react';
+import { ChevronRight, Cloud, Compass, FileBarChart, FileText, Gift, KeyRound, LifeBuoy, MessageCircle, Send, Share2, ShieldCheck, Tags, Trash2, Wand2 } from 'lucide-react';
 
 export type MoreView = 'menu' | 'regole' | 'categorie' | 'backup' | 'legale' | 'feedback' | 'report';
 
@@ -375,6 +375,7 @@ function Categories({ back }: { back: () => void }) {
   const { db } = useApp();
   const cats = useQuery((d) => repo.listCategories(d));
   const groups = cats.filter((c) => c.parent_id == null);
+  const [open, setOpen] = useState<{ id: number; name: string; group: string | null } | null>(null);
   function add(parentId: number, kind: 'uscita' | 'entrata') {
     const name = window.prompt('Nome della nuova voce');
     if (name?.trim()) repo.createCategory(db, name, parentId, kind);
@@ -385,13 +386,6 @@ function Categories({ back }: { back: () => void }) {
     const kind = window.confirm('È un gruppo di ENTRATE? (Annulla = uscite)') ? 'entrata' : 'uscita';
     repo.createCategory(db, name, null, kind);
   }
-  function rename(id: number, old: string) {
-    const name = window.prompt('Nuovo nome', old);
-    if (name?.trim()) repo.renameCategory(db, id, name);
-  }
-  function remove(id: number, name: string) {
-    if (window.confirm(`Eliminare "${name}"? I movimenti resteranno senza categoria.`)) repo.deleteCategory(db, id);
-  }
   return (
     <section className="page">
       <Back onClick={back} title="Categorie" />
@@ -399,27 +393,53 @@ function Categories({ back }: { back: () => void }) {
       {groups.map((g) => (
         <div key={g.id} className="card">
           <div className="page-head">
-            <h2><CatIcon name={g.name} />{g.name} <span className="muted small">{g.kind === 'entrata' ? 'entrate' : 'uscite'}</span></h2>
-            <button className="btn small" onClick={() => rename(g.id, g.name)}>Rinomina</button>
+            <h2>{g.name} <span className="muted small">{g.kind === 'entrata' ? 'entrate' : 'uscite'}</span></h2>
+            <button className="link cat-rename" onClick={() => setOpen({ id: g.id, name: g.name, group: null })} aria-label={`Rinomina il gruppo ${g.name}`}>Rinomina</button>
           </div>
           <ul className="list">
             {cats.filter((c) => c.parent_id === g.id).map((c) => (
-              <li key={c.id} className="row">
-                <div>
-                  <div className="row-title"><CatIcon name={c.name} group={g.name} size={16} />{c.name}</div>
+              <li key={c.id}>
+                <button className="row cat-row" onClick={() => setOpen({ id: c.id, name: c.name, group: g.name })}>
+                  <CatTile name={c.name} group={g.name} />
+                  <div>
+                    <div className="row-title">{c.name}</div>
                   {c.tax_tag && <div className="row-sub">possibile detrazione 730: {c.tax_tag}</div>}
                 </div>
-                <div className="row-actions">
-                  <button className="btn small" onClick={() => rename(c.id, c.name)}>Rinomina</button>
-                  <button className="btn small danger" onClick={() => remove(c.id, c.name)}>Elimina</button>
-                </div>
+                  <ChevronRight size={18} strokeWidth={1.8} className="chev-ic" aria-hidden="true" />
+                </button>
               </li>
             ))}
           </ul>
           <button className="btn small" onClick={() => add(g.id, g.kind)}>+ Aggiungi voce</button>
         </div>
       ))}
+      {open && <CategorySheet cat={open} onClose={() => setOpen(null)} />}
     </section>
+  );
+}
+
+/** Una voce (o un gruppo) aperta: si rinomina e, se è una voce, si elimina. */
+function CategorySheet({ cat, onClose }: { cat: { id: number; name: string; group: string | null }; onClose: () => void }) {
+  const { db } = useApp();
+  const [name, setName] = useState(cat.name);
+  function save() {
+    if (!name.trim()) return;
+    if (name.trim() !== cat.name) repo.renameCategory(db, cat.id, name);
+    onClose();
+  }
+  function remove() {
+    if (!window.confirm(`Eliminare "${cat.name}"? I movimenti resteranno senza categoria.`)) return;
+    repo.deleteCategory(db, cat.id);
+    onClose();
+  }
+  return (
+    <Sheet title={cat.group ?? 'Gruppo'} onClose={onClose}>
+      <Field label="Nome"><input value={name} onChange={(e) => setName(e.target.value)} /></Field>
+      <div className="actions">
+        {cat.group && <button className="btn danger" onClick={remove}>Elimina</button>}
+        <button className="btn primary" onClick={save} disabled={!name.trim()}>Salva</button>
+      </div>
+    </Sheet>
   );
 }
 

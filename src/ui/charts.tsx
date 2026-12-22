@@ -35,7 +35,10 @@ export interface DonutItem {
   label: string;
   cents: number;
   colorIndex: number;
+  /** colore già deciso (gruppo di categorie); altrimenti quello di serie */
+  color?: string;
 }
+const itemColor = (it: DonutItem) => it.color ?? seriesVar(it.colorIndex);
 
 export function Donut({ items, center, sub, onPick, active }: { items: DonutItem[]; center: string; sub?: string; onPick?: (i: DonutItem) => void; active?: string | number | null }) {
   const total = items.reduce((s, i) => s + i.cents, 0);
@@ -60,7 +63,7 @@ export function Donut({ items, center, sub, onPick, active }: { items: DonutItem
         <path
           key={it.key}
           d={d}
-          style={{ fill: seriesVar(it.colorIndex) }}
+          style={{ fill: itemColor(it) }}
           className={active != null && active !== it.key ? 'dim' : ''}
           onClick={() => onPick?.(it)}
         >
@@ -82,9 +85,9 @@ export function ShareList({ items, onPick, more }: { items: DonutItem[]; onPick?
       {items.map((it) => (
         <li key={it.key}>
           <button className="share-row" onClick={() => onPick?.(it)} disabled={!onPick}>
-            <span className="share-name"><i className="swatch" style={{ background: seriesVar(it.colorIndex) }} />{it.label}{more?.(it)}</span>
+            <span className="share-name"><i className="swatch" style={{ background: itemColor(it) }} />{it.label}{more?.(it)}</span>
             <span className="share-val">{formatCents(it.cents)} <small>{Math.round((it.cents / total) * 100)}%</small></span>
-            <span className="share-bar"><span style={{ width: `${(it.cents / max) * 100}%`, background: seriesVar(it.colorIndex) }} /></span>
+            <span className="share-bar"><span style={{ width: `${(it.cents / max) * 100}%`, background: itemColor(it) }} /></span>
           </button>
         </li>
       ))}
