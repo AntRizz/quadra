@@ -87,7 +87,9 @@ export function amortization(loan: Pick<Loan, 'principal_cents' | 'annual_rate' 
 
 export interface LoanStatus {
   schedule: Installment[];
-  paid: number; // rate già scadute
+  paid: number; // quante rate sono pagate
+  /** rate ancora da pagare, in ordine di data */
+  unpaid: Installment[];
   residual_cents: number; // debito residuo oggi
   next: Installment | null;
   last_date: string;
@@ -96,18 +98,20 @@ export interface LoanStatus {
   progress: number; // 0..1 del capitale rimborsato
 }
 
-export function loanStatus(loan: Loan, today = todayIso()): LoanStatus {
+/** paidSet: numeri delle rate davvero pagate (vedi settledInstallments). Senza, valgono pagate quelle con data fino a oggi. */
+export function loanStatus(loan: Loan, today = todayIso(), paidSet?: Set<number>): LoanStatus {
   const schedule = amortization(loan);
-  const paidList = schedule.filter((r) => r.date <= today);
-  const paid = paidList.length;
-  const residual = paid ? paidList[paid - 1].residual_cents : loan.principal_cents;
+  const unpaid = schedule.filter((r) => (paidSet ? !paidSet.has(r.n) : r.date > today));
+  const paid = schedule.length - unpaid.length;
+  const residual = unpaid.reduce((s, r) => s + r.principal_cents, 0);
   const total = schedule.reduce((s, r) => s + r.interest_cents, 0);
-  const remaining = schedule.slice(paid).reduce((s, r) => s + r.interest_cents, 0);
+  const remaining = unpaid.reduce((s, r) => s + r.interest_cents, 0);
   return {
     schedule,
     paid,
+    unpaid,
     residual_cents: residual,
-    next: schedule[paid] ?? null,
+    next: unpaid[0] ?? null,
     last_date: schedule[schedule.length - 1].date,
     total_interest_cents: total,
     remaining_interest_cents: remaining,
@@ -141,9 +145,8 @@ export interface PrepayResult {
  * Per legge (art. 120-ter TUB) sui mutui per la casa delle persone fisiche l'estinzione anticipata è senza penale;
  * negli altri casi la banca può chiedere una commissione, che qui non è considerata.
  */
-export function earlyRepayment(loan: Loan, input: PrepayInput, today = todayIso()): PrepayResult {
-  const st = loanStatus(loan, today);
-  const rest = st.schedule.slice(st.paid);
+export function earlyRepayment(loan: Loan, input: PrepayInput, today = todayIso(), st = loanStatus(loan, today)): PrepayResult {
+  const rest = st.unpaid;
   const f = loan.freq && loan.freq > 0 ? loan.freq : 1;
   const i = (loan.annual_rate / 100 / 12) * f;
   const lump = Math.max(0, Math.min(input.lump_cents ?? 0, st.residual_cents));

@@ -101,13 +101,37 @@ export function PlannedItemSheet({ item, onClose }: { item: plan.AgendaItem; onC
   );
 }
 
+/** Conto e giorno del pagamento: una voce scaduta di solito è stata pagata alla scadenza, una futura oggi. */
+function usePayment(due: string, cents: number | null, planned: number | null) {
+  const today = todayIso();
+  const [account, setAccount] = useState<number | null>(planned);
+  const [date, setDate] = useState(due < today ? due : today);
+  const acc = useQuery((d) => (account ? repo.listAccounts(d).find((a) => a.id === account) ?? null : null), [account]);
+  const after = acc && cents && cents < 0 ? acc.balance_cents + cents : 0;
+  const fields = cents ? (
+    <>
+      <AccountField value={account} onChange={setAccount} income={cents > 0} />
+      {account != null && (
+        <Field label={cents > 0 ? 'Quando sono arrivati' : 'Quando hai pagato'}>
+          <input type="date" value={date} max={today} onChange={(e) => e.target.value && setDate(e.target.value > today ? today : e.target.value)} />
+        </Field>
+      )}
+      {acc && after < 0 && (
+        <p className="warn">Su {acc.name} ci sono {formatCents(acc.balance_cents)}: dopo il pagamento andresti a {formatCents(after)}. Controlla di avere il fido o paga da un altro conto.</p>
+      )}
+    </>
+  ) : null;
+  return { account, date, fields };
+}
+
 export function CompleteSheet({ r, onClose }: { r: Reminder; onClose: () => void }) {
   const { db, toast } = useApp();
-  const accId = useQuery((d) => plan.reminderAccount(d, r), [r.id, r.due_date, r.account_id]);
-  const acc = useQuery((d) => (accId ? repo.listAccounts(d).find((a) => a.id === accId) ?? null : null), [accId]);
-  const short = acc && r.amount_cents && r.amount_cents < 0 && acc.balance_cents + r.amount_cents < 0 ? acc : null;
+  const planned = useQuery((d) => plan.reminderAccount(d, r), [r.id, r.due_date, r.account_id]);
+  const pay = usePayment(r.due_date, r.amount_cents, planned);
+  const income = (r.amount_cents ?? 0) > 0;
+  const canRecord = !!r.amount_cents && pay.account != null;
   const done = (record: boolean) => {
-    plan.completeReminder(db, r.id, { record });
+    plan.completeReminder(db, r.id, { record, date: pay.date, account_id: pay.account });
     toast(record ? 'Fatto, e movimento registrato.' : 'Segnata come fatta.');
     onClose();
   };
@@ -118,15 +142,11 @@ export function CompleteSheet({ r, onClose }: { r: Reminder; onClose: () => void
         {r.amount_cents ? <> · <Money cents={r.amount_cents} signed /></> : null}.
         {r.recurrence !== 'nessuna' ? ' Passerà alla scadenza successiva.' : ''}
       </p>
-      {short && (
-        <p className="warn">Su {short.name} ci sono {formatCents(short.balance_cents)}: dopo il pagamento andresti a {formatCents(short.balance_cents + r.amount_cents!)}. Controlla di avere il fido o paga da un altro conto.</p>
-      )}
+      {pay.fields}
       <div className="stack">
-        {r.amount_cents && accId ? (
-          <button className="btn primary wide" onClick={() => done(true)}>Pagata: registra anche il movimento</button>
-        ) : null}
-        <button className={`btn wide ${r.amount_cents && accId ? '' : 'primary'}`} onClick={() => done(false)}>
-          {r.amount_cents && accId ? 'Pagata, il movimento arriva con l’import' : 'Fatto'}
+        {canRecord && <button className="btn primary wide" onClick={() => done(true)}>{income ? 'Incassata' : 'Pagata'}: registra anche il movimento</button>}
+        <button className={`btn wide ${canRecord ? '' : 'primary'}`} onClick={() => done(false)}>
+          {canRecord ? `${income ? 'Incassata' : 'Pagata'}, il movimento arriva con l’import` : r.amount_cents ? 'Fatto, senza movimento' : 'Fatto'}
         </button>
       </div>
     </Sheet>
@@ -136,19 +156,23 @@ export function CompleteSheet({ r, onClose }: { r: Reminder; onClose: () => void
 /** Rata di un finanziamento pagata prima (o senza) l'estratto conto. */
 export function CompleteInstallmentSheet({ item, onClose }: { item: plan.AgendaItem; onClose: () => void }) {
   const { db, toast } = useApp();
+  const pay = usePayment(item.date, item.amount_cents, item.account_id ?? null);
+  const early = item.date > todayIso();
   const done = (record: boolean) => {
-    plan.completeInstallment(db, item, { record });
+    plan.completeInstallment(db, item, { record, date: pay.date, account_id: pay.account });
     toast(record ? 'Rata pagata e movimento registrato.' : 'Rata segnata come pagata. Si annulla dal finanziamento, in Conti.');
     onClose();
   };
-  const canRecord = item.account_id != null;
+  const canRecord = pay.account != null;
   return (
     <Sheet title={item.title} onClose={onClose}>
       <p>Rata del {formatDate(item.date)}{item.amount_cents ? <> · <Money cents={item.amount_cents} signed /></> : null}.</p>
+      {early && <p className="muted small">Non è ancora scaduta: segnala solo se l’hai già pagata in anticipo.</p>}
+      {pay.fields}
       <div className="stack">
         {canRecord && <button className="btn primary wide" onClick={() => done(true)}>Pagata: registra anche il movimento</button>}
         <button className={`btn wide ${canRecord ? '' : 'primary'}`} onClick={() => done(false)}>
-          {canRecord ? 'Pagata, il movimento arriva con l’import' : 'Fatto'}
+          {canRecord ? 'Pagata, il movimento arriva con l’import' : 'Fatto, senza movimento'}
         </button>
       </div>
     </Sheet>

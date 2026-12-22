@@ -11,6 +11,7 @@ import { listWarranties } from './extras';
 import { isLiquid, isValued, LIQUID_KINDS, type Scope } from './types';
 import { addDoubts, fit, listDoubts, pairKey, rejectedPairs, type Candidate, type Fit, type MatchDoubt } from './matching';
 import {
+  amortization,
   buildIcs,
   daysUntil,
   loanStatus,
@@ -56,7 +57,22 @@ export interface LoanWithStatus extends Loan {
 }
 
 export function loansWithStatus(db: Db, today = todayIso()): LoanWithStatus[] {
-  return listLoans(db).map((l) => ({ ...l, status: loanStatus(l, today) }));
+  return listLoans(db).map((l) => ({ ...l, status: loanStatus(l, today, settledInstallments(db, l, today)) }));
+}
+
+/** Per quanti giorni una rata passata e mai segnata resta da pagare; dopo si dà per addebitata. */
+const LATE_RATE_DAYS = 35;
+
+/**
+ * Rate da considerare pagate a oggi: quelle abbinate a un movimento o segnate a mano, più quelle passate prima di
+ * inserire il finanziamento o da oltre LATE_RATE_DAYS giorni. La rata di oggi, o passata da poco, senza conferma resta
+ * da pagare: il debito non scende finché i soldi non sono usciti.
+ */
+export function settledInstallments(db: Db, l: Loan & { created_at?: string }, today = todayIso()): Set<number> {
+  const paid = paidInstallments(db, l.id);
+  const since = [addDays(today, -LATE_RATE_DAYS), (l.created_at ?? today).slice(0, 10)].sort()[1];
+  for (const r of amortization(l)) if (r.date < today && r.date < since) paid.add(r.n);
+  return paid;
 }
 
 // ---------- Patrimonio ----------
@@ -301,11 +317,11 @@ export function deleteReminder(db: Db, id: number) {
 }
 
 /** Segna come fatta: le ricorrenti passano alla scadenza successiva. Può anche registrare il movimento. */
-export function completeReminder(db: Db, id: number, opts: { record?: boolean; date?: string } = {}) {
+export function completeReminder(db: Db, id: number, opts: { record?: boolean; date?: string; account_id?: number | null } = {}) {
   const r = db.get<Reminder>('SELECT * FROM reminders WHERE id = ?', [id]);
   if (!r) return;
   const key = `r${r.id}-${r.due_date}`;
-  const account = reminderAccount(db, r);
+  const account = opts.account_id ?? reminderAccount(db, r);
   db.transaction(() => {
     if (opts.record && r.amount_cents && account) {
       db.run(
@@ -406,10 +422,10 @@ export function agenda(db: Db, from: string, to: string): AgendaItem[] {
   }
   for (const l of listLoans(db)) {
     const ls = loanScopeOf(db, l);
-    const paid = paidInstallments(db, l.id);
-    const schedule = loanStatus(l, addDays(from, -1)).schedule;
+    const paid = settledInstallments(db, l, from); // le rate passate da poco e non segnate restano, come le scadenze
+    const schedule = amortization(l);
     for (const rata of schedule) {
-      if (rata.date < from || rata.date > to || paid.has(rata.n)) continue;
+      if (rata.date > to || paid.has(rata.n)) continue;
       // il numero di rate non è il numero di mesi se le rate sono trimestrali, semestrali o annuali
       items.push({ key: `l${l.id}-${rata.n}`, date: rata.date, title: `${l.name}: rata ${rata.n}/${schedule.length}`, amount_cents: -rata.payment_cents, source: 'rata', loan_id: l.id, scope: ls, ...acc(`l${l.id}-${rata.n}`, l.account_id) });
     }
@@ -457,7 +473,7 @@ export function forecast(db: Db, n = 6, today = todayIso()): Forecast {
   const avgIn = Math.round(past.reduce((s, m) => s + m.income_cents + m.ext_in_cents, 0) / 3);
   const avgOut = Math.round(past.reduce((s, m) => s + m.expense_cents + m.ext_out_cents, 0) / 3);
   const reminders = listReminders(db);
-  const loans = listLoans(db);
+  const loans = loansWithStatus(db, today);
   const out: ForecastMonth[] = [];
   let bal = start;
   for (let k = 0; k < n; k++) {
@@ -467,11 +483,13 @@ export function forecast(db: Db, n = 6, today = todayIso()): Forecast {
     let known = 0;
     for (const r of reminders) {
       if (!r.amount_cents) continue;
+      // scaduta, o di oggi, e non ancora segnata: i soldi non si sono mossi, quindi conta nel mese in corso
+      if (k === 0 && !r.done && r.due_date <= today && (method === 'scadenze' || r.recurrence !== 'mensile')) known += r.amount_cents;
       if (method === 'media' && r.recurrence === 'mensile') continue;
       known += occurrences(r, from, to).length * r.amount_cents;
     }
     if (method === 'scadenze') {
-      for (const l of loans) for (const rata of loanStatus(l, today).schedule) if (rata.date >= from && rata.date <= to) known -= rata.payment_cents;
+      for (const l of loans) for (const rata of l.status.unpaid) if ((k === 0 || rata.date >= from) && rata.date <= to) known -= rata.payment_cents;
     }
     // il mese in corso conta solo per la parte che manca
     const share = k === 0 ? Math.max(0, 1 - Number(today.slice(8, 10)) / 30) : 1;
@@ -503,7 +521,7 @@ export function alerts(db: Db, today = todayIso()): Alert[] {
     const next = l.status.next;
     if (!next) continue;
     const d = daysUntil(next.date, today);
-    if (d <= 5) out.push({ level: 'info', text: `${l.name}: rata di ${euro(next.payment_cents / 100)} ${d === 0 ? 'oggi' : `tra ${d} giorni`}`, target: 'piano', scope: loanScopeOf(db, l) });
+    if (d <= 5) out.push({ level: d < 0 ? 'rosso' : 'info', text: `${l.name}: rata di ${euro(next.payment_cents / 100)} ${d < 0 ? `scaduta da ${-d} ${-d === 1 ? 'giorno' : 'giorni'}` : d === 0 ? 'oggi' : d === 1 ? 'domani' : `tra ${d} giorni`}`, target: 'piano', scope: loanScopeOf(db, l) });
   }
   for (const b of budgetForecast(db, today.slice(0, 7), today)) {
     const eur = (c: number) => euro(c / 100);
@@ -711,19 +729,20 @@ export function paidInstallments(db: Db, loanId: number): Set<number> {
 }
 
 /** Segna pagata una rata dell'agenda (chiave "l<id>-<n>"); può anche registrare il movimento. */
-export function completeInstallment(db: Db, it: AgendaItem, opts: { record?: boolean; date?: string } = {}) {
+export function completeInstallment(db: Db, it: AgendaItem, opts: { record?: boolean; date?: string; account_id?: number | null } = {}) {
   const loanId = it.loan_id;
   if (loanId == null) return;
+  const account = opts.account_id ?? it.account_id;
   const n = Number(it.key.split('-')[1]);
   const loan = listLoans(db).find((l) => l.id === loanId);
   if (!loan || paidInstallments(db, loanId).has(n)) return;
   db.transaction(() => {
-    if (opts.record && it.account_id != null && it.amount_cents) {
+    if (opts.record && account != null && it.amount_cents) {
       const label = loanScopeOf(db, loan) === 'impresa' ? IMPRESA_LOAN_CATEGORY : LOAN_CATEGORY[loan.kind] ?? '';
       const cat = db.get<{ id: number }>(`SELECT c.id FROM categories c JOIN categories p ON p.id = c.parent_id WHERE p.name || ' › ' || c.name = ?`, [label])?.id ?? null;
       db.run(
         'INSERT INTO transactions (account_id, date, amount_cents, description, category_id, category_source, plan_ref) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        [it.account_id, opts.date ?? todayIso(), it.amount_cents, it.title, cat, cat ? 'regola' : null, `l:${loanId}:${n}`],
+        [account, opts.date ?? todayIso(), it.amount_cents, it.title, cat, cat ? 'regola' : null, `l:${loanId}:${n}`],
         false,
       );
     } else {

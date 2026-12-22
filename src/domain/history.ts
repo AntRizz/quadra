@@ -6,8 +6,8 @@
 import type { Db } from '../db/database';
 import { addMonths, todayIso } from './dates';
 import { listAccounts } from './repo';
-import { listLoans, loanScopeOf } from './planRepo';
-import { loanStatus } from './plans';
+import { listLoans, loanScopeOf, settledInstallments } from './planRepo';
+import { amortization, loanStatus } from './plans';
 import { isLiquid, LIQUID_KINDS, type Scope } from './types';
 
 
@@ -45,6 +45,8 @@ export function netWorthHistory(db: Db, months = 24, today = todayIso(), scope?:
   const txs = db.all<{ account_id: number; date: string; amount_cents: number }>('SELECT account_id, date, amount_cents FROM transactions ORDER BY date');
   const vals = db.all<{ account_id: number; date: string; value_cents: number }>('SELECT account_id, date, value_cents FROM valuations ORDER BY date');
 
+  // rate da pagare a oggi: non risultano pagate nemmeno nei mesi prima
+  const settled = new Map(loans.map((l) => [l.id, settledInstallments(db, l, today)] as const));
   const out: NetWorthPoint[] = [];
   const cur = today.slice(0, 7);
   for (let k = months - 1; k >= 0; k--) {
@@ -77,7 +79,9 @@ export function netWorthHistory(db: Db, months = 24, today = todayIso(), scope?:
     for (const l of loans) {
       // il debito esiste da un mese prima della prima rata (quando arrivano i soldi)
       if (addMonths(l.first_date, -1) > at) continue;
-      debts += loanStatus(l, at).residual_cents;
+      const paidNow = settled.get(l.id)!;
+      const paid = at === today ? paidNow : new Set(amortization(l).filter((r) => r.date <= at && paidNow.has(r.n)).map((r) => r.n));
+      debts += loanStatus(l, at, paid).residual_cents;
     }
     out.push({ date: at, liquidity_cents: liq, investments_cents: inv, debts_cents: debts, net_cents: liq + savings + inv + vouchers - debts });
   }

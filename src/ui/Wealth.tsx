@@ -47,7 +47,7 @@ export function LoansSection() {
           )}
         </ul>
       )}
-      {detail && <LoanDetail loan={detail} onClose={() => setDetail(null)} onEdit={() => { setEditing(detail); setDetail(null); }} />}
+      {detail && <LoanDetail loan={loans.find((l) => l.id === detail.id) ?? detail} onClose={() => setDetail(null)} onEdit={() => { setEditing(detail); setDetail(null); }} />}
       {editing && <LoanEditor loan={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
     </>
   );
@@ -82,7 +82,7 @@ function Prepay({ loan }: { loan: plan.LoanWithStatus }) {
   const [mode, setMode] = useState<'durata' | 'rata'>('durata');
   const l = inputToCents(lump) ?? 0;
   const e = inputToCents(extra) ?? 0;
-  const r = earlyRepayment(loan, { lump_cents: l, extra_cents: e, mode }, todayIso());
+  const r = earlyRepayment(loan, { lump_cents: l, extra_cents: e, mode }, todayIso(), loan.status);
   const touched = l > 0 || e > 0;
   return (
     <div className="card soft" style={{ marginTop: 12 }}>
@@ -119,6 +119,7 @@ function LoanDetail({ loan, onClose, onEdit }: { loan: plan.LoanWithStatus; onCl
   // rate segnate "Fatto" a mano, senza movimento: si possono annullare
   const marked = useQuery((d) => plan.markedInstallments(d, loan.id).filter((n) => !d.get('SELECT 1 FROM transactions WHERE plan_ref = ?', [`l:${loan.id}:${n}`])), [loan.id]);
   const [all, setAll] = useState(false);
+  const unpaid = new Set(s.unpaid.map((r) => r.n));
   const rows = all ? s.schedule : s.schedule.slice(Math.max(0, s.paid - 2), s.paid + 12);
   return (
     <Sheet title={loan.name} onClose={onClose}>
@@ -140,7 +141,7 @@ function LoanDetail({ loan, onClose, onEdit }: { loan: plan.LoanWithStatus; onCl
           </thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.n} className={r.n <= s.paid ? 'paid' : r.n === s.paid + 1 ? 'next' : ''}>
+              <tr key={r.n} className={r.n === s.next?.n ? 'next' : unpaid.has(r.n) ? '' : 'paid'}>
                 <td>{r.n}{matched.has(r.n) ? <span className="paid-mark" title="Rata pagata"> ✓</span> : null}</td>
                 <td>{formatDate(r.date)}</td>
                 <td>{formatCents(r.payment_cents)}</td>
