@@ -238,7 +238,7 @@ Regole fisse: importi **sempre in centesimi interi**; date testo `AAAA-MM-GG`; m
 | Differenze sito/Android/iPhone | `src/platform/native.ts`, `ios.ts`, `src/ui/IosShell.tsx` |
 | Errori a schermo | `src/ui/ErrorBoundary.tsx` |
 | Plugin Android propri | `android/app/src/main/java/io/github/antrizz/quadra/` (`AccountPlugin`, `BiometricPlugin`, `FilesPlugin`, `PrintPlugin`, `ShareInPlugin`) |
-| Test automatici (Vitest, 337 casi in 48 file) | `tests/*.test.ts`, file di prova inventati in `tests/fixtures/` |
+| Test automatici (Vitest, 359 casi in 50 file) | `tests/*.test.ts`, file di prova inventati in `tests/fixtures/` |
 
 ## 14. Flussi principali, passo per passo
 
