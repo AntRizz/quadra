@@ -146,10 +146,33 @@ export interface TxFilter {
   from?: string;
   categoryId?: number | 'nessuna';
   review?: boolean;
+  /** parole cercate in descrizione, note, categoria ed etichette, oppure un importo (vedi searchTerms) */
   search?: string;
   tagId?: number;
   limit?: number;
   offset?: number;
+}
+
+const ACCENTS: [string, string][] = [['à', 'a'], ['á', 'a'], ['è', 'e'], ['é', 'e'], ['ì', 'i'], ['í', 'i'], ['ò', 'o'], ['ó', 'o'], ['ù', 'u'], ['ú', 'u']];
+
+/** Espressione SQL senza accenti né maiuscole: LOWER di SQLite tratta solo le lettere semplici, quindi si tolgono anche À, È… */
+const foldSql = (expr: string) =>
+  ACCENTS.reduce((s, [from, to]) => `REPLACE(REPLACE(${s}, '${from}', '${to}'), '${from.toUpperCase()}', '${to}')`, `LOWER(${expr})`);
+
+const foldText = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/**
+ * Le parole di una ricerca: devono esserci tutte, in qualsiasi ordine. Una parola che è un numero vale anche
+ * come importo, senza guardare il segno: "42" trova da 42,00 a 42,99, "42,5" da 42,50 a 42,59, "42,50" solo quello.
+ */
+export function searchTerms(search: string): { text: string; cents: [number, number] | null }[] {
+  return search.replace(/€/g, ' ').trim().split(/\s+/).filter(Boolean).map((word) => {
+    const m = /^[-+]?(\d{1,3}(?:\.\d{3})+|\d+)(?:[.,](\d{1,2}))?$/.exec(word);
+    if (!m) return { text: foldText(word), cents: null };
+    const decimals = m[2] ?? '';
+    const from = Number(m[1].replace(/\./g, '')) * 100 + Number(decimals.padEnd(2, '0'));
+    return { text: foldText(word), cents: [from, from + 10 ** (2 - decimals.length) - 1] };
+  });
 }
 
 export function listTransactions(db: Db, f: TxFilter = {}): TxRow[] {
@@ -181,10 +204,11 @@ export function listTransactions(db: Db, f: TxFilter = {}): TxRow[] {
     where.push('EXISTS (SELECT 1 FROM tx_tags tt WHERE tt.tx_id = t.id AND tt.tag_id = ?)');
     params.push(f.tagId);
   }
-  if (f.search?.trim()) {
-    where.push('(t.description LIKE ? OR t.notes LIKE ?)');
-    const q = `%${f.search.trim()}%`;
-    params.push(q, q);
+  for (const term of searchTerms(f.search ?? '')) {
+    const text = foldSql(`t.description || ' ' || COALESCE(t.notes, '') || ' ' || COALESCE(p.name, '') || ' ' || COALESCE(c.name, '') || ' ' ||
+      COALESCE((SELECT group_concat(g.name, ' ') FROM tx_tags tt JOIN tags g ON g.id = tt.tag_id WHERE tt.tx_id = t.id), '')`);
+    where.push(`(${text} LIKE ? ESCAPE '\\'${term.cents ? ' OR ABS(t.amount_cents) BETWEEN ? AND ?' : ''})`);
+    params.push(`%${term.text.replace(/[\\%_]/g, '\\$&')}%`, ...(term.cents ?? []));
   }
   params.push(f.limit ?? 200, f.offset ?? 0);
   return db.all<TxRow>(
