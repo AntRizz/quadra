@@ -16,6 +16,8 @@ import { SafeDuplicatesButton } from './Transactions';
 import { pickerAccept } from '../platform/ios';
 import { maybeAskReview } from '../platform/review';
 import { MatchDoubts } from './MatchDoubts';
+import { importVoucherRows, suggestVoucherAccount, type VoucherImportSummary } from '../domain/voucherImport';
+import { VoucherImportBox, VoucherImportLines } from './VoucherImport';
 
 export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; incoming?: File | null }) {
   const { db, toast } = useApp();
@@ -28,7 +30,7 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
   const [mapping, setMapping] = useState<ColumnMapping | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [structured, setStructured] = useState<StructuredResult | null>(null);
-  const [summary, setSummary] = useState<(repo.ImportSummary & { matched?: MatchResult; people?: number }) | null>(null);
+  const [summary, setSummary] = useState<(repo.ImportSummary & { matched?: MatchResult; people?: number; vouchers?: VoucherImportSummary | null }) | null>(null);
 
   const account = accounts.find((a) => a.id === accountId);
   // saldo già fissato nel conto (scritto nella configurazione, da un file o dalla banca)
@@ -80,11 +82,26 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
   const zero = useMemo(() => (grid && mapping && parsed ? zeroAmountCheck(grid, mapping, parsed.rows) : null), [grid, mapping, parsed]);
   const fileBal = useMemo(() => (grid && mapping && parsed ? fileBalance(grid, mapping, parsed.rows) : null), [grid, mapping, parsed]);
 
+  // buoni pasto nel file: il conto a buoni da cui scalarli (scelto, ricordato o proposto)
+  const mealAccounts = accounts.filter((a) => a.voucher === 'pasto' && a.id !== accountId);
+  const suggestedVoucherAcc = useQuery((d) => (accountId ? suggestVoucherAccount(d, accountId) : null), [accountId]);
+  const chosenVoucherAcc = mapping?.voucherAccount;
+  const voucherAcc = !parsed?.vouchers.length || chosenVoucherAcc === null
+    ? null
+    : mealAccounts.find((a) => a.id === chosenVoucherAcc)?.id ?? suggestedVoucherAcc;
+  // le righe pagate solo con i buoni non sono "non importate" se i buoni si scalano
+  const voucherRowsRead = new Set(voucherAcc ? parsed?.vouchers.map((r) => r.sourceRow) : []);
+  const skipped = parsed?.skipped.filter((k) => !voucherRowsRead.has(k.row)) ?? [];
+
   function doImport() {
     if (!accountId || !parsed || !mapping) return;
-    const s0 = repo.importRows(db, accountId, parsed.rows, fileName, fileBal);
-    const ids = db.all<{ id: number }>('SELECT id FROM transactions WHERE import_batch_id = ?', [s0.batchId]).map((r) => r.id);
-    const s = { ...s0, matched: matchPlans(db, ids), people: matchPeople(db, ids) };
+    // euro e buoni entrano insieme: "Annulla" toglie tutti e due
+    const { s0, vouchers } = db.transaction(() => {
+      const s0 = repo.importRows(db, accountId, parsed.rows, fileName, fileBal);
+      return { s0, vouchers: voucherAcc ? importVoucherRows(db, voucherAcc, parsed.vouchers, s0.batchId) : null };
+    });
+    const ids = db.all<{ id: number }>('SELECT id FROM transactions WHERE import_batch_id = ? AND account_id = ?', [s0.batchId, accountId]).map((r) => r.id);
+    const s = { ...s0, vouchers, matched: matchPlans(db, ids), people: matchPeople(db, ids) };
     repo.saveImportProfile(db, accountId, { ...mapping, headerSig: grid ? headerSignature(grid, mapping.headerRow) : undefined });
     setSummary(s);
     setGrid(null);
@@ -145,14 +162,14 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
           <MappingEditor grid={grid} mapping={mapping} onChange={setMapping} />
           <h3>Anteprima</h3>
           <p className="small">
-            {parsed.rows.length} movimenti letti{parsed.skipped.length ? `, ${parsed.skipped.length} righe non importate` : ''}.
+            {parsed.rows.length} movimenti letti{skipped.length ? `, ${skipped.length} righe non importate` : ''}.
           </p>
-          {parsed.skipped.length > 0 && (
+          {skipped.length > 0 && (
             <details className="small">
               <summary>Perché alcune righe non vengono importate</summary>
               <div className="help-inline"><Help>Operazioni annullate, rifiutate o in sospeso (riconosciute dalla colonna stato) non hanno mosso denaro, quindi non contano nel saldo. Le altre sono righe senza data o importo leggibili.</Help></div>
               <ul className="plain">
-                {parsed.skipped.slice(0, 20).map((k) => (
+                {skipped.slice(0, 20).map((k) => (
                   <li key={k.row}>Riga {k.row}: {k.reason}{grid[k.row - 1] ? ` · ${headerLabels(grid, k.row - 1).filter((_, i) => mapping.description.includes(i) || i === mapping.amount).join(' · ')}` : ''}</li>
                 ))}
               </ul>
@@ -184,7 +201,10 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
             <p className="warn">Alcune righe sono in una valuta diversa da quella del conto: verranno importate con l&rsquo;importo originale.</p>
           )}
           <ImportPreviewBox accountId={accountId} rows={parsed.rows} endBalance={fileBal} fixedDate={fixedDate} currency={account?.currency} />
-          <button className="btn primary wide" disabled={!parsed.rows.length} onClick={doImport}>
+          {parsed.vouchers.length > 0 && (
+            <VoucherImportBox rows={parsed.vouchers} accounts={mealAccounts} accountId={voucherAcc} onChange={(id) => setMapping({ ...mapping, voucherAccount: id })} go={go} />
+          )}
+          <button className="btn primary wide" disabled={!parsed.rows.length && !voucherAcc} onClick={doImport}>
             Conferma: importa in {account?.name}
           </button>
         </div>
@@ -229,6 +249,7 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
             <li>{summary.duplicates} già presenti, saltati{summary.moved ? ` (${summary.moved} spostati su un altro conto)` : ''}</li>
             <li>{summary.categorized} categorizzati automaticamente</li>
             <li>{summary.transfers} giroconti riconosciuti</li>
+            {summary.vouchers && <VoucherImportLines s={summary.vouchers} done />}
             {summary.matched && summary.matched.reminders + summary.matched.installments > 0 && (
               <li>
                 {summary.matched.installments ? `${summary.matched.installments} rate di mutui o prestiti` : ''}

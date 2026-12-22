@@ -482,7 +482,9 @@ export function deleteRule(db: Db, id: number) {
 export function loadHistory(db: Db): HistoryEntry[] {
   const rows = db.all<{ description: string; category_id: number; sign: number; amount_cents: number }>(
     `SELECT description, category_id, amount_cents, CASE WHEN amount_cents < 0 THEN -1 ELSE 1 END AS sign
-       FROM transactions WHERE category_id IS NOT NULL AND category_source IN ('manuale', 'regola')`,
+       FROM transactions WHERE category_id IS NOT NULL AND category_source IN ('manuale', 'regola')
+        -- un negozio pagato con i buoni resta una spesa normale quando lo si paga in euro
+        AND vouchers IS NULL`,
   );
   const map = new Map<string, HistoryEntry>();
   for (const r of rows) {

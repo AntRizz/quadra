@@ -26,6 +26,8 @@ export interface ColumnMapping {
   kind?: number | null;
   /** Colonna buoni pasto (Satispay): se l'importo dal saldo è vuoto e c'è solo questa, la riga non tocca il conto. */
   mealVouchers?: number | null;
+  /** Conto a buoni da cui scalare la colonna buoni pasto: null = non scalarli, assente = lo propone l'app. */
+  voucherAccount?: number | null;
 }
 
 export function headerSignature(grid: Grid, headerRow: number): string {
@@ -49,6 +51,8 @@ const SYN = {
 
 // Tipi di operazione che spostano soldi tra posti tuoi (Satispay: salvadanaio, ricariche dalla banca).
 const TRANSFER_KIND = /savings (deposit|withdrawal)|investment - (deposit|withdrawal)|from bank|to bank|salvadanaio|giroconto/;
+/** Pagamento restituito: i buoni che tornano non sono buoni nuovi. */
+const REFUND = /\b(refund|refunded|rimborso|rimborsato|storno|reso)\b/;
 
 
 // Righe da non importare: basta che lo stato contenga una di queste radici
@@ -161,14 +165,29 @@ export interface ParsedRow {
   transfer?: boolean;
 }
 
+/** Parte di una riga pagata (o ricevuta) in buoni pasto: va sul conto a buoni, non su quello del file. */
+export interface ParsedVoucherRow {
+  date: string;
+  /** Valore dei buoni in centesimi: negativo = spesi, positivo = arrivati o restituiti. */
+  cents: number;
+  description: string;
+  /** Buoni tornati indietro da un pagamento rimborsato. */
+  refund: boolean;
+  import_hash: string;
+  sourceRow: number;
+}
+
 export interface ParseResult {
   rows: ParsedRow[];
+  /** Buoni pasto letti dal file (Satispay). Le righe pagate solo con buoni restano anche in `skipped`. */
+  vouchers: ParsedVoucherRow[];
   skipped: { row: number; reason: string }[];
 }
 
 /** Applica la mappatura e produce movimenti puliti, con un'impronta per riconoscere i doppioni. */
 export function applyMapping(grid: Grid, m: ColumnMapping): ParseResult {
   const rows: ParsedRow[] = [];
+  const vouchers: ParsedVoucherRow[] = [];
   const skipped: { row: number; reason: string }[] = [];
   const seen = new Map<string, number>();
   for (let r = m.headerRow + 1; r < grid.length; r++) {
@@ -194,7 +213,21 @@ export function applyMapping(grid: Grid, m: ColumnMapping): ParseResult {
       const c = m.credit != null ? parseAmount(row[m.credit]) : null;
       if (d != null || c != null) amount = (c != null ? Math.abs(c) : 0) - (d != null ? Math.abs(d) : 0);
     }
-    if (amount == null && m.mealVouchers != null && parseAmount(row[m.mealVouchers])) {
+    const description = m.description
+      .map((i) => descText(row[i]))
+      .filter(Boolean)
+      .join(' · ');
+    const meal = m.mealVouchers != null ? parseAmount(row[m.mealVouchers]) : null;
+    if (meal) {
+      const cents = m.invertSign ? -meal : meal;
+      const vBase = `buoni|${date}|${cents}|${lightNormalize(description)}`;
+      const vn = (seen.get(vBase) ?? 0) + 1;
+      seen.set(vBase, vn);
+      const kindText = m.kind != null ? cellText(row[m.kind]) : '';
+      const refund = cents > 0 && REFUND.test(lightNormalize(`${kindText} ${description}`));
+      vouchers.push({ date, cents, description, refund, import_hash: `${vBase}|${vn}`, sourceRow: r + 1 });
+    }
+    if (!amount && meal) {
       skipped.push({ row: r + 1, reason: 'pagato solo con buoni pasto: il saldo non cambia' });
       continue;
     }
@@ -207,10 +240,6 @@ export function applyMapping(grid: Grid, m: ColumnMapping): ParseResult {
       if (fee) amount -= Math.abs(fee);
     }
     if (m.invertSign) amount = -amount;
-    const description = m.description
-      .map((i) => descText(row[i]))
-      .filter(Boolean)
-      .join(' · ');
     const currency = m.currency != null ? cellText(row[m.currency]).toUpperCase() || null : null;
     const base = `${date}|${amount}|${lightNormalize(description)}`;
     const n = (seen.get(base) ?? 0) + 1;
@@ -219,7 +248,7 @@ export function applyMapping(grid: Grid, m: ColumnMapping): ParseResult {
     const transfer = m.kind != null && TRANSFER_KIND.test(lightNormalize(cellText(row[m.kind])));
     rows.push({ date, amount_cents: amount, description, currency, import_hash: `${base}|${n}`, sourceRow: r + 1, balance_cents, ...(transfer ? { transfer } : {}) });
   }
-  return { rows, skipped };
+  return { rows, vouchers, skipped };
 }
 
 /** Movimenti con importo zero: di solito vuol dire che la colonna importo è quella sbagliata. */
