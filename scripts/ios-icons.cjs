@@ -36,7 +36,7 @@ const PHONES = [
 
 (async () => {
   mkdirSync(join(PUB, 'splash'), { recursive: true });
-  const jobs = [[join(PUB, 'apple-touch-icon.png'), 180, 180, svg(180, 180, `<rect width="180" height="180" fill="${BG}"/>${glyph(180, 180, 0.625)}`)]];
+  const jobs = [[join(PUB, 'apple-touch-icon.png'), 180, 180, svg(180, 180, `<rect width="180" height="180" fill="${BG}"/>${glyph(180, 180, 0.7)}`)]];
   const links = [];
   for (const [w, h, r] of PHONES) {
     const pw = w * r, ph = h * r;

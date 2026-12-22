@@ -1,20 +1,13 @@
-// Il simbolo di Quadra: cornice a foglia, tre barre simmetriche, un + e un punto, lo zig-zag che sale con la freccia.
-// Stile dell'icona originale: tratti spessi su fondo crema. Unica fonte per icone web e Android.
-// Coordinate 0..512, centrato in 256,256, ingombro 320 px. D = cornice e barre; A = +, punto e freccia.
+// Il simbolo di Quadra: tre barre a forma di foglia che crescono e la freccia che sale sopra di loro.
+// Viene dallo schizzo di Anto (foglia, tre barre, zig-zag con freccia), ridotto a quello che si legge anche a 32 px.
+// Unica fonte per icone web e Android. Coordinate 0..512, centrato in 256,256. D = barre; A = freccia.
 const SIZE = 320;
-const S = (c, w) => `fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"`;
-const SHAFT = 'M166 336L226 282L286 326L360 244';
-const LINE = SHAFT + 'M332 245.6L360 244M361.3 272L360 244';
-const FRAME = 'M110 110H312A90 90 0 0 1 402 200V402H200A90 90 0 0 1 110 312Z';
-let n = 0;
-const glyph = (D, A = D) => {
-  const id = `q${n++}`; // la maschera stacca le barre dalla linea che le attraversa
-  return (
-    `<defs><mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#fff"/><path d="${SHAFT}" ${S('#000', 46)}/></mask></defs>` +
-    `<path d="${FRAME}" ${S(D, 28)}/>` +
-    `<g mask="url(#${id})"><path d="M196 350V270M256 350V200M316 350V270" ${S(D, 34)}/></g>` +
-    `<path d="M152 172H188M170 154V190" ${S(A, 22)}/><circle cx="342" cy="172" r="21" fill="${A}"/>` +
-    `<path d="${LINE}" ${S(A, 22)}/>`
-  );
-};
+const R = 46; // angoli tondi della foglia (alto a destra, basso a sinistra)
+const r = 10; // gli altri due angoli
+const leaf = (x, y, w, h, c) =>
+  `<path d="M${x + r} ${y}H${x + w - R}A${R} ${R} 0 0 1 ${x + w} ${y + R}V${y + h - r}A${r} ${r} 0 0 1 ${x + w - r} ${y + h}H${x + R}A${R} ${R} 0 0 1 ${x} ${y + h - R}V${y + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z" fill="${c}"/>`;
+const ARROW = 'M140 256L216 190L272 222L368 128M306 124H372V190';
+const glyph = (D, A = D) =>
+  leaf(126, 320, 80, 82, D) + leaf(220, 278, 80, 124, D) + leaf(314, 230, 80, 172, D) +
+  `<path d="${ARROW}" fill="none" stroke="${A}" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>`;
 module.exports = { glyph, SIZE, BG: '#f0eee6', INK: '#141413', INK_ARROW: '#d97757' };
