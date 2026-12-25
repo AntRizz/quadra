@@ -6,7 +6,7 @@ import { todayIso } from '../domain/dates';
 import { LockScreen } from './LockScreen';
 import { ArrowLeftRight, CalendarClock, Ellipsis, Eye, EyeOff, Lock, LayoutDashboard, Wallet, type LucideIcon } from 'lucide-react';
 import { setAmountsHidden, useAmountsHidden } from './privacy';
-import { Tour, TOUR_DONE_EVENT } from './Tour';
+import { Tour } from './Tour';
 import { ErrorBoundary } from './ErrorBoundary';
 import { activeProfile } from '../storage/profiles';
 import { setCurrentProfile } from '../storage/idb';
@@ -26,8 +26,6 @@ import { onNotificationTap, syncNotifications } from '../platform/notify';
 import { OPEN_NEW } from '../domain/dailyReminder';
 import { attachDrive, currentDrive, detachDrive } from './driveSync';
 import { NotifyAsk } from './NotifyAsk';
-import { anchorTrial, subscribe as subscribeBilling } from '../platform/billing';
-import { AD_TABS, setBanner } from '../platform/ads';
 import { onFileShared, takeSharedFile } from '../platform/shareIn';
 import { isNative } from '../platform/native';
 import { isIOS } from '../platform/ios';
@@ -92,21 +90,6 @@ export function App() {
 
   const sessionRef = useRef<Session | null>(null);
   sessionRef.current = session;
-
-  // banner solo in alcune schermate, solo senza abbonamento e mai nei dati di esempio (ID di prova di Google finché non ci sono quelli veri)
-  const [subActive, setSubActive] = useState(false);
-  // finché Google Play non risponde ('checking') niente banner: un abbonato non deve vederlo nemmeno per un attimo
-  useEffect(() => subscribeBilling((st) => setSubActive(st.state === 'active' || st.state === 'checking')), []);
-  // e mai prima che la guida introduttiva sia finita (o saltata)
-  const [tourEnds, setTourEnds] = useState(0);
-  useEffect(() => {
-    const on = () => setTourEnds((n) => n + 1);
-    window.addEventListener(TOUR_DONE_EVENT, on);
-    return () => window.removeEventListener(TOUR_DONE_EVENT, on);
-  }, []);
-  useEffect(() => {
-    setBanner(!!session && !session.ephemeral && !subActive && AD_TABS.has(tab) && session.db.getMeta('tour_done') != null);
-  }, [session, subActive, tab, tourEnds]);
 
   // un'altra finestra chiede l'archivio: salvo, chiudo e lo cedo
   useEffect(() => {
@@ -198,7 +181,6 @@ export function App() {
   // notifiche delle scadenze: all'apertura e, dopo le modifiche, al massimo ogni 15 secondi
   useEffect(() => {
     if (!session || session.ephemeral) return;
-    anchorTrial(session.db);
     void syncNotifications(session.db);
     let t: ReturnType<typeof setTimeout> | null = null;
     const off = session.db.onChange(() => {

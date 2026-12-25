@@ -37,7 +37,7 @@ Tutto resta **sul telefono di chi la usa**, cifrato con la sua password.
 | Principio | Cosa significa in pratica |
 | --- | --- |
 | **Locale prima di tutto** | Nessun server di Quadra, nessun account, nessuna sincronizzazione. Ogni persona usa il proprio telefono e la propria password (Google serve solo, se si vuole, per il backup su Drive). |
-| **Nessun dato raccolto** | Quadra non riceve movimenti, saldi, file, statistiche d'uso né crash (sull'app Android gratuita solo l'SDK pubblicitario di Google raccoglie dati tecnici del telefono). Il browser blocca per regola (CSP) ogni connessione verso altri siti. |
+| **Nessun dato raccolto** | Quadra non riceve movimenti, saldi, file, statistiche d'uso né crash. Il browser blocca per regola (CSP) ogni connessione verso altri siti. |
 | **Funziona offline** | Nell'app Android i file sono dentro l'APK; sul sito un service worker li tiene in cache. |
 | **Import da file** | Niente open banking: si caricano CSV, Excel o estratti conto standard scaricati dall'home banking. |
 | **Contesto italiano** | IMU, detrazioni 730 sulle categorie, formati delle banche italiane. |
@@ -76,7 +76,6 @@ Quadra **non raccoglie alcun dato**. Non c'è un backend, non ci sono analytics,
 | Movimenti, conti, allegati | Database SQLite cifrato sul dispositivo (IndexedDB) | Solo chi conosce la password |
 | Backup `.finbak` | Dove lo salva l'utente | Solo chi conosce la password |
 | Profilo utente | Nome, avatar e PIN/impronta salvati solo sul telefono, niente email né server | Nessuno |
-| Abbonamento | Gestito da Google Play | Google (come per ogni acquisto su Play) |
 | Feedback (Altro › Manda un feedback) | Solo il testo che l'utente scrive, più versione dell'app, modello del telefono e misure dello schermo | Chi l'utente sceglie in WhatsApp (o in un'altra app): Quadra non ha server e non invia nulla da sola |
 
 Garanzie tecniche:
@@ -88,7 +87,7 @@ Garanzie tecniche:
 
 Testi legali: [`public/privacy.html`](public/privacy.html) e [`public/termini.html`](public/termini.html), visibili anche in **Altro › Privacy e note legali**.
 
-> **Pubblicità (dalla 1.7.0).** L'app Android è gratuita con un banner Google AdMob in Panoramica e Conti (consenso GDPR con UMP); l'abbonamento a 0,50 €/mese lo toglie. Sul sito e su iPhone niente pubblicità. I dati finanziari restano solo sul telefono; la libreria di Google raccoglie dati tecnici propri (IP, ID pubblicità), descritti nella privacy policy (punto 6). Finché non ci sono gli ID veri l'app usa gli annunci di prova di Google. Guida completa: [docs/pubblicita-admob.md](docs/pubblicita-admob.md).
+> **Niente pubblicità.** L'app è gratuita, senza banner, acquisti o abbonamenti. Ogni APK viene controllato in GitHub Actions (`scripts/no-ads-check.mjs`).
 
 ## Architettura
 
@@ -105,7 +104,6 @@ flowchart LR
     VAULT --> FILE
   end
   BANCA["Estratti conto<br/>CSV, XLSX, CAMT, OFX, QIF, MT940"] -- "import dal file" --> UI
-  PLAY["Google Play<br/>abbonamento"] <-. "solo app Android" .-> UI
 ```
 
 | Parte | Scelta |
@@ -116,7 +114,6 @@ flowchart LR
 | Importi | Sempre in **centesimi interi**, mai numeri decimali |
 | Versione web | PWA installabile, service worker per l'offline, pubblicata su GitHub Pages |
 | Versione Android | Stessa app con [Capacitor](https://capacitorjs.com) 8: file dentro l'APK, condivisione e stampa native, notifiche locali, impronta |
-| Abbonamento | `cordova-plugin-purchase`, prodotto `quadra_mensile` su Google Play, senza server (verifica sul dispositivo) |
 
 Differenze tra sito e app Android: `src/platform/native.ts`. Differenze per iPhone: `src/platform/ios.ts` e `src/ui/IosShell.tsx`.
 
@@ -129,7 +126,6 @@ Differenze tra sito e app Android: `src/platform/native.ts`. Differenze per iPho
 | Copia automatica nel backup di Google | Nessuna: backup manuale in iCloud Drive |
 | "Condividi → Quadra" da altre app | Importa › scegli il file da File |
 | Stampa nativa | Stampa di Safari |
-| Abbonamento Google Play, pubblicità | Non presenti (come sul sito) |
 
 ## Struttura del codice
 
@@ -140,7 +136,7 @@ src/
   domain/     logica: importi, date, regole, giroconti, report, budget, prestiti,
               investimenti, immobili e IMU, scenari
   import/     lettura dei file, riconoscimento colonne, formati standard
-  platform/   Android: abbonamento, backup sul telefono, notifiche, funzioni native
+  platform/   Android: backup sul telefono, notifiche, funzioni native
   storage/    IndexedDB
   ui/         schermate React
   version.ts  versione mostrata nell'app (da aumentare a ogni pubblicazione)
@@ -148,7 +144,7 @@ tests/        test automatici della logica (Vitest)
 public/       icone, manifest PWA, service worker, pagine legali
 android/      progetto Android generato da Capacitor (+ PrintPlugin.java)
 scripts/      icone, prova su iPhone (WebKit), robot, immagini dello store e del documento completo
-docs/         documento completo (QUADRA.md + img/), roadmap, lancio su Play, AdMob, Google Drive
+docs/         documento completo (QUADRA.md + img/), roadmap, lancio su Play, Google Drive
 .github/workflows/
   pages.yml   pubblica il sito su GitHub Pages a ogni push su main
   android.yml compila l'APK di prova (e il bundle firmato se ci sono le chiavi)
