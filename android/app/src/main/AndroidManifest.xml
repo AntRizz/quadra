@@ -12,12 +12,6 @@
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 
-        <!-- AdMob (src/platform/ads.ts). L'ID app arriva da android/app/build.gradle (variabile ADMOB_APP_ID);
-             senza, è quello DI PROVA di Google. Senza questa riga l'SDK chiude l'app all'avvio. -->
-        <meta-data
-            android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="${admobAppId}" />
-
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
             android:name=".MainActivity"
@@ -78,7 +72,6 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- le scadenze non hanno bisogno della sveglia al minuto esatto: niente permesso speciale (Google Play lo limita) -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" tools:node="remove" />
-    <!-- ID pubblicitario: lo aggiunge l'SDK di AdMob (serve agli annunci). Va dichiarato nel Play Console
-         ("l'app usa l'ID pubblicità") e in "Sicurezza dei dati". Vedi docs/pubblicita-admob.md. -->
-    <uses-permission android:name="com.google.android.gms.permission.AD_ID" />
+    <!-- niente pubblicità: se una libreria aggiungesse l'ID pubblicitario, qui si toglie -->
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />
 </manifest>

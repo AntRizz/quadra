@@ -1,14 +1,14 @@
 # Lancio su Google Play · cosa fare e in che ordine
 
-Preparato il 10/12/2026 per la 1.8.0, aggiornato il 13/12/2026 alla 1.12.0 (password al posto del PIN, backup su Google Drive, liquidità libera, report unico). Le parti burocratiche (account, AdMob, dati del venditore) sono in [pubblicita-admob.md](pubblicita-admob.md); qui c'è il resto: passaggio dei tester, prove, scheda dello store, sito. Fonti verificate il 10/12/2026, da ricontrollare quando si compila la Console perché Google cambia spesso le schermate.
+Preparato il 10/12/2026 per la 1.8.0, aggiornato il 13/12/2026 alla 1.12.0 (password al posto del PIN, backup su Google Drive, liquidità libera, report unico). Le parti burocratiche (account, dati del venditore) le fa Anto; qui c'è il resto: passaggio dei tester, scheda dello store, sito. L'app non ha pubblicità né acquisti. Fonti verificate il 10/12/2026, da ricontrollare quando si compila la Console perché Google cambia spesso le schermate.
 
 ## 1. Ordine consigliato
 
-1. Account Play Console verificato, profilo pagamenti, AdMob con gli ID (vedi `pubblicita-admob.md`).
+1. Account Play Console verificato, con telefono ed email confermati.
 2. Riempire i segnaposto di `public/privacy.html` e `public/termini.html` (nome, indirizzo, P.IVA, email di assistenza, data) e scrivere l'email anche in `src/platform/support.ts` (`SUPPORT_EMAIL`).
 3. Creare l'app in Console con l'ID `io.github.antrizz.quadra`, caricare il bundle `.aab` (artefatto `quadra-release-aab` del workflow Android su `main`).
 4. Scheda dello store (punto 4) e dichiarazioni (punto 5).
-5. **Test chiuso** con almeno 12 tester per 14 giorni di fila (account personali creati dopo il 13/11/2023): vedi punti 2 e 3.
+5. **Test chiuso** con almeno 12 tester per 14 giorni di fila (account personali creati dopo il 13/11/2023): vedi punto 2.
 6. Richiesta di accesso alla produzione dalla Dashboard, poi produzione.
 
 ## 2. Passaggio dei tester dall'APK di prova alla versione Play
@@ -26,23 +26,9 @@ Messaggio pronto da mandare ai tester (WhatsApp o email):
 
 Prima di mandarlo: fare la prova completa su un telefono (backup con l'APK di prova (oggi 1.12.0) → disinstalla → installa da Play → ripristina) e controllare che saldi e movimenti tornino uguali.
 
-## 3. Prove durante il test chiuso: abbonamento e banner
+## 3. Prove durante il test chiuso
 
-**Tester con licenza.** In Play Console › Impostazioni › Test delle licenze aggiungere gli account Gmail dei tester (e il proprio). Per loro gli acquisti sono di prova e non si paga niente; chi è nel test chiuso ma **non** è tra i tester con licenza paga davvero ([Google, test della fatturazione](https://developer.android.com/google/play/billing/test)). Con le licenze di prova l'abbonamento mensile si rinnova ogni 5 minuti, al massimo 6 volte.
-
-Da provare con l'app scaricata da Play (non con l'APK di prova, che non vede Play Billing):
-
-| Prova | Atteso |
-| --- | --- |
-| Altro › Quadra senza pubblicità › Togli la pubblicità | Finestra di Google con 0,50 €/mese, pagamento di prova |
-| Dopo l'acquisto | Il banner sparisce da Panoramica e Conti |
-| Chiudi e riapri l'app senza rete | Niente banner (tolleranza offline di 5 giorni) |
-| Disinstalla, reinstalla, "Ho già un abbonamento" | L'abbonamento torna attivo |
-| Aspetta 6 rinnovi (circa 30 minuti) o annulla da Play | Il banner ricompare |
-| Primo avvio nell'UE | Modulo del consenso di Google; rifiutando, annunci non personalizzati o nessun annuncio |
-| Altro › Consenso per la pubblicità | Il modulo si riapre |
-
-**Banner veri e tester.** Il bundle per Play usa gli ID veri: i tester vedono annunci veri. AdMob considera traffico non valido i clic di chi sviluppa o prova l'app, quindi: chiedere ai tester di **non toccare gli annunci**, oppure aggiungere i loro telefoni in AdMob › Impostazioni › Dispositivi di test.
+Usare la lista di prova manuale di [QUADRA.md](QUADRA.md), punto 19, con l'app scaricata da Play.
 
 ## 4. Scheda dello store
 
@@ -83,8 +69,8 @@ PRIVACY PRIMA DI TUTTO
 • Backup cifrato in un file che tieni tu o, se vuoi, su Google Drive (già cifrato: Google non può leggerlo).
 • Funziona anche senza connessione.
 
-GRATIS, CON UN BANNER DISCRETO
-Quadra è gratuita con un piccolo banner in due schermate. Con l'abbonamento "Quadra senza pubblicità" (0,50 € al mese) il banner sparisce. Il banner è di Google e raccoglie solo dati tecnici del telefono, mai i tuoi dati finanziari.
+GRATIS E SENZA PUBBLICITÀ
+Nessun banner, nessun acquisto e nessun abbonamento dentro l'app.
 
 Quadra non è consulenza finanziaria o fiscale: stime e previsioni sono indicative.
 ```
@@ -92,24 +78,26 @@ Quadra non è consulenza finanziaria o fiscale: stime e previsioni sono indicati
 - Categoria: **Finanza**. Tag: budget, finanza personale.
 - Email di assistenza: quella scelta per le pagine legali. Sito: l'indirizzo del sito (punto 6).
 
-## 5. Dichiarazioni in Console (oltre a quelle di `pubblicita-admob.md`)
+## 5. Dichiarazioni in Console
 
+- **Annunci**: "No, la mia app non contiene annunci".
+- **ID pubblicità**: "No". Il permesso `AD_ID` è tolto dal manifest.
 - **Paesi e regioni**: solo **Italia** per il primo rilascio (le regole e i formati delle banche sono italiani). Si allarga dopo.
 - **Funzioni finanziarie** (obbligatoria per tutte le app): Quadra non offre prestiti, pagamenti né investimenti; la voce giusta è "La mia app non fornisce funzioni finanziarie" oppure, se la Console la propone per le app di gestione del budget, "Altro" ([Google](https://support.google.com/googleplay/android-developer/answer/13849271)). Da scegliere guardando le opzioni del momento.
 - **Accesso all'app**: nessun login sui server; nome utente e password li crea l'utente al primo avvio e restano sul telefono (l'accesso con Google serve solo al backup su Drive, facoltativo). Per i revisori: "Al primo avvio tocca *Prima dai un'occhiata con dati di esempio* per vedere tutte le funzioni senza creare un archivio".
 - **Classificazione dei contenuti**: questionario IARC, categoria "Utilità / produttività", nessun contenuto sensibile.
 - **Pubblico di destinazione**: solo 18+.
-- **Sicurezza dei dati**: solo i dati dell'SDK pubblicitario (tabella in `pubblicita-admob.md`). Dalla 1.8.0 non c'è più l'aiuto AI. Il backup su Google Drive (dalla 1.11) è facoltativo, va nel Drive dell'utente ed è cifrato sul telefono prima di partire: da valutare in Console se dichiararlo come dato trasferito (Google considera esclusi i dati cifrati end-to-end), da ricontrollare quando si compila.
+- **Sicurezza dei dati**: nessun dato raccolto dall'app; nessun SDK pubblicitario. Dalla 1.8.0 non c'è più l'aiuto AI. Il backup su Google Drive (dalla 1.11) è facoltativo, va nel Drive dell'utente ed è cifrato sul telefono prima di partire: da valutare in Console se dichiararlo come dato trasferito (Google considera esclusi i dati cifrati end-to-end), da ricontrollare quando si compila.
 - **App governativa / sanitaria / notizie**: no.
 
-## 6. Sito stabile per privacy e app-ads.txt
+## 6. Sito stabile per privacy
 
-Il link alla privacy e il sito sviluppatore restano pubblici per tutta la vita dell'app: cambiarli dopo costringe ad aggiornare la scheda e app-ads.txt. Due strade:
+Il link alla privacy e il sito sviluppatore restano pubblici per tutta la vita dell'app: cambiarli dopo costringe ad aggiornare la scheda. Due strade:
 
 | Strada | Costo | Pro | Contro |
 | --- | --- | --- | --- |
-| Restare su `antrizz.github.io/quadra/` + repo `antrizz.github.io` con `app-ads.txt` | 0 € | già pronta | i termini di GitHub Pages escludono i siti principalmente commerciali; legato al repo pubblico |
-| **Dominio proprio** (es. `quadra-app.it`) su Cloudflare Pages (PR #12) | ~10 €/anno il dominio | indirizzo stabile anche se cambia l'hosting; `app-ads.txt` sulla radice; repo privato possibile | da comprare e collegare |
+| Restare su `antrizz.github.io/quadra/` | 0 € | già pronta | i termini di GitHub Pages escludono i siti principalmente commerciali; legato al repo pubblico |
+| **Dominio proprio** (es. `quadra-app.it`) su Cloudflare Pages (PR #12) | ~10 €/anno il dominio | indirizzo stabile anche se cambia l'hosting; repo privato possibile | da comprare e collegare |
 
 Consiglio: dominio proprio prima della produzione. Il passaggio del sito non tocca l'app Android (i file sono dentro l'APK); chi usa la versione web deve fare backup e ripristino sul nuovo indirizzo (guida `docs/repo-privato-cloudflare.md` della PR #12).
 

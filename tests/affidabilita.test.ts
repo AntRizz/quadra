@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { notificationId, planNotifications, NOTIFY_MAX } from '../src/domain/notifyPlan';
-import { trialStart, offlineState } from '../src/platform/billing';
 import { euro, formatCents } from '../src/domain/money';
 
 describe('notifiche delle scadenze', () => {
@@ -27,20 +26,6 @@ describe('notifiche delle scadenze', () => {
     const n = planNotifications(many, now);
     expect(n).toHaveLength(NOTIFY_MAX);
     for (let i = 1; i < n.length; i++) expect(n[i].at.getTime()).toBeGreaterThanOrEqual(n[i - 1].at.getTime());
-  });
-});
-
-describe('prova gratuita', () => {
-  const DAY = 86400000;
-  it('vale la data più vecchia tra telefono e archivio', () => {
-    expect(trialStart(null, null, 1000)).toBe(1000);
-    expect(trialStart(5000, null, 9000)).toBe(5000);
-    expect(trialStart(9000, 3000, 9999)).toBe(3000);
-  });
-  it('reinstallare e ripristinare il backup non fa ripartire i 30 giorni', () => {
-    const now = 100 * DAY;
-    const first = trialStart(now /* telefono appena reinstallato */, now - 40 * DAY /* data nell'archivio */, now);
-    expect(offlineState(now, first, null, false).state).toBe('lapsed');
   });
 });
 

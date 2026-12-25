@@ -1,10 +1,5 @@
-/* Solo app Android: avvisi e abbonamento "senza pubblicità". Usa i colori dell'app (styles.css). */
+/* Solo app Android: avvisi. Usa i colori dell'app (styles.css). */
 .native-toast {
   position: fixed; left: 16px; right: 16px; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 1001;
   padding: 10px 14px; border-radius: 12px; background: var(--text); color: var(--bg); text-align: center;
 }
-html.with-ad .native-toast { bottom: calc(var(--tabbar-h) + 76px + env(safe-area-inset-bottom)); }
-.adfree { display: flex; flex-direction: column; gap: 10px; }
-.adfree p { margin: 0; }
-.adfree-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.adfree a { color: var(--accent); }

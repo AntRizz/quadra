@@ -923,10 +923,6 @@ ol.steps { padding-left: 1.2rem; margin: 0.4rem 0; }
 .profile-card { display: flex; align-items: center; gap: 12px; }
 .profile-card-text { flex: 1; min-width: 0; }
 
-
-/* spazio per il banner (solo app Android gratuita, quando la pubblicità è accesa) */
-html.with-ad .content { padding-bottom: calc(var(--tabbar-h) + 96px + 60px + env(safe-area-inset-bottom)); }
-html.with-ad .fab { bottom: calc(var(--tabbar-h) + 76px + env(safe-area-inset-bottom)); }
 .icon-btn.small { min-width: 36px; min-height: 36px; font-size: 1.1rem; color: var(--muted); }
 .segmented.mini { flex-shrink: 0; }
 .segmented.mini { display: inline-flex; width: auto; }

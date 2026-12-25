@@ -8,8 +8,6 @@ import { markSeen } from './WhatsNew';
 
 const DONE = 'tour_done';
 const START_EVENT = 'quadra-tour';
-/** La guida è finita o saltata: da qui può comparire la pubblicità. */
-export const TOUR_DONE_EVENT = 'quadra-tour-done';
 
 /** Fa ripartire la guida (da Altro). */
 export function startTour() {
@@ -65,7 +63,6 @@ export function Tour({ onStart }: { onStart: () => void }) {
     // prima guida di un archivio nuovo: le novità della versione installata non servono
     if (!done) markSeen(db);
     void session.flush();
-    window.dispatchEvent(new Event(TOUR_DONE_EVENT));
   }, [db, session, done]);
 
   const s = step == null ? null : STEPS[step];

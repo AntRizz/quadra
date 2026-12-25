@@ -18,8 +18,6 @@ import { todayIso } from '../domain/dates';
 import type { Direction, MatchType } from '../domain/types';
 import { isNative } from '../platform/native';
 import { bioName, bioThe, bioWith, isIOS, isStandalone } from '../platform/ios';
-import { adsActive, privacyOptions } from '../platform/ads';
-import { AdFreeCard } from './NativeShell';
 import { feedbackText, openWhatsApp, reportProblem, shareFeedback } from '../platform/support';
 import { dailyReminderIcs, dailyReminderWanted, setDailyReminderWanted } from '../domain/dailyReminder';
 import { askNotificationPermission, notificationPermission, notificationsSupported, notificationsWanted, setNotificationsWanted, syncNotifications, testNotification } from '../platform/notify';
@@ -52,14 +50,7 @@ export function More({ initialView = 'menu' }: { initialView?: MoreView }) {
         <li><button className="row" onClick={() => setView('report')}><span className="menu-ico"><FileBarChart size={18} strokeWidth={1.6} /></span><div className="row-title">Report (PDF ed Excel)</div><span className="chev">›</span></button></li>
         <li><button className="row" onClick={() => setView('backup')}><span className="menu-ico"><ShieldCheck size={18} strokeWidth={1.6} /></span><div className="row-title">Backup, password e {bioName()}</div><span className="chev">›</span></button></li>
         <li><button className="row" onClick={() => setView('legale')}><span className="menu-ico"><FileText size={18} strokeWidth={1.6} /></span><div className="row-title">Privacy e note legali</div><span className="chev">›</span></button></li>
-        {adsActive() && <li><button className="row" onClick={() => void privacyOptions()}><span className="menu-ico"><ShieldCheck size={18} strokeWidth={1.6} /></span><div className="row-title">Consenso per la pubblicità</div><span className="chev">›</span></button></li>}
       </ul>
-      {adsActive() && (
-        <>
-          <h3 className="menu-group">Quadra senza pubblicità</h3>
-          <AdFreeCard />
-        </>
-      )}
       <h3 className="menu-group">Organizzazione</h3>
       <ul className="list card menu">
         <li><button className="row" onClick={() => setView('categorie')}><span className="menu-ico"><Tags size={18} strokeWidth={1.6} /></span><div className="row-title">Categorie</div><span className="chev">›</span></button></li>
@@ -227,7 +218,7 @@ function Legal({ back }: { back: () => void }) {
       <Back onClick={back} title="Privacy e note legali" />
       <div className="card">
         <h2>I tuoi dati</h2>
-        <p className="small">Tutto quello che inserisci resta su questo dispositivo, cifrato con la tua password (AES-GCM 256). L&rsquo;app non invia i tuoi dati a nessun server e non usa statistiche d&rsquo;uso. Se colleghi Google Drive, Quadra vi salva il backup già cifrato, nel tuo account: né Google né chi ha creato l&rsquo;app può leggerlo. Unica eccezione: nell&rsquo;app Android gratuita il banner pubblicitario di Google raccoglie dati tecnici del telefono (come l&rsquo;ID pubblicità), mai i tuoi dati finanziari; con l&rsquo;abbonamento sparisce. Nessuno, nemmeno chi ha creato l&rsquo;app, può leggerli o recuperarli: fai backup regolari. Il file di backup è protetto dal PIN oppure, se la imposti in Backup e sicurezza, da una password dei backup più lunga: è la scelta più sicura se il file finisce in mani sbagliate.</p>
+        <p className="small">Tutto quello che inserisci resta su questo dispositivo, cifrato con la tua password (AES-GCM 256). L&rsquo;app non invia i tuoi dati a nessun server e non usa statistiche d&rsquo;uso. Se colleghi Google Drive, Quadra vi salva il backup già cifrato, nel tuo account: né Google né chi ha creato l&rsquo;app può leggerlo. Non c&rsquo;è pubblicità. Nessuno, nemmeno chi ha creato l&rsquo;app, può leggerli o recuperarli: fai backup regolari. Il file di backup è protetto dal PIN oppure, se la imposti in Backup e sicurezza, da una password dei backup più lunga: è la scelta più sicura se il file finisce in mani sbagliate.</p>
       </div>
       <div className="card">
         <h2>Stime fiscali</h2>

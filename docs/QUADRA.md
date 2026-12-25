@@ -155,15 +155,14 @@ Provati: Revolut, Satispay, BancoPosta/Postepay, BBVA, PayPal, Scalable Capital,
 - **Profilo**: nome, colore, modifica, eliminazione.
 - **Report (PDF ed Excel)**: periodi 1M, 2M, 3M, 5M, 1A, Tutto, sui conti scelti. Il PDF apre con la panoramica (patrimonio, liquidità libera/impegnata, torte "Dove vanno i soldi" e "Da dove arrivano", conti nei loro colori) e prosegue con tutte le tabelle; l'Excel ha gli stessi fogli.
 - **Backup, password e impronta**: backup cifrato `.finbak` (scarica/condividi), copia dei dati non cifrata in CSV e JSON, cambia password, blocca ora, password dei backup, codice di recupero, sblocco con impronta, notifiche delle scadenze, promemoria delle spese, **Google Drive**.
-- **Privacy e note legali**; **Consenso per la pubblicità** (solo Android con banner).
-- **Quadra senza pubblicità**: abbonamento 0,50 €/mese (solo Android).
+- **Privacy e note legali**.
 - **Categorie** (gruppi e voci: tocchi una voce per rinominarla o eliminarla) e **Regole automatiche** (descrizione contiene/inizia/uguale → categoria; "Applica ai movimenti senza categoria").
 - **Aspetto**: Chiaro / Scuro; nell'app Android anche **Vibrazioni al tocco** (selezione, salvato, avviso; acceso di base). **Assistenza**: guida introduttiva, novità della versione, **feedback via WhatsApp** (solo il testo scritto più versione e modello del telefono), segnala un problema.
 
 ## 9. Privacy e sicurezza
 
 - Archivio = database SQLite cifrato con **AES-GCM 256**, chiave derivata dalla password (**PBKDF2-SHA256, 600.000 iterazioni**), salvato in IndexedDB dopo ogni modifica.
-- **Content Security Policy** in `index.html`: il browser blocca connessioni a siti non previsti (unica eccezione: `www.googleapis.com` e `accounts.google.com/gsi/` per l'accesso Google e Drive; il banner AdMob è nativo Android, fuori dalla pagina).
+- **Content Security Policy** in `index.html`: il browser blocca connessioni a siti non previsti (unica eccezione: `www.googleapis.com` e `accounts.google.com/gsi/` per l'accesso Google e Drive).
 - Font inclusi nell'app, nessuna chiamata a Google Fonts. Niente analytics, niente crash report automatici.
 - Backup Android di sistema: solo l'archivio già cifrato. WebView senza debug nelle build di rilascio.
 - Se si perdono **password e codice di recupero** i dati non si recuperano (per scelta: nessuno ne ha una copia).
@@ -180,11 +179,10 @@ Provati: Revolut, Satispay, BancoPosta/Postepay, BBVA, PayPal, Scalable Capital,
 | Promemoria spese 14 e 22 | sì, locali | no | due eventi nel Calendario (`.ics`) |
 | Condividi → Quadra | sì | no | no |
 | Google Drive | sì (client Android) | serve l'ID client web | serve l'ID client web |
-| Pubblicità / abbonamento | sì | no | no |
 
 ## 11. Modello di business
 
-App **gratuita con un banner AdMob** discreto (Cruscotto e Conti, solo dopo la guida, consenso GDPR con UMP); l'abbonamento **0,50 €/mese** su Google Play toglie la pubblicità. Finché non ci sono gli ID AdMob veri l'app usa gli annunci di prova di Google ([pubblicita-admob.md](pubblicita-admob.md)).
+App **gratuita, senza pubblicità, acquisti o abbonamenti** (specifica FM del 25/12/2026, requisito PUB-01). È pensata per le aziende che la offrono ai dipendenti: l'eventuale accordo con l'azienda resta fuori dall'app. Il banner AdMob e l'abbonamento da 0,50 €/mese delle versioni 1.7.0-1.15.0 sono stati tolti; `scripts/no-ads-check.mjs` controlla ogni APK in GitHub Actions.
 
 ---
 
@@ -234,7 +232,7 @@ Regole fisse: importi **sempre in centesimi interi**; date testo `AAAA-MM-GG`; m
 | Altro, backup, feedback | `src/ui/More.tsx`, `src/platform/support.ts` |
 | Google Drive | `src/platform/drive.ts`, `account.ts`, `googleConfig.ts`, `src/ui/driveSync.ts`, `src/domain/driveFiles.ts`, `docs/google-drive.md` |
 | Notifiche e promemoria delle spese | `src/platform/notify.ts`, `src/domain/notifyPlan.ts`, `src/domain/dailyReminder.ts`, `src/ui/NotifyAsk.tsx` |
-| Pubblicità, abbonamento, recensione | `src/platform/ads.ts`, `billing.ts`, `review.ts`, `src/ui/NativeShell.tsx` |
+| Recensione, cornice Android | `src/platform/review.ts`, `src/ui/NativeShell.tsx` |
 | Differenze sito/Android/iPhone | `src/platform/native.ts`, `ios.ts`, `src/ui/IosShell.tsx` |
 | Errori a schermo | `src/ui/ErrorBoundary.tsx` |
 | Plugin Android propri | `android/app/src/main/java/io/github/antrizz/quadra/` (`AccountPlugin`, `BiometricPlugin`, `FilesPlugin`, `PrintPlugin`, `ShareInPlugin`) |
@@ -312,7 +310,6 @@ Cambiare indirizzo del sito **non sposta i dati** (IndexedDB è legato all'indir
 ## 18. Cose in attesa
 
 - **Google/Drive**: manca l'**ID client web** di Google Cloud (variabile del repository `GOOGLE_WEB_CLIENT_ID`); senza, sul sito e su iPhone il pulsante Google non compare. Su Android serve il client Android con SHA-1 della chiave di prova e poi quello della firma Play. Passi in [google-drive.md](google-drive.md).
-- **AdMob**: ID dell'app e del banner veri (ora annunci di prova).
 - **Google Play**: account sviluppatore, test chiuso di 14 giorni con almeno 12 tester, scheda dello store ([lancio-play.md](lancio-play.md)), email di assistenza.
 - **Impresa** (fatture, IVA, PAC/UMA): tolta nella 1.8.0, tornerà con gli sviluppi futuri (recupero dalla cronologia, vedi [ROADMAP.md](ROADMAP.md)).
 
@@ -320,7 +317,7 @@ Cambiare indirizzo del sito **non sposta i dati** (IndexedDB è legato all'indir
 
 1. Installa l'APK sopra la versione precedente: i dati restano, compaiono le Novità.
 2. Crea un profilo nuovo con password suggerita; salvala; blocca e rientra con impronta e con password salvata.
-3. Configurazione guidata con due conti; salta la guida; il banner compare solo dopo.
+3. Configurazione guidata con due conti; salta la guida.
 4. Importa un CSV e un file standard (OFX o CAMT) nei due conti; reimporta lo stesso file: zero nuovi, doppioni saltati.
 5. Aggiungi un movimento col +; cambiagli conto; segnalo come spesa condivisa.
 6. Crea un mutuo e una scadenza; assegna il conto a una sola rata; controlla la barra della liquidità con 1M e 6M.
