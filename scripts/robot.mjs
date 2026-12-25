@@ -338,22 +338,21 @@ async function flows() {
   await writeFile(f1, csv([
     [it(10), 'STIPENDIO ROBOT', '1500,00', ''],
     [it(5), 'POS SUPERMERCATO ROBOT', '-42,50', ''],
-    [it(4), 'POS DISTRIBUTORE ROBOT', '-18,00', ''],
+    [it(4), 'POS DISTRIBUTORE ROBOT', '-17,95', ''], // a mano 18,00: arrotondata
     [it(3), 'POS PIZZERIA ROBOT', '-30,00', ''],
     [it(2), 'CANONE ROBOT', '-9,99', '2399,51'],
   ]));
   let pv = await importFile(page, 'Conto robot', f1);
-  check(/5 movimenti nuovi/.test(pv), `riepilogo: 5 nuovi (${pv.replace(/\n/g, ' / ')})`);
-  check(/2 sembrano uguali/.test(pv) && /tutti da unire con un tocco/.test(pv), 'riepilogo: 2 doppioni, tutti sicuri');
+  check(/3 movimenti nuovi/.test(pv), `riepilogo: 3 nuovi (${pv.replace(/\n/g, ' / ')})`);
+  check(/2 erano già scritti/.test(pv), 'riepilogo: 2 già scritti a mano, uno con importo arrotondato');
   check(/Saldo del conto/.test(pv) && /2\.399,51/.test(pv), 'riepilogo: saldo dopo = saldo del file');
   await page.click('button:has-text("Conferma: importa in")');
   await page.waitForSelector('text=Fatto');
   await screenIssues(page, 'import 1', errors);
-  const merge = page.locator('.content button:has-text("Unisci tutti i 2 doppioni")');
-  check(await merge.count() === 1, 'dopo l’import: pulsante «Unisci tutti i 2 doppioni»');
-  if (await merge.count()) await merge.click();
-  await page.waitForTimeout(200);
-  check(/Uniti 2 doppioni/.test((await page.textContent('.toast').catch(() => '')) ?? ''), 'uniti 2 doppioni con un tocco');
+  // l'unione è già fatta: si vede cosa è stato unito, si annulla e ricompare la riga della banca
+  const merged = page.locator('.match-doubts:has-text("Li avevi già scritti: 2 uniti")');
+  check(await merged.count() === 1, 'dopo l’import: elenco dei 2 doppioni uniti da soli');
+  check(/18,00/.test(await merged.innerText()) && /17,95/.test(await merged.innerText()), 'unione: mostra importo a mano e importo della banca');
   // saldo del conto dopo l'unione: resta quello del file
   await goTab(page, 'Conti');
   const contiTxt = await page.innerText('.content');

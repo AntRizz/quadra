@@ -471,6 +471,16 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE accounts ADD COLUMN voucher_base TEXT;
   ALTER TABLE transactions ADD COLUMN vouchers TEXT;
   `,
+  // v24: doppioni uniti dall'import (autoMerge.ts): com'erano prima i movimenti, per poter annullare ogni unione
+  // (o tutte, annullando l'import) senza perdere categoria, note e importo scritti a mano. data = JSON.
+  `
+  CREATE TABLE merge_log (
+    id INTEGER PRIMARY KEY,
+    batch_id INTEGER NOT NULL REFERENCES import_batches(id) ON DELETE CASCADE,
+    data TEXT NOT NULL
+  );
+  CREATE INDEX idx_merge_batch ON merge_log(batch_id);
+  `,
 ];
 
 /** SQL per caricare le categorie di partenza (solo al primo avvio). */

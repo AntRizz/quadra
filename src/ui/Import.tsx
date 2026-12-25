@@ -5,6 +5,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { AccountSelect, Empty, Field, Money, Picker, Segmented, useApp, useQuery, Help } from './common';
 import * as repo from '../domain/repo';
 import { matchPlans, type MatchResult } from '../domain/planRepo';
+import { autoMerge } from '../domain/autoMerge';
+import { MergeDoubts, MergedList } from './MergedDuplicates';
 import { matchPeople } from '../domain/peopleRepo';
 import { linkManualSubscriptions } from '../domain/subscriptions';
 import { type ParsedRow, applyMapping, detectMapping, fileBalance, fixZeroAmountColumn, refineMapping, headerLabels, headerSignature, zeroAmountCheck, type ColumnMapping, type Grid } from '../import/mapping';
@@ -96,12 +98,13 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
   function doImport() {
     if (!accountId || !parsed || !mapping) return;
     // euro e buoni entrano insieme: "Annulla" toglie tutti e due
-    const { s0, vouchers } = db.transaction(() => {
+    const { s0, auto, vouchers } = db.transaction(() => {
       const s0 = repo.importRows(db, accountId, parsed.rows, fileName, fileBal);
-      return { s0, vouchers: voucherAcc ? importVoucherRows(db, voucherAcc, parsed.vouchers, s0.batchId) : null };
+      const auto = autoMerge(db, s0.batchId);
+      return { s0, auto, vouchers: voucherAcc ? importVoucherRows(db, voucherAcc, parsed.vouchers, s0.batchId) : null };
     });
-    const ids = db.all<{ id: number }>('SELECT id FROM transactions WHERE import_batch_id = ? AND account_id = ?', [s0.batchId, accountId]).map((r) => r.id);
-    const s = { ...s0, vouchers, matched: matchPlans(db, ids), people: matchPeople(db, ids) };
+    const ids = [...db.all<{ id: number }>('SELECT id FROM transactions WHERE import_batch_id = ? AND account_id = ?', [s0.batchId, accountId]).map((r) => r.id), ...auto.kept];
+    const s = { ...s0, inserted: s0.inserted - auto.bankRows, vouchers, matched: matchPlans(db, ids), people: matchPeople(db, ids) };
     repo.saveImportProfile(db, accountId, { ...mapping, headerSig: grid ? headerSignature(grid, mapping.headerRow) : undefined });
     setSummary(s);
     setGrid(null);
@@ -112,9 +115,12 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
 
   function doImportStructured() {
     if (!accountId || !structured) return;
-    const s0 = repo.importRows(db, accountId, structured.rows, fileName, structured.endBalance ?? undefined);
-    const ids = db.all<{ id: number }>('SELECT id FROM transactions WHERE import_batch_id = ?', [s0.batchId]).map((r) => r.id);
-    const s = { ...s0, matched: matchPlans(db, ids), people: matchPeople(db, ids) };
+    const { s0, auto } = db.transaction(() => {
+      const s0 = repo.importRows(db, accountId, structured.rows, fileName, structured.endBalance ?? undefined);
+      return { s0, auto: autoMerge(db, s0.batchId) };
+    });
+    const ids = [...db.all<{ id: number }>('SELECT id FROM transactions WHERE import_batch_id = ?', [s0.batchId]).map((r) => r.id), ...auto.kept];
+    const s = { ...s0, inserted: s0.inserted - auto.bankRows, matched: matchPlans(db, ids), people: matchPeople(db, ids) };
     setSummary(s);
     setStructured(null);
     const subsLinked = linkManualSubscriptions(db);
@@ -280,6 +286,8 @@ export function ImportPage({ go, incoming = null }: { go: (t: Tab) => void; inco
           </div>
         </div>
       )}
+      {summary && <MergedList batchId={summary.batchId} />}
+      {summary && <MergeDoubts />}
       {summary && <MatchDoubts />}
 
       <div className="card">
@@ -298,6 +306,8 @@ function RecentImports({ batches }: { batches: ReturnType<typeof repo.listImport
   const { db } = useApp();
   const [all, setAll] = useState(false);
   const [manual, setManual] = useState(false);
+  const [open, setOpen] = useState<number | null>(null);
+  const merges = useQuery((d) => new Map(d.all<{ b: number; n: number }>('SELECT batch_id AS b, COUNT(*) AS n FROM merge_log GROUP BY batch_id').map((r) => [r.b, r.n])));
   const isManual = (b: (typeof batches)[number]) => b.file_name === 'Saldo inserito a mano' && !b.rows_new;
   const files = batches.filter((b) => !isManual(b));
   const hand = batches.filter(isManual);
@@ -315,8 +325,10 @@ function RecentImports({ batches }: { batches: ReturnType<typeof repo.listImport
       <div>
         <div className="row-title">{isManual(b) ? `Saldo scritto a mano · ${b.account_name}` : b.file_name}</div>
         <div className="row-sub">{isManual(b) ? when(b.imported_at) : `${b.account_name} · ${when(b.imported_at)} · ${b.rows_new} nuovi, ${b.rows_duplicate} doppioni`}</div>
+        {!!merges.get(b.id) && <button className="link small" aria-expanded={open === b.id} onClick={() => setOpen(open === b.id ? null : b.id)}>{open === b.id ? 'Nascondi le unioni' : `Vedi cosa ho unito (${merges.get(b.id)})`}</button>}
+        {open === b.id && <MergedList batchId={b.id} />}
       </div>
-      <button className="btn small" onClick={() => { if (window.confirm(isManual(b) ? 'Annullare questo saldo scritto a mano?' : 'Annullare questo import? I movimenti aggiunti verranno cancellati.')) repo.undoImport(db, b.id); }}>Annulla</button>
+      <button className="btn small" onClick={() => { if (window.confirm(isManual(b) ? 'Annullare questo saldo scritto a mano?' : 'Annullare questo import? I movimenti aggiunti verranno cancellati, quelli scritti a mano tornano com’erano.')) repo.undoImport(db, b.id); }}>Annulla</button>
     </li>
   );
   if (!batches.length) return <Empty>Nessun import ancora.</Empty>;
@@ -434,6 +446,8 @@ function ImportPreviewBox({ accountId, rows, endBalance, fixedDate, currency }: 
         <li><b>{p.inserted}</b> {p.inserted === 1 ? 'movimento nuovo' : 'movimenti nuovi'} su {p.total} righe</li>
         {p.already > 0 && <li>{p.already === 1 ? '1 già importato prima: saltato' : `${p.already} già importati prima: saltati`}</li>}
         {p.moved > 0 && <li>{p.moved === 1 ? '1 già presente su un altro conto (l’avevi spostato): saltato' : `${p.moved} già presenti su un altro conto (li avevi spostati): saltati`}</li>}
+        {p.merged > 0 && <li><b>{p.merged}</b> {p.merged === 1 ? 'era già scritto' : 'erano già scritti'}: {p.merged === 1 ? 'lo unisco' : 'li unisco'} io, tengo le tue categorie e note</li>}
+        {p.doubts > 0 && <li>{p.doubts === 1 ? '1 forse l’hai già scritto' : `${p.doubts} forse li hai già scritti`}: te lo chiedo dopo l’import</li>}
         {p.duplicates > 0 && (
           <li>
             {p.duplicates} {p.duplicates === 1 ? 'sembra uguale' : 'sembrano uguali'} a movimenti che hai già (scritti a mano o da un altro file): finiscono in «Da rivedere»

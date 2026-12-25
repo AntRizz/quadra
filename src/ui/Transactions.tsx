@@ -1,3 +1,4 @@
+import { MergeDoubts } from './MergedDuplicates';
 import { Ic } from './icons';
 import { Handshake, Link2, Paperclip, Scissors, Search, ShieldCheck, Tag, Ticket } from 'lucide-react';
 import { CircleHelp, Upload } from 'lucide-react';
@@ -175,6 +176,8 @@ export function Transactions({ initialUncategorized, onImport }: { initialUncate
           <button className="btn small" onClick={() => extras.setActiveTag(db, null)}>Spegni</button>
         </div>
       )}
+
+      <MergeDoubts />
 
       {toReview > 0 && (
         review ? (

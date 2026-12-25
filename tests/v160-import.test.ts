@@ -4,6 +4,7 @@ import { describe, expect, it, beforeAll } from 'vitest';
 import initSqlJs, { type SqlJsStatic } from 'sql.js';
 import { Db } from '../src/db/database';
 import * as repo from '../src/domain/repo';
+import { autoMerge } from '../src/domain/autoMerge';
 import type { ParsedRow } from '../src/import/mapping';
 
 let SQL: SqlJsStatic;
@@ -128,9 +129,10 @@ describe('riepilogo prima di confermare', () => {
     const balBefore = bal(db, a);
     const p = repo.previewImport(db, a, rows, null);
     expect(Buffer.from(db.export()).equals(Buffer.from(snapshot))).toBe(true);
-    expect(p).toMatchObject({ total: 4, inserted: 2, already: 1, moved: 1, duplicates: 1, safeDuplicates: 1, older: 0, balanceBefore: balBefore, balanceAfter: balBefore - 4250 - 1000 });
+    expect(p).toMatchObject({ total: 4, inserted: 1, already: 1, moved: 1, merged: 1, duplicates: 0, safeDuplicates: 0, older: 0, balanceBefore: balBefore, balanceAfter: balBefore - 1000 });
     const s = repo.importRows(db, a, rows, 'f1.csv');
-    expect(s.inserted).toBe(p.inserted);
+    const m = autoMerge(db, s.batchId);
+    expect(s.inserted - m.bankRows).toBe(p.inserted);
     expect(bal(db, a)).toBe(p.balanceAfter);
   });
 
