@@ -1,6 +1,7 @@
 // Doppioni dell'import: quelli uniti da soli (ognuno si annulla) e quelli su cui l'app chiede conferma.
 import { Money, useApp, useQuery } from './common';
 import { answerMergeDoubt, listMergeDoubts, listMerges, undoAllMerges, undoMerge, type MergeView } from '../domain/autoMerge';
+import { listSetAside, restoreAllSetAside, restoreSetAside } from '../domain/bankImport';
 import { formatDate } from '../domain/dates';
 
 type Brief = MergeView['hand'][number];
@@ -41,6 +42,31 @@ export function MergedList({ batchId }: { batchId: number }) {
         </div>
       ))}
       {merges.length > 1 && <div className="actions left"><button className="btn small" onClick={undoAll}>Annulla tutte le unioni</button></div>}
+    </div>
+  );
+}
+
+/** Voci scritte a mano tolte da un import perché la banca non le ha: si rimettono con un tocco. */
+export function SetAsideList({ batchId }: { batchId: number }) {
+  const { db, toast } = useApp();
+  const items = useQuery((d) => listSetAside(d, batchId), [batchId]);
+  if (!items.length) return null;
+  return (
+    <div className="card soft match-doubts">
+      <h2>{items.length === 1 ? 'Tolta 1 voce scritta a mano' : `Tolte ${items.length} voci scritte a mano`}</h2>
+      <p className="small">Non erano nel file della banca. Se una era giusta, rimettila: i prossimi import non la toccheranno più.</p>
+      <ul className="list">
+        {items.map((t) => (
+          <li key={t.id} className="row">
+            <div>
+              <div className="row-title">{t.description || 'senza descrizione'}</div>
+              <div className="row-sub">{formatDate(t.date)} · <Money cents={t.amount_cents} calm /></div>
+            </div>
+            <button className="btn small" onClick={() => toast(restoreSetAside(db, t.id) ? 'Rimessa tra i movimenti.' : 'Non si può più rimettere.')} aria-label={`Rimetti ${t.description || 'questa voce'}`}>Rimetti</button>
+          </li>
+        ))}
+      </ul>
+      {items.length > 1 && <div className="actions left"><button className="btn small" onClick={() => toast(`Rimesse ${restoreAllSetAside(db, batchId)} voci.`)}>Rimettile tutte</button></div>}
     </div>
   );
 }

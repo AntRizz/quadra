@@ -13,6 +13,7 @@ import { isNative } from '../platform/native';
 import { isIOS } from '../platform/ios';
 import { SubscriptionsView } from './Subscriptions';
 import { RentalsView } from './Rentals';
+import { usePlus } from './plusAction';
 import { MatchDoubts } from './MatchDoubts';
 import { CompleteInstallmentSheet, CompleteSheet, PlannedItemSheet, ReminderEditor, accountLabel, useAccountNames } from './PlannedItem';
 
@@ -51,6 +52,7 @@ function Deadlines() {
   const reminderCount = useQuery((d) => plan.listReminders(d).length);
   const [editing, setEditing] = useState<Reminder | 'new' | null>(null);
   const [preset, setPreset] = useState<{ title: string; recurrence: Recurrence } | null>(null);
+  usePlus('Scadenza', 'Nuova scadenza', () => { setPreset(null); setEditing('new'); });
   const [doing, setDoing] = useState<Reminder | null>(null);
   const [open, setOpen] = useState<plan.AgendaItem | null>(null);
   const [rata, setRata] = useState<plan.AgendaItem | null>(null);
@@ -153,6 +155,7 @@ function Budgets() {
   const [month, setMonth] = useState(todayIso().slice(0, 7));
   const rows = useQuery((d) => plan.budgetForecast(d, month), [month]);
   const [adding, setAdding] = useState<plan.BudgetRow | 'new' | null>(null);
+  usePlus('Budget', 'Nuovo budget per categoria', () => setAdding('new'));
   const tot = rows.reduce((s, r) => ({ b: s.b + r.budget_cents, s: s.s + r.spent_cents, p: s.p + r.projected_cents }), { b: 0, s: 0, p: 0 });
   const today = todayIso();
   const isCurrent = month === today.slice(0, 7);

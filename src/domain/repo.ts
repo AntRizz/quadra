@@ -1,4 +1,5 @@
-import { autoMerge, undoAllMerges } from './autoMerge';
+import { undoAllMerges } from './autoMerge';
+import { restoreAllSetAside, runBankImport, type ReplaceResult } from './bankImport';
 import type { Db, Param } from '../db/database';
 import type { ParsedRow } from '../import/mapping';
 import { categorize, merchantKey, ruleMatches, type DictionaryResolver, type HistoryEntry } from './rules';
@@ -838,6 +839,8 @@ export interface ImportPreview {
   merged: number;
   /** abbinamenti su cui l'app chiede conferma */
   doubts: number;
+  /** voci scritte a mano che lasciano il posto a quelle della banca (null = scelta spenta) */
+  replaced: ReplaceResult | null;
   /** righe nuove che vanno solo nello storico (più vecchie del saldo fissato) */
   older: number;
   balanceBefore: number;
@@ -864,21 +867,22 @@ export function previewImport(
   accountId: number,
   rows: ParsedRow[],
   endBalance?: { date: string; balance_cents: number } | null,
+  replace = false,
 ): ImportPreview {
   const before = accountBalance(db, accountId);
   return db.dryRun(() => {
-    const s = importRows(db, accountId, rows, 'anteprima', endBalance);
-    const auto = autoMerge(db, s.batchId);
+    const { summary: s, auto, replaced } = runBankImport(db, accountId, rows, 'anteprima', endBalance, replace);
     const dup = db.get<{ n: number }>("SELECT COUNT(*) AS n FROM transactions WHERE import_batch_id = ? AND review = 'doppione'", [s.batchId])?.n ?? 0;
     return {
       total: s.total,
-      inserted: s.inserted - auto.bankRows,
+      inserted: s.inserted,
       already: s.duplicates - (s.moved ?? 0),
       moved: s.moved ?? 0,
       duplicates: Number(dup),
       safeDuplicates: dup ? safeDuplicates(db, s.batchId).length : 0,
       merged: auto.merged,
       doubts: auto.doubts,
+      replaced,
       older: s.older?.count ?? 0,
       balanceBefore: before,
       balanceAfter: accountBalance(db, accountId),
@@ -924,6 +928,7 @@ export function undoImport(db: Db, batchId: number) {
   db.transaction(() => {
     // i movimenti scritti a mano e uniti alle righe del file tornano com'erano
     undoAllMerges(db, batchId);
+    restoreAllSetAside(db, batchId);
     // il saldo iniziale corretto con il saldo del file torna com'era
     const b = db.get<{ account_id: number; adj: number }>('SELECT account_id, balance_adjust_cents AS adj FROM import_batches WHERE id = ?', [batchId]);
     if (b?.adj) db.run('UPDATE accounts SET opening_balance_cents = opening_balance_cents - ? WHERE id = ?', [b.adj, b.account_id], false);

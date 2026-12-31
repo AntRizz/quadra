@@ -1,5 +1,5 @@
 import { hapticSuccess, hapticWarning } from '../platform/haptics';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { AppProvider, useQuery } from './common';
 import { listAccounts } from '../domain/repo';
 import { todayIso } from '../domain/dates';
@@ -33,6 +33,7 @@ import { isNative } from '../platform/native';
 import { isIOS } from '../platform/ios';
 import { maybeAskReview, noteOpen } from '../platform/review';
 import { WhatsNew } from './WhatsNew';
+import { usePlusAction } from './plusAction';
 import { AUTO_LOCK_MS, downloadBytes, hasVault, resumeSession, type SaveState, type Session } from './session';
 
 // il lucchetto si chiede una volta sola per pagina; si rilascia cedendolo o chiudendo la pagina
@@ -354,9 +355,6 @@ export function App() {
           {tab === 'altro' && <More key={moreView?.k ?? 0} initialView={moreView?.v} />}
         </ErrorBoundary>
       </main>
-      {(tab === 'cruscotto' || tab === 'movimenti') && (
-        <QuickAddButton onAdd={() => setQuickAdd({ date: calendarDay() })} onNoAccounts={() => { toast('Prima crea un conto, anche solo "Contanti".'); go('conti'); }} />
-      )}
       {quickAdd && <ErrorBoundary where="nuovo movimento" onHome={() => { setQuickAdd(false); goHome(); }}><QuickTxEditor date={quickAdd.date} onClose={() => setQuickAdd(false)} /></ErrorBoundary>}
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
       {exiting && (
@@ -371,7 +369,7 @@ export function App() {
           </div>
         </div>
       )}
-      <TabBar tab={tab} go={go} />
+      <TabBar tab={tab} go={go} onNewTx={() => setQuickAdd({ date: tab === 'movimenti' ? calendarDay() : null })} onNoAccounts={() => { toast('Prima crea un conto, anche solo "Contanti".'); go('conti'); }} />
       <Tour onStart={goHome} />
       <WhatsNew />
       <NotifyAsk />
@@ -380,7 +378,7 @@ export function App() {
   );
 }
 
-function TabBar({ tab, go }: { tab: Tab; go: (t: Tab) => void }) {
+function TabBar({ tab, go, onNewTx, onNoAccounts }: { tab: Tab; go: (t: Tab) => void; onNewTx: () => void; onNoAccounts: () => void }) {
   const tabs = TABS;
   // Importa non è più una scheda (è un'azione, si apre da Movimenti): mentre è aperta resta acceso Movimenti
   const on = (id: Tab) => tab === id || (tab === 'importa' && id === 'movimenti');
@@ -391,11 +389,14 @@ function TabBar({ tab, go }: { tab: Tab; go: (t: Tab) => void }) {
           <span className="brand"><BrandGlyph />Quadra</span>
           <span className="side-sub">Conti, piani e patrimonio</span>
         </div>
-        {tabs.map((t) => (
-          <button key={t.id} data-tour={t.id} className={on(t.id) ? 'on' : ''} onClick={() => go(t.id)} aria-current={on(t.id) ? 'page' : undefined}>
+        {tabs.map((t, i) => (
+          <Fragment key={t.id}>
+          {i === 3 && <PlusButton onNewTx={onNewTx} onNoAccounts={onNoAccounts} />}
+          <button data-tour={t.id} className={on(t.id) ? 'on' : ''} onClick={() => go(t.id)} aria-current={on(t.id) ? 'page' : undefined}>
             <span className="tab-icon" aria-hidden="true"><t.icon size={20} strokeWidth={on(t.id) ? 2 : 1.6} /></span>
             <span>{t.label}</span>
           </button>
+          </Fragment>
         ))}
       </nav>
   );
@@ -423,30 +424,21 @@ function BrandGlyph() {
   );
 }
 
-/** true mentre si scorre verso il basso: il + si toglie per non coprire gli importi, e torna appena si risale. */
-function useScrollingDown(): boolean {
-  const [down, setDown] = useState(false);
-  useEffect(() => {
-    let last = window.scrollY;
-    const on = () => {
-      const y = Math.max(0, window.scrollY);
-      if (y < 40) { last = y; setDown(false); return; }
-      if (Math.abs(y - last) < 12) return; // tremolio del dito
-      setDown(y > last);
-      last = y;
-    };
-    window.addEventListener('scroll', on, { passive: true });
-    return () => window.removeEventListener('scroll', on);
-  }, []);
-  return down;
-}
-
-function QuickAddButton({ onAdd, onNoAccounts }: { onAdd: () => void; onNoAccounts: () => void }) {
+/**
+ * Il + fisso al centro della barra in basso: la parola sotto dice cosa aggiunge nel pannello aperto
+ * (vedi plusAction.ts). Senza un'azione del pannello è un movimento nuovo, o un giroconto se sono scelti due conti.
+ */
+function PlusButton({ onNewTx, onNoAccounts }: { onNewTx: () => void; onNoAccounts: () => void }) {
+  const action = usePlusAction();
   const hasAccounts = useQuery((db) => listAccounts(db).length > 0);
-  const away = useScrollingDown();
-  if (!hasAccounts) return null; // durante la prima configurazione il + darebbe solo fastidio
+  const chosen = useSelectedAccounts();
+  const pair = useQuery((db) => !!transferPair(db, chosen), [chosen?.join(',')]);
+  const a = action ?? (pair ? { short: 'Giroconto', label: 'Nuovo giroconto', run: onNewTx } : { short: 'Movimento', label: 'Nuovo movimento', run: hasAccounts ? onNewTx : onNoAccounts });
   return (
-    <button className={`fab ${away ? 'away' : ''}`} data-tour="aggiungi" onClick={hasAccounts ? onAdd : onNoAccounts} aria-label="Aggiungi un movimento a mano">+</button>
+    <button type="button" className="fab" data-tour="aggiungi" onClick={a.run} aria-label={a.label} title={a.label}>
+      <span className="fab-plus" aria-hidden="true">+</span>
+      <span>{a.short}</span>
+    </button>
   );
 }
 
