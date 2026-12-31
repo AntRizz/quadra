@@ -1,3 +1,5 @@
+import { undoAllMerges } from './autoMerge';
+import { restoreAllSetAside, runBankImport, type ReplaceResult } from './bankImport';
 import type { Db, Param } from '../db/database';
 import type { ParsedRow } from '../import/mapping';
 import { categorize, merchantKey, ruleMatches, type DictionaryResolver, type HistoryEntry } from './rules';
@@ -787,7 +789,7 @@ export function importRows(
       }
     }
     const transfers = detectTransfers(db, newIds);
-    markReview(db, newIds, batchId);
+    markReview(db, newIds, batchId, new Set(rows.map((r) => r.import_hash)));
     db.run('UPDATE import_batches SET rows_new = ?, rows_duplicate = ? WHERE id = ?', [newIds.length, rows.length - newIds.length, batchId], false);
     // Se il file riporta il saldo, il saldo del conto deve coincidere: la differenza è il saldo
     // di partenza (movimenti precedenti al file), quindi si corregge il saldo iniziale del conto.
@@ -833,6 +835,12 @@ export interface ImportPreview {
   duplicates: number;
   /** di questi, quanti si possono unire con un tocco (vedi safeDuplicates) */
   safeDuplicates: number;
+  /** righe riconosciute e unite da sole a movimenti già presenti (vedi autoMerge.ts) */
+  merged: number;
+  /** abbinamenti su cui l'app chiede conferma */
+  doubts: number;
+  /** voci scritte a mano che lasciano il posto a quelle della banca (null = scelta spenta) */
+  replaced: ReplaceResult | null;
   /** righe nuove che vanno solo nello storico (più vecchie del saldo fissato) */
   older: number;
   balanceBefore: number;
@@ -859,10 +867,11 @@ export function previewImport(
   accountId: number,
   rows: ParsedRow[],
   endBalance?: { date: string; balance_cents: number } | null,
+  replace = false,
 ): ImportPreview {
   const before = accountBalance(db, accountId);
   return db.dryRun(() => {
-    const s = importRows(db, accountId, rows, 'anteprima', endBalance);
+    const { summary: s, auto, replaced } = runBankImport(db, accountId, rows, 'anteprima', endBalance, replace);
     const dup = db.get<{ n: number }>("SELECT COUNT(*) AS n FROM transactions WHERE import_batch_id = ? AND review = 'doppione'", [s.batchId])?.n ?? 0;
     return {
       total: s.total,
@@ -871,6 +880,9 @@ export function previewImport(
       moved: s.moved ?? 0,
       duplicates: Number(dup),
       safeDuplicates: dup ? safeDuplicates(db, s.batchId).length : 0,
+      merged: auto.merged,
+      doubts: auto.doubts,
+      replaced,
       older: s.older?.count ?? 0,
       balanceBefore: before,
       balanceAfter: accountBalance(db, accountId),
@@ -914,6 +926,9 @@ export function listImportBatches(db: Db) {
 /** Annulla un import: cancella i movimenti che ha aggiunto. */
 export function undoImport(db: Db, batchId: number) {
   db.transaction(() => {
+    // i movimenti scritti a mano e uniti alle righe del file tornano com'erano
+    undoAllMerges(db, batchId);
+    restoreAllSetAside(db, batchId);
     // il saldo iniziale corretto con il saldo del file torna com'era
     const b = db.get<{ account_id: number; adj: number }>('SELECT account_id, balance_adjust_cents AS adj FROM import_batches WHERE id = ?', [batchId]);
     if (b?.adj) db.run('UPDATE accounts SET opening_balance_cents = opening_balance_cents - ? WHERE id = ?', [b.adj, b.account_id], false);
@@ -1056,6 +1071,7 @@ export interface DuplicateMatch {
   date: string;
   description: string;
   manual: boolean; // inserito a mano (non da un file)
+  hash?: string | null; // impronta della banca
 }
 
 /**
@@ -1075,8 +1091,8 @@ function duplicateCandidates(db: Db, txId: number, batchId?: number | null, excl
   );
   if (!t) return [];
   const batch = batchId ?? t.import_batch_id ?? -1;
-  return db.all<{ id: number; date: string; description: string; manual: number }>(
-    `SELECT id, date, description, (import_hash IS NULL) AS manual FROM transactions
+  return db.all<{ id: number; date: string; description: string; manual: number; hash: string | null }>(
+    `SELECT id, date, description, (import_hash IS NULL) AS manual, import_hash AS hash FROM transactions
       WHERE account_id = ? AND amount_cents = ? AND id <> ? AND split_of IS NULL
         AND (import_batch_id IS NULL OR import_batch_id <> ?)
         -- scritto a mano e già unito al suo movimento della banca: ha già trovato la sua riga
@@ -1087,7 +1103,7 @@ function duplicateCandidates(db: Db, txId: number, batchId?: number | null, excl
       ORDER BY manual DESC, abs(julianday(date) - julianday(?)), id
       LIMIT ${Math.max(1, Math.floor(limit))}`,
     [t.account_id, t.amount_cents, txId, batch, ...exclude, t.date, t.date, t.date, t.date],
-  ).map((r) => ({ id: r.id, date: r.date, description: r.description, manual: !!r.manual }));
+  ).map((r) => ({ id: r.id, date: r.date, description: r.description, manual: !!r.manual, hash: r.hash }));
 }
 
 /**
@@ -1129,7 +1145,8 @@ export function mergeSafeDuplicates(db: Db, batchId?: number | null): number {
   return pairs.length;
 }
 
-export function markReview(db: Db, ids: number[], batchId?: number) {
+/** fileHashes = impronte di tutte le righe del file: un movimento che è già un'altra riga dello stesso file non è un doppione. */
+export function markReview(db: Db, ids: number[], batchId?: number, fileHashes?: Set<string>) {
   if (!ids.length) return;
   const rows = db.all<{ id: number; category_id: number | null; category_source: string | null; is_transfer: number }>(
     `SELECT id, category_id, category_source, is_transfer FROM transactions WHERE id IN (${ids.map(() => '?').join(',')})`,
@@ -1139,7 +1156,7 @@ export function markReview(db: Db, ids: number[], batchId?: number) {
   // e uno solo scritto a mano danno un doppione, non due
   const claimed: number[] = [];
   for (const r of rows) {
-    const dup = duplicateMatch(db, r.id, batchId, claimed);
+    const dup = duplicateCandidates(db, r.id, batchId, claimed).find((c) => !c.hash || !fileHashes?.has(c.hash));
     if (dup) claimed.push(dup.id);
     const reason: ReviewReason | null = dup ? 'doppione' : r.is_transfer ? null : r.category_id == null ? 'senza_categoria' : r.category_source === 'dizionario' ? 'proposta' : null;
     if (reason) db.run('UPDATE transactions SET review = ? WHERE id = ?', [reason, r.id], false);
@@ -1215,7 +1232,7 @@ export function deleteDuplicate(db: Db, id: number) {
  * saldo iniziale; ora quella correzione si toglie, anche da quella registrata sul punto fermo,
  * così "Annulla import" rimette il conto com'era.
  */
-function keepFixedBalance(db: Db, accountId: number) {
+export function keepFixedBalance(db: Db, accountId: number) {
   const a = db.get<{ id: number }>(
     'SELECT id FROM import_batches WHERE account_id = ? AND balance_date IS NOT NULL ORDER BY balance_date DESC, id DESC LIMIT 1',
     [accountId],
@@ -1228,7 +1245,7 @@ function keepFixedBalance(db: Db, accountId: number) {
 }
 
 /** I possibili doppioni con lo stesso importo che non hanno più un movimento gemello escono dalla coda dei doppioni. */
-function recheckDuplicates(db: Db, accountId: number, amount: number) {
+export function recheckDuplicates(db: Db, accountId: number, amount: number) {
   const left = db.all<{ id: number; category_id: number | null; category_source: string | null; is_transfer: number }>(
     "SELECT id, category_id, category_source, is_transfer FROM transactions WHERE account_id = ? AND amount_cents = ? AND review = 'doppione'",
     [accountId, amount],

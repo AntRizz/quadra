@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { usePlus } from './plusAction';
 import { AccountSelect, Empty, Field, Money, Segmented, Sheet, centsToInput, inputToCents, useApp, useQuery, RecurrenceBar, Help } from './common';
 import * as subs from '../domain/subscriptions';
 import { saveReminder, similarReminders } from '../domain/planRepo';
@@ -14,6 +15,7 @@ export function SubscriptionsView() {
   const [open, setOpen] = useState<subs.Subscription | null>(null);
   const [showOff, setShowOff] = useState(false);
   const [adding, setAdding] = useState(false);
+  usePlus('Abbonam.', 'Nuovo abbonamento', () => setAdding(true));
   const [dup, setDup] = useState<Duplicates | null>(null);
   const active = list.filter((s) => s.active && s.kind === 'abbonamento');
   const fixed = list.filter((s) => s.active && s.kind === 'fissa');

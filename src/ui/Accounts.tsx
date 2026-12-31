@@ -10,6 +10,7 @@ import { InvestmentsSection } from './Investments';
 import { marketValue } from '../domain/investRepo';
 import { formatDate, todayIso } from '../domain/dates';
 import { AccountKindIcon } from './icons';
+import { usePlus } from './plusAction';
 import { VoucherPanel, canBeVouchers } from './Vouchers';
 import * as vouchers from '../domain/vouchers';
 import type { VoucherMode } from '../domain/types';
@@ -27,6 +28,7 @@ const GROUPS: { key: string; label: string; kinds: AccountKind[] }[] = [
 export function Accounts() {
   const accounts = useQuery((db) => repo.listAccounts(db, true).map((a) => (isValued(a.kind) ? { ...a, balance_cents: marketValue(db, a) } : a)));
   const [editing, setEditing] = useState<repo.AccountWithBalance | 'new' | null>(null);
+  usePlus('Conto', 'Crea un conto', () => setEditing('new'));
   const [showArchived, setShowArchived] = useState(false);
   const mealCounts = useQuery((db) => vouchers.voucherCounts(db));
   const inScope = accounts;

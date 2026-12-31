@@ -1,6 +1,7 @@
 // Affitti e noleggi: contratti con canone (casa, auto a lungo termine, altro). I canoni entrano nel
 // piano e nella liquidità impegnata; disdetta, riscatto e cauzione diventano scadenze collegate.
 import { useState } from 'react';
+import { usePlus } from './plusAction';
 import { AccountSelect, Empty, Field, Money, Segmented, Sheet, Toggle, centsToInput, inputToCents, useApp, useQuery, RecurrenceBar } from './common';
 import * as rent from '../domain/rentals';
 import { RECURRENCES, type Recurrence, type Reminder } from '../domain/plans';
@@ -15,6 +16,7 @@ const REC = RECURRENCES.filter((r) => r.value !== 'nessuna');
 export function RentalsView() {
   const list = useQuery((db) => rent.listRentals(db));
   const [open, setOpen] = useState<rent.Rental | 'new' | null>(null);
+  usePlus('Affitto', 'Nuovo affitto o noleggio', () => setOpen('new'));
   const [closing, setClosing] = useState<rent.Rental | null>(null);
   const [dup, setDup] = useState<Duplicates | null>(null);
   const active = list.filter((r) => !r.done);

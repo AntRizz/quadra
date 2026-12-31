@@ -279,8 +279,8 @@ async function flows() {
   await screenIssues(page, 'conti creati', errors);
 
   // spese scritte a mano prima dell'estratto
-  const manual = [['Spesa robot', '42,50'], ['Benzina robot', '18,00']];
-  for (const [desc, amt] of manual) {
+  const manual = [['Spesa robot', '42,50'], ['Benzina robot', '18,00'], ['Fantasma robot', '7,77', 9]];
+  for (const [desc, amt, ago = 6] of manual) {
     await goTab(page, 'Movimenti');
     await page.click('button.fab');
     await page.waitForSelector('.sheet');
@@ -290,7 +290,7 @@ async function flows() {
     const acc = sheet.locator('.acc-strip button:has-text("Conto robot")');
     if (await acc.count()) await acc.first().click();
     // data: qualche giorno fa (il file della banca le registra dopo)
-    const d = new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10);
+    const d = new Date(Date.now() - ago * 864e5).toISOString().slice(0, 10);
     const date = sheet.locator('input[type=date]').first();
     if (await date.count()) await date.fill(d);
     await sheet.locator('button.btn.primary:has-text("Salva")').first().click();
@@ -313,7 +313,7 @@ async function flows() {
   check(await found() === 0 && await page.locator('text=Nessun movimento trovato').count() === 1, 'ricerca senza risultati: lo dice');
   await page.click('button[aria-label="Chiudi la ricerca"]');
   await page.waitForTimeout(200);
-  check(await found() === 2, 'ricerca chiusa: tornano tutti i movimenti');
+  check(await found() === 3, 'ricerca chiusa: tornano tutti i movimenti');
 
   // 1.10.0: pressione lunga su un movimento = selezione multipla, il + in basso si nasconde
   await goTab(page, 'Movimenti');
@@ -338,22 +338,33 @@ async function flows() {
   await writeFile(f1, csv([
     [it(10), 'STIPENDIO ROBOT', '1500,00', ''],
     [it(5), 'POS SUPERMERCATO ROBOT', '-42,50', ''],
-    [it(4), 'POS DISTRIBUTORE ROBOT', '-18,00', ''],
+    [it(4), 'POS DISTRIBUTORE ROBOT', '-17,95', ''], // a mano 18,00: arrotondata
     [it(3), 'POS PIZZERIA ROBOT', '-30,00', ''],
     [it(2), 'CANONE ROBOT', '-9,99', '2399,51'],
   ]));
   let pv = await importFile(page, 'Conto robot', f1);
-  check(/5 movimenti nuovi/.test(pv), `riepilogo: 5 nuovi (${pv.replace(/\n/g, ' / ')})`);
-  check(/2 sembrano uguali/.test(pv) && /tutti da unire con un tocco/.test(pv), 'riepilogo: 2 doppioni, tutti sicuri');
+  check(/3 movimenti nuovi/.test(pv), `riepilogo: 3 nuovi (${pv.replace(/\n/g, ' / ')})`);
+  check(/2 erano già scritti/.test(pv), 'riepilogo: 2 già scritti a mano, uno con importo arrotondato');
+  check(/Togli 1 voce scritta a mano/.test(pv), 'riepilogo: la voce che la banca non ha verrà tolta');
   check(/Saldo del conto/.test(pv) && /2\.399,51/.test(pv), 'riepilogo: saldo dopo = saldo del file');
   await page.click('button:has-text("Conferma: importa in")');
   await page.waitForSelector('text=Fatto');
   await screenIssues(page, 'import 1', errors);
-  const merge = page.locator('.content button:has-text("Unisci tutti i 2 doppioni")');
-  check(await merge.count() === 1, 'dopo l’import: pulsante «Unisci tutti i 2 doppioni»');
-  if (await merge.count()) await merge.click();
+  // l'unione è già fatta: si vede cosa è stato unito, si annulla e ricompare la riga della banca
+  const merged = page.locator('.match-doubts:has-text("Li avevi già scritti: 2 uniti")');
+  check(await merged.count() === 1, 'dopo l’import: elenco dei 2 doppioni uniti da soli');
+  check(/18,00/.test(await merged.innerText()) && /17,95/.test(await merged.innerText()), 'unione: mostra importo a mano e importo della banca');
+  const aside = page.locator('.match-doubts:has-text("Tolta 1 voce scritta a mano")');
+  check(/Fantasma robot/.test(await aside.innerText().catch(() => '')), 'dopo l’import: si vede la voce tolta, con «Rimetti»');
+  await page.screenshot({ path: join(tmp, 'import-fatto.png'), fullPage: true });
+  // Annulla l'import e rifallo: le tre voci a mano tornano, poi di nuovo il file
+  await page.click('button:has-text("Annulla l’import")');
   await page.waitForTimeout(200);
-  check(/Uniti 2 doppioni/.test((await page.textContent('.toast').catch(() => '')) ?? ''), 'uniti 2 doppioni con un tocco');
+  await goTab(page, 'Movimenti');
+  check(await page.locator('.page .row.tx').count() === 3, 'annulla import: tornano le 3 voci scritte a mano');
+  await importFile(page, 'Conto robot', f1);
+  await page.click('button:has-text("Conferma: importa in")');
+  await page.waitForSelector('text=Fatto');
   // saldo del conto dopo l'unione: resta quello del file
   await goTab(page, 'Conti');
   const contiTxt = await page.innerText('.content');
@@ -377,6 +388,33 @@ async function flows() {
   const n = await page.locator('.content button.row:has-text("PIZZERIA ROBOT")').count();
   check(n === 1, `pizzeria una volta sola dopo il reimport (${n})`);
   await screenIssues(page, 'reimport', errors);
+
+  // due file insieme: il primo è riconosciuto dalle colonne, il secondo dal nome del conto
+  const f2 = join(tmp, 'estratto-robot-2.csv');
+  const f3 = join(tmp, 'carta robot.csv');
+  await writeFile(f2, csv([[it(1), 'EDICOLA ROBOT', '-2,00', '2397,51']]));
+  await writeFile(f3, `Data operazione;Causale;Uscite;Entrate\n${it(1)};LIBRERIA ROBOT;12,00;\n`);
+  await goTab(page, 'Importa');
+  await page.setInputFiles('.content input[type=file]', [f2, f3]);
+  await page.waitForSelector('button:has-text("Conferma: importa in Conto robot")', { timeout: 5_000 }).catch(() => undefined);
+  check(await page.isVisible('text=File 1 di 2') && await page.isVisible('text=riconosciuto dal file'), 'due file: conto del primo riconosciuto');
+  await page.click('button:has-text("Conferma: importa in Conto robot")');
+  await page.waitForSelector('button:has-text("Conferma: importa in Carta robot")', { timeout: 5_000 }).catch(() => undefined);
+  check(await page.isVisible('text=File 2 di 2'), 'due file: passa da solo al secondo, conto riconosciuto');
+  await page.fill('input[placeholder="Saldo che vedi in banca"]', '58,00');
+  await page.click('button:has-text("Conferma: importa in Carta robot")');
+  await page.waitForSelector('text=Fatto: Carta robot');
+  check(await page.isVisible('text=Fatto: Conto robot') && /58,00/.test(await page.innerText('.content')), 'due file: due riepiloghi, saldo scritto a mano rispettato');
+  await screenIssues(page, 'due file', errors);
+
+  // il + cambia con il pannello
+  for (const [tab, word, title] of [['Conti', 'Conto', 'Nuovo conto'], ['Piano', 'Scadenza', 'Nuova scadenza'], ['Cruscotto', 'Movimento', 'Nuovo movimento']]) {
+    await goTab(page, tab);
+    check((await page.innerText('button.fab')).includes(word), `+ in ${tab}: dice «${word}»`);
+    await page.click('button.fab');
+    check((await page.getAttribute('.sheet', 'aria-label').catch(() => '')) === title, `+ in ${tab}: apre «${title}»`);
+    await closeSheets(page);
+  }
 
   // password dei backup: impostala, scarica, ripristina in un altro telefono
   await goTab(page, 'Altro');
